@@ -52,7 +52,7 @@ impl Src {
 }
 
 pub fn style(a: &App) -> TextStyle {
-    ts(a.set.size, a.set.size * a.set.leading, 400.0).family(a.note_family())
+    ts(a.px(), a.px() * a.set.leading, 400.0).family(a.note_family())
 }
 
 pub fn painted(a: &App, t: &str, p: Paint, st: TextStyle, src: &Src) -> El {
@@ -108,7 +108,8 @@ pub fn blocks(a: &App, t: &str, src: &Src) -> El {
     let st = style(a);
     let bs = md::blocks(t, if src.depth == 0 { md::front(t) } else { 0 });
     let mut i = 0;
-    let gap = a.set.size * 0.7;
+    let gap = a.px() * 0.7;
+    let fonts = editor::Fonts { size: a.px(), ..a.fonts.clone() };
     while i < bs.len() {
         let b = &bs[i];
         i += 1;
@@ -123,7 +124,7 @@ pub fn blocks(a: &App, t: &str, src: &Src) -> El {
                 let s = &t[b.at.clone()];
                 let off = b.at.start;
                 let lb = Block { at: 0..s.len(), mark: b.mark - off, ..b.clone() };
-                editor::head(s, &lb, n, false, &a.th, &a.fonts, &mut p);
+                editor::head(s, &lb, n, false, &a.th, &fonts, &mut p);
                 row().w_full().pt(if i > 1 { 10.0 } else { 0.0 }).key(format!("h{}", src.abs(off))).child(painted(a, s, p, st, &src.shift(off)).w_full())
             }
             Kind::Para => {
@@ -150,7 +151,7 @@ fn item(a: &App, t: &str, b: &Block, st: TextStyle, src: &Src) -> El {
     let th = &a.th;
     let lead = t[b.at.start..b.mark].trim();
     let body = if b.task.is_some() { (b.mark + 4).min(b.at.end) } else { b.mark };
-    let lh = a.set.size * a.set.leading;
+    let lh = a.px() * a.set.leading;
     let mark = match b.task {
         Some(s) => {
             let (p, at) = (src.path.clone(), src.abs(b.mark + 1));
@@ -275,7 +276,7 @@ fn callout(a: &App, s: &str, src: &Src, at: usize, k: u64) -> El {
     if open && !body.trim().is_empty() {
         c = c.child(blocks(a, body, &bq));
     }
-    row().w_full().radius(12.0).fill(bg).px(16.0).py(12.0).gap(12.0).child(el().h(a.set.size * a.set.leading).center().child(a.th.icm(icon, 20.0, fg))).child(c)
+    row().w_full().radius(12.0).fill(bg).px(16.0).py(12.0).gap(12.0).child(el().h(a.px() * a.set.leading).center().child(a.th.icm(icon, 20.0, fg))).child(c)
 }
 
 pub fn copy_btn(a: &App, k: u64, what: String) -> El {
@@ -467,7 +468,7 @@ fn math(a: &App, s: &str, _k: u64) -> El {
     if s.is_empty() {
         return el();
     }
-    let Some(p) = a.tex(&format!("$${s}$$"), a.set.size * 1.12) else {
+    let Some(p) = a.tex(&format!("$${s}$$"), a.px() * 1.12) else {
         return row().w_full().center().py(8.0).child(text(s.to_string()).font(mono(14.0, 22.0)).color(a.th.mut_).wrap());
     };
     let h = p.up + p.down;

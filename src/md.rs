@@ -172,12 +172,17 @@ pub fn blocks(t: &str, from: usize) -> Vec<Block> {
             out.push(b);
             continue;
         }
-        if tr.starts_with("%%") && !tr[2..].contains("%%") {
+        let end = if tr.starts_with("<!--") { "-->" } else { "%%" };
+        if end == "-->" || (tr.starts_with("%%") && !tr[2..].contains("%%")) {
             let mut b = Block::new(Kind::Comment, r.clone());
+            if end == "-->" && tr.contains(end) {
+                out.push(b);
+                continue;
+            }
             while let Some(q) = l.peek() {
                 b.at.end = q.end;
                 l.skip(&q);
-                if t[q].contains("%%") {
+                if t[q].contains(end) {
                     break;
                 }
             }
@@ -347,6 +352,12 @@ pub fn inline(t: &str, r: R, out: &mut Vec<Tok>) {
             }
             b'~' if rest.starts_with(b"~~") => adv(&mut i, wrap(Ink::Strike, 2, out)),
             b'=' if rest.starts_with(b"==") => adv(&mut i, wrap(Ink::Mark, 2, out)),
+            b'<' if rest.starts_with(b"<!--") && t[i..end].contains("-->") => {
+                let e = i + 3 + t[i..end].find("-->").unwrap_or(0);
+                out.push(Tok { ink: Ink::Comment, at: i..e, body: i + 4..(e - 3).max(i + 4), dest: 0..0 });
+                i = e;
+                true
+            }
             b'%' if rest.starts_with(b"%%") => adv(&mut i, wrap(Ink::Comment, 2, out)),
             b'$' if rest.get(1).is_some_and(|x| *x != b'$' && !x.is_ascii_digit()) => adv(&mut i, wrap(Ink::Math, 1, out)),
             b'!' | b'[' => {

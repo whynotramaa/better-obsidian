@@ -189,7 +189,7 @@ pub fn pill(a: &App, s: &str) -> El {
         "red" => "blocked",
         _ => "doing",
     };
-    row().h(26.0).radius(13.0).pl(8.0).pr(11.0).gap(6.0).center_y().fill(bg).child(a.th.icm(icon, 14.0, fg)).child(text(s.to_string()).font(SMALL_M).color(fg).truncate())
+    row().h(26.0).min_w(a.pill_w()).radius(13.0).pl(8.0).pr(11.0).gap(6.0).center_y().fill(bg).child(a.th.icm(icon, 14.0, fg)).child(text(s.to_string()).font(SMALL_M).color(fg).truncate())
 }
 
 fn bars(a: &App, v: f64) -> El {
@@ -550,12 +550,12 @@ fn day(v: &Val) -> Option<jiff::civil::Date> {
     v.show().get(..10)?.parse().ok()
 }
 
-fn nav(a: &App, t: String) -> El {
+pub fn nav(a: &App, t: String) -> El {
     let go = |n: i32| move |s: &mut App| s.db_month += n;
     row().w_full().h(40.0).gap(4.0).center_y().child(text(t).font(ts(16.0, 24.0, 600.0)).color(a.th.text)).child(spacer()).child(icon_btn(a, "back", "Earlier", "mprev").on_press(go(-1))).child(row().key("mnow").role("button").label("Today").h(32.0).px(10.0).radius(9.0).center_y().cursor(Cursor::Pointer).hover_fill(a.th.hover).child(text("Today").font(UI).color(a.th.text)).on_press(|s: &mut App| s.db_month = 0)).child(icon_btn(a, "forward", "Later", "mnext").on_press(go(1)))
 }
 
-fn first(a: &App) -> jiff::civil::Date {
+pub fn first(a: &App) -> jiff::civil::Date {
     let t = today().first_of_month();
     t.checked_add(a.db_month.clamp(-12000, 12000).months()).unwrap_or(t)
 }

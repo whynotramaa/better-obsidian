@@ -5,6 +5,7 @@ Read this before any screen work. Pictures are in `design/system/`. The values b
 ## Rules
 
 - A grey frame holds one rounded panel. The note goes in the panel.
+- Status pills share one width, set by the longest status in the vault, so a column of them lines up.
 - Color marks what the user picked, a status, progress, or a page icon. Nothing else gets color.
 - No shadows anywhere. Borders are 1 px.
 - Menus and messages have a thin `strong` border. Dialogs and the find box also sit in a 5 px `frame` band with a dotted `icon` edge.
@@ -146,6 +147,11 @@ Drawn for Mike, in `assets/icons`. The shapes and colors come from `design/syste
 | link | blue |
 | globe | teal |
 | attach | none |
+| calendar | red |
+| weekly | orange |
+| cards | pink |
+| slides | amber |
+| export-html | teal |
 | date | red |
 | status | violet |
 | tags | green |

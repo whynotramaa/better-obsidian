@@ -103,6 +103,8 @@ pub enum View {
     File(String),
     Inbox,
     Tasks,
+    Calendar,
+    Cards,
     Graph,
     Starred,
     Tag(String),
@@ -284,6 +286,11 @@ pub struct App {
     pub copied: Option<u64>,
     pub trash: Vec<Gone>,
     pub images: Option<ImageCache>,
+    pub pill: std::cell::Cell<(u64, f32)>,
+    pub big: std::cell::Cell<f32>,
+    pub slides: Option<(Arc<str>, usize)>,
+    pub deck: Vec<crate::more::Card>,
+    pub flip: bool,
     pub db_text: std::cell::RefCell<HashMap<String, String>>,
     pub db_defs: std::cell::RefCell<HashMap<u64, Option<Rc<crate::base::Def>>>>,
     pub db_rows: std::cell::RefCell<HashMap<(u64, usize), (u64, crate::base::Groups)>>,
@@ -353,6 +360,11 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("random", "Open a random note", "random", ""),
     ("inbox", "Open Inbox", "inbox", ""),
     ("tasks", "Open Tasks", "tasks", ""),
+    ("calendar", "Open Calendar", "calendar", ""),
+    ("weekly", "Open this week's note", "weekly", ""),
+    ("cards", "Study flashcards", "cards", ""),
+    ("slides", "Show note as slides", "slides", ""),
+    ("export-html", "Save note as a web page", "export-html", ""),
     ("graph", "Open Graph", "graph", "ctrl+g"),
     ("starred", "Open Starred", "star", ""),
     ("tags", "Open Tags", "tags", ""),
@@ -456,6 +468,11 @@ impl App {
             copied: None,
             trash: Vec::new(),
             images: None,
+            pill: Default::default(),
+            big: std::cell::Cell::new(1.0),
+            slides: None,
+            deck: Vec::new(),
+            flip: false,
             db_text: Default::default(),
             db_defs: Default::default(),
             db_rows: Default::default(),
@@ -616,6 +633,21 @@ impl App {
     pub fn doc_mut(&mut self) -> Option<&mut Doc> {
         let p = self.note_path()?;
         self.docs.get_mut(&p)
+    }
+
+    pub fn px(&self) -> f32 {
+        self.set.size * self.big.get()
+    }
+
+    pub fn pill_w(&self) -> f32 {
+        let (rev, w) = self.pill.get();
+        if rev == self.ix.rev && w > 0.0 {
+            return w;
+        }
+        let n = self.ix.notes.iter().filter_map(|n| n.prop("status")).map(|v| v.show().chars().count()).max().unwrap_or(0);
+        let w = (n as f32 * 7.0 + 34.0).clamp(80.0, 140.0);
+        self.pill.set((self.ix.rev, w));
+        w
     }
 
     pub fn name_of(&self, n: &Note) -> String {
@@ -1092,7 +1124,7 @@ impl App {
         self.send(Cmd::Create { path: p, text, open: true });
     }
 
-    fn obsidian(&self, f: &str) -> serde_json::Value {
+    pub fn obsidian(&self, f: &str) -> serde_json::Value {
         self.root.as_ref().and_then(|r| std::fs::read(r.join(".obsidian").join(f)).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
@@ -1611,6 +1643,12 @@ impl App {
             }
             return true;
         }
+        if self.slides.is_some() {
+            return crate::more::slide_key(self, ev);
+        }
+        if *self.view() == View::Cards && self.menu.is_none() && self.find.is_none() && self.ask.is_none() && crate::more::deck_key(self, ev, tx) {
+            return true;
+        }
         if ev.key == Key::Escape {
             if self.menu.take().is_some() || self.find.take().is_some() || self.ask.take().is_some() || self.sug.take().is_some() || self.hover.take().is_some() {
                 return true;
@@ -1902,6 +1940,20 @@ impl App {
             }
             "inbox" => self.open(View::Inbox, false, tx),
             "tasks" => self.open(View::Tasks, false, tx),
+            "calendar" => self.open(View::Calendar, false, tx),
+            "weekly" => crate::more::weekly(self, today(), tx),
+            "cards" => {
+                crate::more::deal(self);
+                self.open(View::Cards, false, tx);
+            }
+            "slides" => {
+                if self.ix.get(&me).is_some() {
+                    self.settle();
+                    self.slides = Some((me.into(), 0));
+                    tx.blur();
+                }
+            }
+            "export-html" => crate::more::export(self, &me, tx),
             "graph" => self.open(View::Graph, false, tx),
             "starred" => self.open(View::Starred, false, tx),
             "tags" => self.open(View::Tags, false, tx),

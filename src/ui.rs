@@ -22,6 +22,9 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if a.root.is_none() {
         return body.child(welcome(a)).child(toast(a));
     }
+    if let Some((p, i)) = &a.slides {
+        return body.child(crate::more::slides(a, p, *i));
+    }
     let side = if narrow { a.drawer } else { a.sidebar && !a.focus_mode };
     if side && !narrow {
         body = body.child(sidebar(a));
@@ -112,7 +115,7 @@ fn sidebar(a: &App) -> El {
         .pt(8.0)
         .child(nav(a, "inbox", "Inbox", View::Inbox, if inbox > 0 { format!("{inbox}") } else { String::new() }, false, false))
         .child(
-            col().w_full().child(row().key("navToday").role("button").label("Today").w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic("today", 20.0)).child(text("Today").font(NAV).color(th.text).grow(1.0)).child(text(today().strftime("%-d %b").to_string()).font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("today", tx))).child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))),
+            col().w_full().child(row().key("navToday").role("button").label("Today").w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic("today", 20.0)).child(text("Today").font(NAV).color(th.text).grow(1.0)).child(row().key("navCal").role("button").label("Open Calendar").help("Calendar").h(28.0).px(8.0).mr(-8.0).radius(8.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sel).child(text(today().strftime("%-d %b").to_string()).font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("calendar", tx))).on_press(|s: &mut App, tx: &mut Tx| s.act("today", tx))).child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))),
         )
         .child(nav(a, "tasks", "Tasks", View::Tasks, if due > 0 { format!("{due} due") } else { String::new() }, false, false))
         .child(nav(a, "graph", "Graph", View::Graph, String::new(), false, false))
@@ -162,6 +165,8 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("duplicate", "Duplicate", "duplicate"),
         i("merge", "Merge into another note", "merge"),
         i("copy-link", "Copy link", "copy-link"),
+        i("slides", "Show as slides", "slides"),
+        i("export-html", "Save as a web page", "export-html"),
         i("history", "Version history", "versions"),
         i("reveal", "Show in file manager", "reveal"),
         i("to-trash", "Move to trash", "delete"),
@@ -228,6 +233,8 @@ fn view_name(a: &App, v: &View) -> (String, String) {
         View::File(p) => s(block::file_icon(p), stem(p).trim_end_matches(".base")),
         View::Inbox => s("inbox", "Inbox"),
         View::Tasks => s("tasks", "Tasks"),
+        View::Calendar => s("calendar", "Calendar"),
+        View::Cards => s("cards", "Flashcards"),
         View::Graph => s("graph", "Graph"),
         View::Starred => s("star", "Starred"),
         View::Tag(t) => s("tags", &format!("#{t}")),
@@ -289,6 +296,8 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::File(f) => file_page(a, f),
         View::Graph => crate::ui::graph(a),
         View::Settings => page("settings-page", settings(a)),
+        View::Calendar => crate::more::calendar(a),
+        View::Cards => crate::more::study(a),
         View::Tasks => page("tasks-page", tasks(a)),
         View::Search(_) => page("search-page", search(a)),
         View::Home => empty(a, "note", "Nothing open", "Press Ctrl O to find or create a note."),

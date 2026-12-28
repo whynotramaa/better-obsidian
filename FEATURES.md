@@ -88,7 +88,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 72. Buttons that insert a template or change a property
 - [ ] 73. Icon and cover picture for a note
 - [x] 74. Icon picker with emoji, and your own pictures as icons
-- [ ] 75. Show a note as slides
+- [x] 75. Show a note as slides
 
 ## Properties
 
@@ -170,11 +170,11 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 136. All tasks in one list, ticked off from there
 - [ ] 137. Task due dates, repeats and priorities
 - [ ] 138. Calendar for daily and weekly notes
-- [ ] 139. Timeline of what you wrote each day
+- [x] 139. Timeline of what you wrote each day
 - [ ] 140. Quick capture from anywhere with a global shortcut
 - [ ] 141. Web clipper
 - [ ] 142. Reminders
-- [ ] 143. Flashcards made from notes, with spaced review
+- [x] 143. Flashcards made from notes, with spaced review
 
 ## Databases
 
@@ -182,10 +182,10 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 145. Board view, with cards you drag between columns
 - [x] 146. Calendar view
 - [x] 147. Gallery view
-- [ ] 148. List view
+- [x] 148. List view
 - [x] 149. Timeline view
 - [x] 150. Charts
-- [ ] 151. Filters, sorting and groups
+- [x] 151. Filters, sorting and groups
 - [x] 152. Totals and averages under columns
 - [x] 153. Formulas
 - [ ] 154. Relations between databases, and rollups across them
