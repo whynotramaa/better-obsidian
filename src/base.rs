@@ -626,6 +626,30 @@ impl Def {
         Some(Def { y, looks, filt: filt_, forms, bad, hash: hash(t) })
     }
 
+    pub fn mike(&self, k: &str) -> Option<&Y> {
+        self.y.get("mike")?.get(k)
+    }
+
+    pub fn col(&self, p: &str) -> Option<&Y> {
+        self.mike("columns")?.get(p.strip_prefix("note.").unwrap_or(p))
+    }
+
+    pub fn kind(&self, p: &str) -> &str {
+        self.col(p).map_or("", |c| c.str("type"))
+    }
+
+    pub fn fixed(&self, p: &str) -> bool {
+        matches!(self.kind(p), "created" | "edited" | "id")
+    }
+
+    pub fn dress(&self, p: &str, v: Val) -> Val {
+        let pre = self.col(p).map_or("", |c| c.str("prefix"));
+        match v {
+            Val::Num(n) if !pre.is_empty() && self.kind(p) == "id" => Val::Text(format!("{pre}-{n}")),
+            v => v,
+        }
+    }
+
     pub fn label(&self, p: &str) -> String {
         let bare = p.strip_prefix("note.").unwrap_or(p);
         let set = self.y.get("properties").and_then(|m| [p, bare].iter().find_map(|k| m.get(k))).map_or("", |m| m.str("displayName"));
@@ -736,7 +760,12 @@ impl At<'_> {
     }
 
     fn note(&self, k: &str) -> Val {
-        self.n.prop(k).or_else(|| self.n.props.iter().find(|x| x.0.eq_ignore_ascii_case(k)).map(|x| &x.1)).cloned().unwrap_or(Val::Null)
+        let own = self.n.prop(k).cloned();
+        match self.def.kind(k) {
+            "created" => own.unwrap_or_else(|| time(self.n.ctime)),
+            "edited" => own.unwrap_or_else(|| time(self.n.mtime)),
+            _ => own.unwrap_or(Val::Null),
+        }
     }
 
     fn form(&self, f: &str) -> Val {
@@ -1021,6 +1050,16 @@ pub fn total(kind: &str, v: &[Val]) -> String {
 
 pub type Groups = Rc<Vec<(String, Vec<u32>)>>;
 
+pub fn members(a: &App, d: &Def, more: Option<&Filt>) -> Vec<u32> {
+    let ix = &*a.ix;
+    (0..ix.notes.len() as u32)
+        .filter(|id| {
+            let x = At { ix, n: &ix.notes[*id as usize], id: *id, def: d, deep: 0 };
+            !a.is_tmpl(&x.n.path) && [d.filt.as_ref(), more].into_iter().flatten().all(|f| x.pass(f))
+        })
+        .collect()
+}
+
 pub fn rows(a: &App, d: &Def, i: usize) -> Groups {
     let k = (d.hash, i);
     if let Some((r, g)) = a.db_rows.borrow().get(&k)
@@ -1031,12 +1070,7 @@ pub fn rows(a: &App, d: &Def, i: usize) -> Groups {
     let ix = &*a.ix;
     let l = &d.looks[i];
     let at = |id: u32| At { ix, n: &ix.notes[id as usize], id, def: d, deep: 0 };
-    let mut v: Vec<u32> = (0..ix.notes.len() as u32)
-        .filter(|id| {
-            let x = at(*id);
-            !a.is_tmpl(&x.n.path) && [&d.filt, &l.filt].into_iter().flatten().all(|f| x.pass(f))
-        })
-        .collect();
+    let mut v = members(a, d, l.filt.as_ref());
     if l.sort.is_empty() {
         v.sort_by_cached_key(|id| a.name_of(&ix.notes[*id as usize]).to_lowercase());
     } else {
@@ -1135,6 +1169,21 @@ mod tests {
 
     fn views(y: &mut Y) -> &mut Vec<Y> {
         y.at("views", Y::L(vec![])).vec()
+    }
+
+    fn made(base: &str, note: &str) -> (Def, Note) {
+        (Def::new(base).unwrap(), crate::note::parse("a.md".into(), note.into(), 86_400_000 * 2, 86_400_000))
+    }
+
+    #[test]
+    fn automatic_columns_read_the_file_unless_the_note_has_a_value() {
+        let (d, n) = made("mike:\n  columns:\n    made:\n      type: created\n    seen:\n      type: edited\n    ID:\n      type: id\n      prefix: T\n", "---\nseen: 2001-02-03\nID: 7\n---\n");
+        let ix = Index::default();
+        let at = At { ix: &ix, n: &n, id: 0, def: &d, deep: 0 };
+        assert!(at.prop("note.made").show().starts_with("1970-01-0"));
+        assert_eq!(at.prop("note.seen"), Val::Text("2001-02-03".into()));
+        assert_eq!(d.dress("note.ID", at.prop("note.ID")), Val::Text("T-7".into()));
+        assert!(d.fixed("note.made") && d.fixed("note.ID") && !d.fixed("note.other"));
     }
 
     #[test]

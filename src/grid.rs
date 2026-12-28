@@ -12,14 +12,15 @@ use crate::theme::{SMALL, SMALL_M, UI, UI_R, Wt, ts};
 use crate::vault::{Cmd, hash};
 
 const KINDS: [(&str, &str, &str); 7] = [("table", "Table", "table"), ("board", "Board", "board"), ("cards", "Gallery", "gallery"), ("list", "List", "bullets"), ("calendar", "Calendar", "date"), ("timeline", "Timeline", "line-down"), ("chart", "Chart", "chart")];
+const ADD: [(&str, &str, &str, &str); 4] = [("text", "Text", "text", ""), ("created", "Created time", "sort-created", "Created"), ("edited", "Edited time", "sort-edited", "Edited"), ("id", "ID", "props", "ID")];
 const SUMS: [&str; 9] = ["Sum", "Average", "Median", "Min", "Max", "Filled", "Empty", "Unique", "Checked"];
 
 #[derive(Clone)]
-struct Me {
-    key: String,
-    def: Rc<Def>,
-    i: usize,
-    page: bool,
+pub struct Me {
+    pub key: String,
+    pub def: Rc<Def>,
+    pub i: usize,
+    pub page: bool,
 }
 
 fn load(a: &App, key: &str, t: &str) -> Option<Rc<Def>> {
@@ -218,7 +219,7 @@ fn cell(a: &App, m: &Me, id: u32, p: &str, w: f32) -> El {
     let n = &a.ix.notes[id as usize];
     let v = at(a, m, id).prop(p);
     let base = row().key(format!("c{}|{p}", n.path)).flex_basis(w).grow(w).min_w(0.0).h(43.0).pr(14.0).center_y();
-    let Some(k) = p.strip_prefix("note.").map(str::to_string) else { return base.child(value(a, p, &v)) };
+    let Some(k) = p.strip_prefix("note.").map(str::to_string).filter(|_| !m.def.fixed(p)) else { return base.child(value(a, p, &m.def.dress(p, v))) };
     if let Some((_, _, e)) = a.prop_edit.as_ref().filter(|e| *e.0 == *n.path && e.1 == k) {
         let (q, k2) = (n.path.clone(), k.clone());
         return base.child(text_input(e, UI_R).key("cell").label(cap(&k)).single_line().color(a.th.text).w_full().h(30.0).px(8.0).radius(8.0).fill(a.th.raise).border(1.0, a.th.strong).on_edit_opt(|s: &mut App| s.prop_edit.as_mut().map(|e| &mut e.2)).on_input_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| match ev.key {
@@ -332,7 +333,7 @@ fn table(a: &App, m: &Me, g: &base::Groups) -> El {
         }
         head = head.child(press(m, e, &format!("col|{c}")));
     }
-    head = head.child(row().w(40.0).child(press(m, icon_btn(a, "add", "Add a column", &format!("hc{}", hash(&m.key))), "cols")));
+    head = head.child(row().w(40.0).child(press(m, icon_btn(a, "add", "Add a column", &format!("hc{:x}", hash(&m.key))), "cols|hc")));
     let mut flat: Vec<Option<u32>> = Vec::new();
     let mut tags: Vec<(usize, String, usize)> = Vec::new();
     for (k, v) in g.iter() {
@@ -427,7 +428,7 @@ fn card(a: &App, m: &Me, id: u32, cs: &[String], group: &str) -> El {
     let mut some = false;
     let mut pc = None;
     for p in cs {
-        let v = x.prop(p);
+        let v = m.def.dress(p, x.prop(p));
         if v == Val::Null || p == "file.name" || m.def.looks[m.i].group.as_ref().is_some_and(|g| g.0 == *p) {
             continue;
         }
@@ -469,7 +470,7 @@ fn board(a: &App, m: &Me, g: &base::Groups) -> El {
     for (k, ids) in g.iter() {
         let lab = if k.is_empty() { row().h(26.0).center_y().child(text(format!("No {}", m.def.label(p).to_lowercase())).font(SMALL_M).color(th.mut_)) } else { pill(a, &pretty(&Val::Text(k.clone()))) };
         let head = row().w_full().h(32.0).gap(8.0).center_y().child(lab).child(text(ids.len().to_string()).font(UI_R).color(th.mut_)).child(spacer()).child(press(m, icon_btn(a, "add", &format!("New in {}", if k.is_empty() { "this column" } else { k }), &format!("bn{}{k}", hash(&m.key))), &format!("new|{k}")));
-        let (to, pk) = (k.clone(), p.strip_prefix("note.").map(str::to_string));
+        let (to, pk) = (k.clone(), p.strip_prefix("note.").filter(|_| !m.def.fixed(p)).map(str::to_string));
         let c = col().key(format!("bc{}{k}", hash(&m.key))).flex_basis(260.0).grow(1.0).min_w(240.0).min_h(220.0).gap(12.0).child(head).children(ids.iter().take(200).map(|i| card(a, m, *i, &cs, k)));
         r = r.child(c.on_payload_drop_as(move |s: &mut App, f: &(String, String), _, tx: &mut Tx| {
             let Some(pk) = &pk else { return s.say("This column is worked out by a formula, so cards can't be moved", tx) };
@@ -520,7 +521,7 @@ fn list(a: &App, m: &Me, g: &base::Groups) -> El {
             let n = &a.ix.notes[*i as usize];
             let mut r = row().w_full().h(44.0).px(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).hover_fill(th.sunk.alpha(0.5)).child(row().w(300.0).shrink().min_w(120.0).child(name(a, n, 280.0)));
             for p in &cs {
-                r = r.child(row().w(wide(p) + 20.0).shrink().min_w(0.0).pr(14.0).center_y().child(value(a, p, &at(a, m, *i).prop(p))));
+                r = r.child(row().w(wide(p) + 20.0).shrink().min_w(0.0).pr(14.0).center_y().child(value(a, p, &m.def.dress(p, at(a, m, *i).prop(p)))));
             }
             c = c.child(r);
         }
@@ -590,7 +591,7 @@ fn month(a: &App, m: &Me, g: &base::Groups) -> El {
             if v.len() > 3 {
                 b = b.child(text(format!("{} more", v.len() - 3)).font(SMALL).color(th.faint).px(6.0));
             }
-            let k = p.strip_prefix("note.").map(str::to_string);
+            let k = p.strip_prefix("note.").filter(|_| !m.def.fixed(&p)).map(str::to_string);
             r = r.child(press(m, b, &format!("newon|{p}|{d}")).on_payload_drop_as(move |s: &mut App, x: &(String, String), _, tx: &mut Tx| {
                 if let Some(k) = &k {
                     let old = s.ix.get(&x.0).and_then(|n| n.prop(k)).map(Val::show).unwrap_or_default();
@@ -689,7 +690,7 @@ fn say(t: &str) -> String {
     t
 }
 
-fn def_of(s: &App) -> Option<Me> {
+pub fn def_of(s: &App) -> Option<Me> {
     let key = s.db_on.clone();
     let t = s.db_text.borrow().get(&key).cloned()?;
     let def = load(s, &key, &t)?;
@@ -728,15 +729,19 @@ fn store(s: &mut App, y: &Y, i: usize, tx: &mut Tx) {
     s.db_on = k;
 }
 
-fn change(s: &mut App, tx: &mut Tx, f: impl FnOnce(&mut Y)) {
+pub fn amend(s: &mut App, tx: &mut Tx, f: impl FnOnce(&mut Y, usize)) {
     let Some(m) = def_of(s) else { return };
     let mut y = m.def.y.clone();
     let v = y.at("views", Y::L(Vec::new())).vec();
     if v.is_empty() {
         v.push(map(&[("type", "table"), ("name", "Table")]));
     }
-    f(&mut v[m.i]);
+    f(&mut y, m.i);
     store(s, &y, m.i, tx);
+}
+
+pub fn change(s: &mut App, tx: &mut Tx, f: impl FnOnce(&mut Y)) {
+    amend(s, tx, |y, i| f(&mut y.at("views", Y::L(Vec::new())).vec()[i]));
 }
 
 fn pop(s: &mut App, key: &str, items: Vec<MenuItem>) {
@@ -753,8 +758,10 @@ fn all_props(s: &App, m: &Me) -> Vec<String> {
         }
     }
     v.extend(m.def.forms.iter().map(|f| format!("formula.{}", f.0)));
+    let stamped = |k: &str| v.iter().any(|p| m.def.kind(p) == k);
+    let skip = [stamped("created").then_some("file.ctime"), stamped("edited").then_some("file.mtime")];
     for x in ["file.ctime", "file.mtime", "file.tags", "file.folder"] {
-        if !v.iter().any(|y| y == x) {
+        if !v.iter().any(|y| y == x) && !skip.contains(&Some(x)) {
             v.push(x.into());
         }
     }
@@ -842,9 +849,10 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
         "cols" => {
             let on = cols(s, &m);
             let mut v: Vec<MenuItem> = all_props(s, &m).into_iter().map(|p| mi(if on.contains(&p) { "tick" } else { "" }, &m.def.label(&p), format!("db:tog|{p}"))).collect();
-            v.push(mi("add", "New property", "db:addprop"));
+            let from = if x.is_empty() { "dbm" } else { &x };
+            v.push(mi("add", "New property", format!("db:addprop|{from}")));
             v.push(mi("math", "New formula", "db:form"));
-            pop(s, "dbm", v);
+            pop(s, from, v);
         }
         "tog" => {
             let mut c = cols(s, &m);
@@ -856,12 +864,17 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             }
             change(s, tx, |v| v.put("order", Some(Y::L(c.into_iter().map(ys).collect()))));
         }
-        "addprop" => s.input("New property", "Name", "", "db:addprop", tx),
+        "addprop" => pop(s, &x, ADD.iter().map(|k| mi(k.2, k.1, format!("db:newcol|{}", k.0))).collect()),
+        "newcol" => s.input("New property", "Name", ADD.iter().find(|k| k.0 == x).map_or("", |k| k.3), &format!("db:addcol|{x}"), tx),
+        "prefix" => s.input("ID prefix", "Such as TASK, or leave empty", m.def.col(&x).map_or("", |c| c.str("prefix")), &format!("db:prefix|{x}"), tx),
         "form" => s.input("New formula", "Name = what to work out, such as Left = goal - saved", "", "db:form", tx),
         "col" => {
             let mut v = vec![mi("sort-name", "Sort up", format!("db:sort|{x}|ASC")), mi("sort", "Sort down", format!("db:sort|{x}|DESC")), mi("filter", "Filter by this", format!("db:fop|{x}")), mi("props", "Group by this", format!("db:group|{x}")), mi("chart", "Total", format!("db:sums|{x}"))];
             if let Some(f) = x.strip_prefix("formula.") {
                 v.push(mi("edit-value", "Edit formula", format!("db:editform|{f}")));
+            }
+            if m.def.kind(&x) == "id" {
+                v.push(mi("edit-value", "Set prefix", format!("db:prefix|{}", x.strip_prefix("note.").unwrap_or(&x))));
             }
             if x != "file.name" {
                 v.push(mi("preview", "Hide column", format!("db:tog|{x}")));
@@ -956,7 +969,9 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             }
         },
         "fset" => {
-            let (p, v) = (id_ok(&x), lit(&z));
+            let pre = m.def.col(&x).map_or("", |c| c.str("prefix"));
+            let z = z.strip_prefix(pre).and_then(|r| r.strip_prefix('-')).filter(|_| m.def.kind(&x) == "id").unwrap_or(&z);
+            let (p, v) = (id_ok(&x), lit(z));
             add_filter(
                 s,
                 match y.as_str() {
@@ -981,7 +996,7 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             edit_cell(s, &x, &y, &v, tx);
         }
         "bulk" => {
-            let v = all_props(s, &m).into_iter().filter_map(|p| p.strip_prefix("note.").map(|k| mi(prop_icon(k, None), &m.def.label(&p), format!("db:bulkset|{k}")))).collect();
+            let v = all_props(s, &m).into_iter().filter(|p| !m.def.fixed(p)).filter_map(|p| p.strip_prefix("note.").map(|k| mi(prop_icon(k, None), &m.def.label(&p), format!("db:bulkset|{k}")))).collect();
             s.menu = Some(Menu { key: at_key(s, "dbset"), at: [0.0; 4], items: v, sel: 0 });
         }
         "bulkset" => s.input(&format!("Set {} on {} notes", x, s.db_sel.len()), "Leave empty to cancel", "", &format!("db:bulkset|{x}"), tx),
@@ -999,7 +1014,7 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             let cs = cols(s, &m);
             let mut t = base::csv_line(&cs.iter().map(|c| m.def.label(c)).collect::<Vec<_>>());
             for id in rows(s, &m.def, m.i).iter().flat_map(|g| g.1.iter()) {
-                t += &base::csv_line(&cs.iter().map(|c| at(s, &m, *id).prop(c).show()).collect::<Vec<_>>());
+                t += &base::csv_line(&cs.iter().map(|c| m.def.dress(c, at(s, &m, *id).prop(c)).show()).collect::<Vec<_>>());
             }
             let base = m.key.strip_prefix("f:").map_or_else(|| "Table".to_string(), |p| p.trim_end_matches(".base").to_string());
             let p = s.free_name(&format!("{base}.csv"));
@@ -1064,11 +1079,21 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
                 c.push(ys(v));
             }
         }),
-        "addprop" => {
+        "addcol" => {
             let mut c = cols(s, &m);
-            c.push(format!("note.{v}"));
-            change(s, tx, |l| l.put("order", Some(Y::L(c.into_iter().map(ys).collect()))));
+            let id = format!("note.{v}");
+            if !c.contains(&id) {
+                c.push(id);
+            }
+            amend(s, tx, |d, i| {
+                if x != "text" {
+                    d.at("mike", Y::M(Vec::new())).at("columns", Y::M(Vec::new())).put(v, Some(map(&[("type", &x)])));
+                }
+                d.at("views", Y::L(Vec::new())).vec()[i].put("order", Some(Y::L(c.into_iter().map(ys).collect())));
+            });
+            crate::rel::number(s, tx);
         }
+        "prefix" => amend(s, tx, |d, _| d.at("mike", Y::M(Vec::new())).at("columns", Y::M(Vec::new())).at(&x, Y::M(Vec::new())).put("prefix", (!v.is_empty()).then(|| ys(v)))),
         "form" => {
             let Some((k, e)) = v.split_once('=').map(|(k, e)| (k.trim().to_string(), e.trim().to_string())).filter(|x| !x.0.is_empty()) else { return s.say("Write it as a name, an equals sign, then the sum", tx) };
             if base::expr(&e).is_none() {
@@ -1106,6 +1131,7 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
             let d = folder.unwrap_or_else(|| m.key.strip_prefix("f:").map_or(String::new(), |p| dir(p).into()));
             let t = ps.iter().fold(String::new(), |t, (k, v)| crate::note::set_prop(&t, k, Some(v)));
             let n = clean(v);
+            let t = crate::rel::stamp_ids(s, tx, &m.def, t);
             s.send(Cmd::Create { path: join(&d, &format!("{}.md", if n.is_empty() { "Untitled" } else { &n })), text: t, open: false });
         }
         _ => {}
@@ -1126,6 +1152,14 @@ pub fn fresh(s: &mut App, d: &str, tx: &mut Tx) {
     s.db_text.borrow_mut().insert(format!("f:{p}"), t.clone());
     s.send(Cmd::Bytes { path: p.clone(), bytes: t.into_bytes() });
     s.open(View::File(p), false, tx);
+}
+
+pub fn opened(s: &mut App, p: &str, tx: &mut Tx) {
+    let key = format!("f:{p}");
+    if file_text(s, p).and_then(|t| load(s, &key, &t)).is_some_and(|d| d.mike("columns").is_some()) {
+        s.db_on = key;
+        crate::rel::number(s, tx);
+    }
 }
 
 pub fn sheet(a: &App, p: &str) -> El {

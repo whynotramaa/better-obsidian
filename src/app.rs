@@ -1007,6 +1007,7 @@ impl App {
                 self.run_search();
                 tx.focus_when_shown("search", false);
             }
+            View::File(p) if p.ends_with(".base") => crate::grid::opened(self, &p.clone(), tx),
             _ => {}
         }
         self.gc();
@@ -2308,7 +2309,7 @@ impl App {
             Some(Ask::Text { edit, act, .. }) => {
                 let v = edit.text.trim().to_string();
                 let (id, arg) = act.split_once(':').unwrap_or((&act, ""));
-                if v.is_empty() {
+                if v.is_empty() && !arg.starts_with("prefix|") {
                     return;
                 }
                 match id {

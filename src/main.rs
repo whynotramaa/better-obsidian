@@ -14,6 +14,7 @@ mod merge;
 mod more;
 mod note;
 mod pad;
+mod rel;
 mod tex;
 mod theme;
 mod ui;
