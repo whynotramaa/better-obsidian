@@ -214,6 +214,8 @@ pub enum Ask {
     Move { from: String, edit: TextEdit },
     Keys { id: String },
     Password { path: String, change: bool, one: TextEdit, two: TextEdit, wrong: &'static str },
+    Relate { path: Arc<str>, key: String, from: String, edit: TextEdit },
+    Rules,
 }
 
 #[derive(Clone, Debug)]
@@ -310,6 +312,9 @@ pub struct App {
     pub undo: Vec<(String, String)>,
     pub code_view: HashSet<u64>,
     pub folds: HashSet<u64>,
+    pub db_fold: HashSet<Arc<str>>,
+    pub form: HashMap<String, TextEdit>,
+    pub form_tried: bool,
     pub save_due: bool,
     pub gate: lock::Gate,
     pub remarks: Option<crate::comment::Side>,
@@ -511,6 +516,9 @@ impl App {
             undo: Vec::new(),
             code_view: HashSet::new(),
             folds: HashSet::new(),
+            db_fold: HashSet::new(),
+            form: HashMap::new(),
+            form_tried: false,
             save_due: false,
             gate: Default::default(),
             remarks: None,
@@ -716,6 +724,7 @@ impl App {
                 self.db_rows.borrow_mut().clear();
                 self.db_cur.clear();
                 self.db_sel.clear();
+                self.form.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
@@ -1012,6 +1021,7 @@ impl App {
     pub fn shown(&mut self, tx: &mut Tx) {
         self.drawer = false;
         self.db_sel.clear();
+        self.form_tried = false;
         self.prop_edit = None;
         self.db_month = 0;
         self.hover = None;
@@ -1051,6 +1061,7 @@ impl App {
                 self.run_search();
                 tx.focus_when_shown("search", false);
             }
+            View::File(p) if p.ends_with(".base") => crate::grid::opened(self, &p.clone(), tx),
             _ => {}
         }
         self.gc();
@@ -2372,7 +2383,7 @@ impl App {
             Some(Ask::Text { edit, act, .. }) => {
                 let v = edit.text.trim().to_string();
                 let (id, arg) = act.split_once(':').unwrap_or((&act, ""));
-                if v.is_empty() {
+                if v.is_empty() && !arg.starts_with("prefix|") && !arg.starts_with("formhelp|") {
                     return;
                 }
                 match id {
@@ -2407,6 +2418,13 @@ impl App {
             }
             Some(Ask::Sure { act, .. }) => self.act(&act, tx),
             Some(Ask::Password { path, change, one, two, .. }) => lock::answer(self, path, change, one, two, tx),
+            Some(Ask::Relate { path, key, from, edit }) => {
+                if let Some(x) = crate::rel::found(self, &path, &key, &from, &edit.text).first() {
+                    let to = x.0.clone();
+                    crate::rel::toggle(self, &path, &key, &to, tx);
+                }
+                crate::rel::pick(self, &path, &key, &from, tx);
+            }
             Some(Ask::Move { from, edit }) => {
                 let q = edit.text.clone();
                 if let Some(d) = self.dirs_like(&q).first().cloned() {
@@ -2442,7 +2460,20 @@ impl App {
     }
 
     pub fn set_prop(&mut self, p: &str, k: &str, v: Option<Val>, tx: &mut Tx) {
-        self.change_text(p, |t| note::set_prop(t, k, v.as_ref()), tx);
+        let mut changed = false;
+        self.change_text(
+            p,
+            |t| {
+                let held = |t: &str| note::props(t).into_iter().find(|x| x.0.eq_ignore_ascii_case(k)).map(|x| x.1);
+                let new = note::set_prop(t, k, v.as_ref());
+                changed = held(t) != held(&new);
+                new
+            },
+            tx,
+        );
+        if let Some(v) = v.filter(|_| changed) {
+            crate::rules::apply(self, p, k, &v, tx);
+        }
     }
 
     pub fn change_text(&mut self, p: &str, f: impl FnOnce(&str) -> String, tx: &mut Tx) {

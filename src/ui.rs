@@ -1540,7 +1540,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     let title = |t: &str| text(t.to_string()).font(ts(17.0, 24.0, 600.0)).color(th.text);
     let foot = |yes: &str| row().w_full().justify_end().gap(8.0).pt(6.0).child(button(a, "no", "Cancel", false).on_press(|s: &mut App| s.ask = None)).child(button(a, "yes", yes, true).on_press(|s: &mut App, tx: &mut Tx| s.answer(tx)));
     let input = |e: &TextEdit, hint: &str| row().w_full().h(40.0).px(12.0).radius(10.0).fill(th.sunk).border(1.0, th.line).center_y().child(field(a, e, "ask", hint).grow(1.0).on_edit_opt(|s: &mut App| match &mut s.ask {
-        Some(Ask::Text { edit, .. } | Ask::Move { edit, .. } | Ask::Icon { edit, .. }) => Some(edit),
+        Some(Ask::Text { edit, .. } | Ask::Move { edit, .. } | Ask::Icon { edit, .. } | Ask::Relate { edit, .. }) => Some(edit),
         _ => None,
     }).on_submit(|s: &mut App, tx: &mut Tx| s.answer(tx)));
     let pad = |c: El| c.w_full().padding(20.0).gap(14.0);
@@ -1549,6 +1549,32 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     match a.ask.as_ref().unwrap() {
         Ask::Keys { .. } => el(),
         Ask::Password { change, one, two, wrong, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(if *change { "Change password" } else { "Lock with a password" })).child(crate::lock::form(a, *change, one, two, wrong)).child(foot(if *change { "Change password" } else { "Lock note" })), close),
+        Ask::Rules => {
+            let mut l = col().w_full();
+            if let Some(m) = crate::grid::def_of(a) {
+                for (i, r) in crate::rules::list(&m.def).iter().enumerate() {
+                    let remove = icon_btn(a, "remove", "Remove rule", &format!("rule{i}")).on_press(move |s: &mut App, tx: &mut Tx| crate::rules::remove(s, tx, &i.to_string()));
+                    l = l.child(row().w_full().min_h(44.0).py(6.0).gap(10.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(crate::rules::say(&m.def, r)).font(UI_R).color(th.text).wrap().grow(1.0).min_w(0.0)).child(remove));
+                }
+                if crate::rules::list(&m.def).is_empty() {
+                    l = l.child(text("A rule fills in a property when another one changes.").font(UI_R).color(th.mut_).wrap());
+                }
+            }
+            let new = button(a, "ruleadd", "Add rule", false).on_press(|s: &mut App, tx: &mut Tx| crate::grid::act(s, "rwhen", tx));
+            let foot = row().w_full().pt(6.0).child(new).child(spacer()).child(button(a, "yes", "Done", true).on_press(|s: &mut App| s.ask = None));
+            overlay(a, w, h, 460.0, top, pad(col()).child(title("Rules")).child(l).child(foot), close)
+        }
+        Ask::Relate { path, key, from, edit } => {
+            let mut l = col().w_full().gap(2.0);
+            for (to, on) in crate::rel::found(a, path, key, from, &edit.text) {
+                let Some(n) = a.ix.get(&to) else { continue };
+                let (p, k) = (path.clone(), key.clone());
+                let row = menu_row(a, format!("rel:{to}"), note_icon(a, &a.icon_of(n), 18.0), &a.name_of(n), "", false).hover_fill(th.sel).checked(on);
+                l = l.child(if on { row.child(th.ic("tick", 16.0)) } else { row }.on_press(move |s: &mut App, tx: &mut Tx| crate::rel::toggle(s, &p, &k, &to, tx)));
+            }
+            let done = row().w_full().justify_end().child(button(a, "yes", "Done", true).on_press(|s: &mut App| s.ask = None));
+            overlay(a, w, h, 460.0, top, pad(col()).child(title(&crate::app::cap(key))).child(input(edit, "Search notes")).child(el().key("rellist").w_full().max_h(320.0).scroll(ScrollSpec::default()).child(l)).child(done), close)
+        }
         Ask::Text { title: t, label, edit, act } if act.starts_with("font:") => {
             let i: usize = act[5..].parse().unwrap_or(0);
             let mut l = col().w_full();

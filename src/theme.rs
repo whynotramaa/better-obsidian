@@ -153,9 +153,7 @@ impl Theme {
     }
 
     pub fn status(&self, s: &str) -> (&'static str, Color, Color, Color) {
-        let l = s.to_lowercase();
-        let (icon, i) = STATUS.iter().find(|x| x.0.iter().any(|k| l.contains(k))).map_or_else(|| ("pill-other", [1, 2, 6, 7, 8][l.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) as usize % 5]), |x| (x.1, x.2));
-        let k = if l == "read" { ("pill-done", 5) } else { (icon, i) };
+        let k = status_kind(s);
         let [bg, ic, fg] = PILL[k.1].map(c);
         if self.dark { (k.0, ic.alpha(0.2), ic.mix(c(0xffffff), 0.25), ic.mix(c(0xffffff), 0.5)) } else { (k.0, bg, ic, fg) }
     }
@@ -177,6 +175,14 @@ impl Theme {
     pub fn icm(&self, name: &str, size: f32, color: Color) -> El {
         icon(&icons::find(name).2, size).color(color)
     }
+}
+
+pub fn status_kind(s: &str) -> (&'static str, usize) {
+    let l = s.to_lowercase();
+    if l == "read" {
+        return ("pill-done", 5);
+    }
+    STATUS.iter().find(|x| x.0.iter().any(|k| l.contains(k))).map_or_else(|| ("pill-other", [1, 2, 6, 7, 8][l.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) as usize % 5]), |x| (x.1, x.2))
 }
 
 pub const fn ts(size: f32, lh: f32, weight: f32) -> TextStyle {
