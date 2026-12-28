@@ -1,0 +1,106 @@
+#![forbid(unsafe_code)]
+
+mod app;
+mod base;
+mod block;
+mod editor;
+mod find;
+mod graph;
+mod html;
+mod icons;
+mod md;
+mod note;
+mod tex;
+mod theme;
+mod ui;
+mod vault;
+mod web;
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use app::App;
+use rune::{AppHandle, AppSpec, CloseResponse, Cx, El, ImageCache, KeyEvent, Tx, Waker};
+
+static HANDLE: OnceLock<AppHandle<App>> = OnceLock::new();
+
+const FONTS: &[&[u8]] = &[
+    include_bytes!("../assets/fonts/Atkinson.ttf"),
+    include_bytes!("../assets/fonts/Geist.ttf"),
+    include_bytes!("../assets/fonts/GeistMono.ttf"),
+    include_bytes!("../assets/fonts/HankenGrotesk.ttf"),
+    include_bytes!("../assets/fonts/Inter.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono.ttf"),
+    include_bytes!("../assets/fonts/Literata.ttf"),
+    include_bytes!("../assets/fonts/MikeGlyphs.ttf"),
+    include_bytes!("../assets/fonts/Newsreader.ttf"),
+    include_bytes!("../assets/fonts/SchibstedGrotesk.ttf"),
+    include_bytes!("../assets/fonts/SourceSerif.ttf"),
+];
+
+fn setup(a: &mut App, w: Waker) {
+    a.me = HANDLE.get().cloned();
+    a.images = Some(ImageCache::new(w));
+    let arg = std::env::args().skip(1).take_while(|x| !x.starts_with("--")).map(PathBuf::from).find(|p| p.is_dir());
+    let last = a.set.recents.iter().find(|p| p.is_dir()).cloned();
+    if let Some(p) = arg.or(last) {
+        a.loading = true;
+        a.send(vault::Cmd::Open(p));
+    }
+}
+
+fn poll(a: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let ran = a.tick(now, tx);
+    if *a.view() == app::View::Graph && a.graph.heat > 0.0 {
+        a.graph.step();
+        tx.wake_after(std::time::Duration::ZERO);
+        return true;
+    }
+    ran
+}
+
+fn view(a: &App, cx: &mut Cx<App>) -> El {
+    if a.set.mode == 0 && cx.system_dark() != a.dark_sys {
+        let d = cx.system_dark();
+        if let Some(h) = &a.me {
+            h.update(move |s, _| {
+                s.dark_sys = d;
+                s.look();
+            });
+        }
+    }
+    ui::root(a, cx)
+}
+
+fn main() {
+    let spec = AppSpec::<App> {
+        fonts: FONTS,
+        min_size: Some((380.0, 420.0)),
+        on_key: Some(|a: &mut App, k: &KeyEvent, tx: &mut Tx| a.key(k, tx)),
+        poll: Some(poll),
+        setup: Some(setup),
+        families: ("Matter VF, Schibsted Grotesk", "Geist Mono"),
+        ..AppSpec::without_init("Mike", (1280.0, 820.0), view)
+    };
+    let app = rune::App::new_with(spec, || {
+        let tx = vault::start(std::sync::Arc::new(|e| {
+            if let Some(h) = HANDLE.get() {
+                h.update(move |a: &mut App, tx| a.event(e, tx));
+            }
+        }));
+        App::new(tx, app::load_settings())
+    })
+    .app_id("mike")
+    .on_close_request(|a, _| {
+        a.finish();
+        CloseResponse::Close
+    })
+    .on_quit(|a, _| a.finish())
+    .on_focus(|a, on, _| {
+        if !on {
+            a.flush();
+        }
+    });
+    let _ = HANDLE.set(app.handle());
+    app.run();
+}
