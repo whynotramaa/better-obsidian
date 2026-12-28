@@ -24,7 +24,6 @@ pub enum Cmd {
     TrashList,
     Untrash(PathBuf),
     Versions(Arc<str>),
-    Rewrite { note: String, edits: Vec<(String, String)> },
     Head { path: Arc<str>, old: String, new: String },
     Tag { old: String, new: String },
     Prop { old: String, new: Option<String> },
@@ -50,7 +49,7 @@ pub enum Event {
     Opened(PathBuf),
     Saved { path: Arc<str>, text: Arc<str> },
     Failed { path: Arc<str>, why: String },
-    Conflict { path: Arc<str>, copy: String },
+    Conflict { copy: String },
     Created(String),
     Moved(Vec<(String, String)>),
     Trashed(String),
@@ -568,7 +567,6 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
         let Some(v) = &mut v else { continue };
         let rev = v.rev;
         let mut later = Vec::new();
-        let name = |p: &str| stem(p).to_string();
         let r: io::Result<()> = (|| {
             match cmd {
                 Cmd::Open(_) | Cmd::Flush(_) => {}
@@ -577,7 +575,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                         v.reindex();
                         later.push(Event::Saved { path: path.clone(), text: text.into() });
                         if let Some(copy) = copy {
-                            later.push(Event::Conflict { path, copy });
+                            later.push(Event::Conflict { copy });
                         }
                     }
                     Err(e) => later.push(Event::Failed { path, why: e.to_string() }),
@@ -664,17 +662,6 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     let l = versions(&v.hist(&p));
                     later.push(Event::Versions(p, l));
                 }
-                Cmd::Rewrite { note, edits } => {
-                    let Some(n) = v.notes.get(note.as_str()).cloned() else { return Ok(()) };
-                    let mut t = n.text.to_string();
-                    for (a, b) in edits {
-                        if let Some(i) = t.find(&a) {
-                            t.replace_range(i..i + a.len(), &b);
-                        }
-                    }
-                    v.put(&note, &t)?;
-                    v.reindex();
-                }
                 Cmd::Head { path, old, new } => {
                     let Some(id) = v.index.ids.get(&path).copied() else { return Ok(()) };
                     let want = old.to_lowercase();
@@ -738,7 +725,6 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
             out(Event::Index(v.index.clone()));
         }
         later.into_iter().for_each(|e| out(e));
-        let _ = name;
     }
 }
 

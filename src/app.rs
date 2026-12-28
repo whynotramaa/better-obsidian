@@ -735,7 +735,7 @@ impl App {
                 }
                 self.say(format!("Could not save {}. {why}", stem(&path)), tx);
             }
-            Event::Conflict { copy, .. } => self.say_with(format!("This note changed in another app. That version is in \"{}\"", stem(&copy)), &format!("open:{copy}"), tx),
+            Event::Conflict { copy } => self.say_with(format!("This note changed in another app. That version is in \"{}\"", stem(&copy)), &format!("open:{copy}"), tx),
             Event::Created(p) => {
                 self.open(View::Note(p.clone()), false, tx);
                 tx.focus_when_shown(if stem(&p).starts_with("Untitled") { format!("title:{p}") } else { format!("edit:{p}") }, false);
