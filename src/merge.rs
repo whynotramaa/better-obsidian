@@ -1,6 +1,3 @@
-//! Line by line differences, and joining two edited copies of the same text.
-
-/// Pairs of equal lines, as (index in `a`, index in `b`), in order.
 fn pairs(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
     let top = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let end = a[top..].iter().rev().zip(b[top..].iter().rev()).take_while(|(x, y)| x == y).count();
@@ -31,8 +28,6 @@ fn pairs(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
     out.extend((0..end).map(|i| (a.len() - end + i, b.len() - end + i)));
     out
 }
-
-/// Every line of both texts, marked ' ' (in both), '-' (only in `a`) or '+' (only in `b`).
 pub fn lines<'a>(a: &'a str, b: &'a str) -> Vec<(char, &'a str)> {
     let (x, y): (Vec<&str>, Vec<&str>) = (a.lines().collect(), b.lines().collect());
     let (mut i, mut j, mut o) = (0, 0, Vec::new());
@@ -46,9 +41,6 @@ pub fn lines<'a>(a: &'a str, b: &'a str) -> Vec<(char, &'a str)> {
     }
     o
 }
-
-/// Joins two edits of `base`. The second value counts the places where both sides changed the same lines.
-/// In those places both versions stay in the text, marked the way Git marks them.
 pub fn three(base: &str, ours: &str, theirs: &str) -> (String, usize) {
     if ours == theirs || theirs == base {
         return (ours.into(), 0);
