@@ -515,7 +515,9 @@ fn deck(a: &App, m: &Me, g: &base::Groups) -> El {
 
 fn list(a: &App, m: &Me, g: &base::Groups) -> El {
     let th = &a.th;
-    let cs = cols(a, m);
+    let mut cs = cols(a, m);
+    cs.retain(|p| p != "file.name" && g.iter().flat_map(|x| &x.1).any(|i| at(a, m, *i).prop(p) != Val::Null));
+    cs.truncate(4);
     let mut c = col().w_full();
     for (k, ids) in g.iter() {
         if m.def.looks[m.i].group.is_some() {
@@ -523,12 +525,9 @@ fn list(a: &App, m: &Me, g: &base::Groups) -> El {
         }
         for i in ids.iter().take(500) {
             let n = &a.ix.notes[*i as usize];
-            let mut r = row().w_full().h(42.0).gap(14.0).px(8.0).radius(10.0).center_y().hover_fill(th.sunk).child(name(a, n, 200.0));
-            for p in cs.iter().filter(|p| *p != "file.name").take(4) {
-                let v = at(a, m, *i).prop(p);
-                if v != Val::Null {
-                    r = r.child(row().max_w(180.0).child(value(a, p, &v)));
-                }
+            let mut r = row().w_full().h(44.0).px(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).hover_fill(th.sunk.alpha(0.5)).child(row().w(300.0).shrink().min_w(120.0).child(name(a, n, 280.0)));
+            for p in &cs {
+                r = r.child(row().w(wide(p) + 20.0).shrink().min_w(0.0).pr(14.0).center_y().child(value(a, p, &at(a, m, *i).prop(p))));
             }
             c = c.child(r);
         }
@@ -706,8 +705,8 @@ fn def_of(s: &App) -> Option<Me> {
 }
 
 fn store(s: &mut App, y: &Y, i: usize, tx: &mut Tx) {
-    let new = base::write(y);
     let key = s.db_on.clone();
+    let new = base::annotate(s.db_text.borrow().get(&key).map_or("", String::as_str), &base::write(y));
     if let Some(p) = key.strip_prefix("f:") {
         s.db_text.borrow_mut().insert(key.clone(), new.clone());
         s.db_cur.insert(key.clone(), i);

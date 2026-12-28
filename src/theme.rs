@@ -133,11 +133,10 @@ impl Theme {
             return "green";
         }
         for (keys, col) in [
-            (&["want", "to read", "wish"][..], "grey"),
+            (&["want", "to read", "wish", "to do", "todo", "not ", "incomplete", "unfinished", "backlog", "later", "none"][..], "grey"),
             (&["done", "complete", "finished", "yes", "shipped"][..], "green"),
             (&["progress", "doing", "started", "active", "reading", "waiting"][..], "amber"),
             (&["blocked", "late", "overdue", "cancel", "urgent", "high"][..], "red"),
-            (&["to do", "todo", "not started", "backlog", "later", "none"][..], "grey"),
         ] {
             if keys.iter().any(|k| l.contains(k)) {
                 return col;
@@ -191,5 +190,16 @@ impl Wt for TextStyle {
     fn wt(mut self, w: f32) -> Self {
         self.weight = w;
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn statuses_get_the_right_colour() {
+        let t = super::light();
+        for (s, c) in [("Not started", "grey"), ("Later", "grey"), ("Not done", "grey"), ("Late", "red"), ("In progress", "amber"), ("Started", "amber"), ("Done", "green"), ("Read", "green"), ("To read", "grey")] {
+            assert_eq!(t.auto_label(s), c, "{s}");
+        }
     }
 }

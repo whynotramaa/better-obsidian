@@ -358,7 +358,15 @@ pub fn inline(t: &str, r: R, out: &mut Vec<Tok>) {
                 i = e;
                 true
             }
-            b'%' if rest.starts_with(b"%%") => adv(&mut i, wrap(Ink::Comment, 2, out)),
+            b'%' if rest.starts_with(b"%%") => match t[i + 2..end].find("%%") {
+                Some(n) => {
+                    let e = i + 2 + n;
+                    out.push(Tok { ink: Ink::Comment, at: i..e + 2, body: i + 2..e, dest: 0..0 });
+                    i = e + 2;
+                    true
+                }
+                None => false,
+            },
             b'$' if rest.get(1).is_some_and(|x| *x != b'$' && !x.is_ascii_digit()) => adv(&mut i, wrap(Ink::Math, 1, out)),
             b'!' | b'[' => {
                 let o = (c == b'!') as usize;
@@ -434,8 +442,8 @@ pub fn inline(t: &str, r: R, out: &mut Vec<Tok>) {
                 true
             }
             b'<' => html(t, i, end, out).inspect(|e| i = *e).is_some(),
-            b'^' if i > r.start && b[i - 1] == b' ' && rest.len() > 1 && rest[1..].iter().all(|x| x.is_ascii_alphanumeric() || *x == b'-') => {
-                out.push(Tok { ink: Ink::BlockId, at: i - 1..end, body: end..end, dest: i + 1..end });
+            b'^' if (i == r.start || matches!(b[i - 1], b' ' | b'\n')) && rest.len() > 1 && rest[1..].iter().all(|x| x.is_ascii_alphanumeric() || *x == b'-') => {
+                out.push(Tok { ink: Ink::BlockId, at: if i == r.start { i } else { i - 1 }..end, body: end..end, dest: i + 1..end });
                 i = end;
                 true
             }
@@ -571,4 +579,20 @@ pub fn section(t: &str, h: &str) -> Option<R> {
 fn adv(i: &mut usize, to: Option<usize>) -> bool {
     *i = to.unwrap_or(*i);
     to.is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn comments_and_block_ids_are_hidden() {
+        assert_eq!(plain("a %% note %% b"), "a  b");
+        assert_eq!(plain("%%x%%"), "");
+        assert_eq!(plain("50%% off"), "50%% off");
+        assert_eq!(plain("text ^id-1"), "text");
+        assert_eq!(plain("text\n^id-1"), "text");
+        assert_eq!(plain("^id-1"), "");
+        assert_eq!(plain("x^2 and ^a b"), "x^2 and ^a b");
+    }
 }

@@ -189,10 +189,16 @@ pub fn show(a: &mut App, p: &str) {
 pub fn refresh(a: &mut App) {
     let Some(p) = a.pad.as_ref().filter(|p| p.edit.is_none() && p.hold == Hold::None).map(|p| p.path.clone()) else { return };
     let Some(t) = load(a, &p) else { return };
-    let h = hash(&t);
-    let Some(x) = &mut a.pad else { return };
-    if !x.mine.contains(&h)
-        && let Some(d) = read(&p, &t)
+    if a.pad.as_ref().is_some_and(|x| !x.mine.contains(&hash(&t))) {
+        renew(a, &p, &t);
+    }
+}
+
+pub fn renew(a: &mut App, p: &str, t: &str) {
+    let h = hash(t);
+    let Some(x) = a.pad.as_mut().filter(|x| x.path == p && x.edit.is_none() && x.hold == Hold::None) else { return };
+    if x.mine.last() != Some(&h)
+        && let Some(d) = read(p, t)
     {
         x.doc = d;
         x.sel.clear();
@@ -204,7 +210,17 @@ pub fn refresh(a: &mut App) {
 
 fn save(a: &mut App) {
     let Some(x) = a.pad.as_mut().filter(|x| !x.locked) else { return };
-    let t = serde_json::to_string_pretty(&x.doc).unwrap_or_default();
+    let mut doc = x.doc.clone();
+    if let Some(v) = doc["nodes"].as_array_mut().filter(|_| !x.art) {
+        for n in v {
+            for k in ["x", "y", "width", "height"] {
+                if n[k].is_f64() {
+                    n[k] = json!(n[k].as_f64().unwrap_or(0.0).round() as i64);
+                }
+            }
+        }
+    }
+    let t = serde_json::to_string_pretty(&doc).unwrap_or_default();
     x.mine.push(hash(&t));
     let c = Cmd::Bytes { path: x.path.clone(), bytes: t.into_bytes() };
     a.send(c);
@@ -562,7 +578,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
                 let fs = f(e, "fontSize").max(4.0) * z;
                 let st = ts(fs, fs * e["lineHeight"].as_f64().unwrap_or(1.25) as f32, 400.0).family(a.note_family());
                 let c = match editing(i) {
-                    Some(x) => text_input(x, st).key("padedit").label("Text").return_inserts_newline(true).color(line).absolute(b[0], b[1]).w(b[2].max(220.0)).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
+                    Some(x) => text_input(x, st).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label("Text").return_inserts_newline(true).color(line).absolute(b[0], b[1]).w(b[2].max(220.0)).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
                     None => {
                         let t = text(s(e, "text").to_string()).font(st).color(line);
                         let t = if s(e, "textAlign") == "center" { t.align(rune::Align::Center).w(b[2] + fs) } else { t.w(b[2] + fs * 4.0) };
@@ -620,7 +636,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
             if s(n, "type") == "group" {
                 out.push(base.fill(c.map_or(th.sunk, |c| c.1).alpha(0.4)).inert());
                 let l = match editing(i) {
-                    Some(x) => text_input(x, UI).key("padedit").label("Group name").single_line().color(th.text).w(220.0).h(24.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
+                    Some(x) => text_input(x, UI).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label("Group name").single_line().color(th.text).w(220.0).h(24.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
                     None => text(s(n, "label").to_string()).font(UI).color(c.map_or(th.mut_, |c| c.0)).truncate().inert(),
                 };
                 out.push(l.absolute(b[0] + 4.0, b[1] - 26.0));
@@ -633,7 +649,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
             let small = SMALL_M.wt(500.0);
             cards.push(match s(n, "type") {
                 "text" => match editing(i) {
-                    Some(x) => base.px(p).py(p * 0.7).child(text_input(x, st).key("padedit").label("Card text").return_inserts_newline(true).color(th.text).w_full().grow(1.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1))),
+                    Some(x) => base.px(p).py(p * 0.7).child(text_input(x, st).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label("Card text").return_inserts_newline(true).color(th.text).w_full().grow(1.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1))),
                     None => base.px(p).py(p * 0.7).child(inner(s(n, "text"), path, 0)).inert(),
                 },
                 "file" => {
@@ -697,7 +713,7 @@ pub fn page(a: &App, p: &str) -> El {
     let Some(x) = a.pad.as_ref().filter(|x| x.path == p) else {
         return el().w_full().grow(1.0).center().child(col().center().gap(10.0).child(th.ic("warning", 32.0)).child(text(format!("Mike can't read {}. Nothing in it was changed.", title(p))).font(UI).color(th.mut_)));
     };
-    let mut b = el().key("pad").absolute(0.0, 0.0).w_full().h_full().clip_rounded(0.0).cursor(if x.tool == Tool::Pick { Cursor::Default } else { Cursor::Crosshair }).children(layer(a, p, &x.doc, x.art, x.pan, x.zoom, x.size, Some(x)));
+    let mut b = el().key(format!("pad:{p}")).absolute(0.0, 0.0).w_full().h_full().clip_rounded(0.0).cursor(if x.tool == Tool::Pick { Cursor::Default } else { Cursor::Crosshair }).children(layer(a, p, &x.doc, x.art, x.pan, x.zoom, x.size, Some(x)));
     if x.items().is_empty() {
         b = b.child(el().absolute(0.0, 0.0).w_full().h_full().center().inert().child(text(if x.art { "Pick a shape below and drag to draw it" } else { "Double-click to add a card, or drag notes in from the sidebar" }).font(UI).color(th.faint)));
     }
@@ -1215,9 +1231,10 @@ pub fn embed(a: &App, p: &str) -> El {
     let w = a.set.width - 2.0;
     if let Some(b) = extent(doc[if art { "elements" } else { "nodes" }].as_array().map_or(&[], Vec::as_slice)) {
         let z = ((w - 48.0) / b[2].max(1.0)).min(400.0 / b[3].max(1.0)).min(1.0);
-        let h = b[3] * z + 40.0;
+        let top = if !art && doc["nodes"].as_array().is_some_and(|v| v.iter().any(|n| s(n, "type") == "group" && !s(n, "label").is_empty())) { 34.0 } else { 12.0 };
+        let h = b[3] * z + top + 28.0;
         let big = a.big.get();
-        c = c.child(el().w_full().h(h).clip_rounded(0.0).children(layer(a, p, &doc, art, [(w - b[2] * z) / 2.0 - b[0] * z, 12.0 - b[1] * z], z, [w, h], None)));
+        c = c.child(el().w_full().h(h).clip_rounded(0.0).children(layer(a, p, &doc, art, [(w - b[2] * z) / 2.0 - b[0] * z, top - b[1] * z], z, [w, h], None)));
         a.big.set(big);
     }
     c

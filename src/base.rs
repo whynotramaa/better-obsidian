@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::app::{App, today};
@@ -117,7 +118,7 @@ fn scalar(t: &str) -> Y {
         }
         return Y::S(o);
     }
-    s(t.split(" #").next().unwrap_or(t).trim())
+    s(t)
 }
 
 fn block(l: &mut Vec<(usize, String)>, i: &mut usize) -> Option<Y> {
@@ -163,13 +164,146 @@ fn block(l: &mut Vec<(usize, String)>, i: &mut usize) -> Option<Y> {
 }
 
 pub fn read(t: &str) -> Option<Y> {
-    let mut l: Vec<(usize, String)> = t.lines().map(str::trim_end).filter(|x| !x.trim().is_empty() && !x.trim_start().starts_with('#') && *x != "---").map(|x| (x.len() - x.trim_start().len(), x.trim_start().to_string())).collect();
+    let mut l: Vec<(usize, String)> = t.lines().map(|x| x[..cut(x)].trim_end()).filter(|x| !x.trim().is_empty() && !x.trim_start().starts_with('#') && *x != "---").map(|x| (x.len() - x.trim_start().len(), x.trim_start().to_string())).collect();
     if l.is_empty() {
         return Some(Y::M(Vec::new()));
     }
     let mut i = 0;
     let y = block(&mut l, &mut i)?;
     (i == l.len() && matches!(y, Y::M(_))).then_some(y)
+}
+
+fn cut(l: &str) -> usize {
+    let mut q = None;
+    let mut last = ' ';
+    let mut it = l.char_indices();
+    while let Some((i, c)) = it.next() {
+        match q {
+            Some('"') if c == '\\' => {
+                it.next();
+            }
+            Some(x) if x == c => q = None,
+            None if matches!(c, '"' | '\'') && !last.is_alphanumeric() => q = Some(c),
+            None if c == '#' && last.is_whitespace() => return i,
+            _ => {}
+        }
+        last = c;
+    }
+    l.len()
+}
+
+struct Spot {
+    line: usize,
+    item: Vec<String>,
+    path: Vec<String>,
+}
+
+type Lists = HashMap<Vec<String>, Vec<String>>;
+
+fn spots(t: &str) -> (Vec<Spot>, Lists) {
+    let mut out = Vec::new();
+    let mut lists: Lists = HashMap::new();
+    let mut st: Vec<(usize, String, bool)> = Vec::new();
+    let path = |st: &[(usize, String, bool)]| st.iter().map(|x| x.1.clone()).collect::<Vec<_>>();
+    for (line, l) in t.lines().enumerate() {
+        let l = l[..cut(l)].trim_end();
+        let mut b = l.trim_start();
+        let mut at = l.len() - b.len();
+        if b.is_empty() || b == "---" {
+            continue;
+        }
+        let item = dash(b);
+        if item {
+            while st.last().is_some_and(|x| x.0 > at || x.0 == at && x.2) {
+                st.pop();
+            }
+            let v = lists.entry(path(&st)).or_default();
+            let rest = b[1..].trim_start();
+            v.push(if key(rest).is_none() { rest.to_string() } else { String::new() });
+            st.push((at, format!("#{}", v.len() - 1), true));
+            at += b.len() - rest.len();
+            b = rest;
+        } else {
+            while st.last().is_some_and(|x| x.0 >= at) {
+                st.pop();
+            }
+        }
+        let top = path(&st);
+        if let Some((k, v)) = key(b) {
+            if k == "name"
+                && let Some((n, up)) = top.split_last()
+                && let Some(x) = n.strip_prefix('#').and_then(|n| n.parse::<usize>().ok()).and_then(|n| lists.get_mut(up)?.get_mut(n))
+            {
+                *x = v.trim_matches(['"', '\'']).to_string();
+            }
+            st.push((at, k, false));
+        }
+        let full = path(&st);
+        out.push(Spot { line, item: if item { top } else { full.clone() }, path: full });
+    }
+    (out, lists)
+}
+
+fn moved(p: &[String], old: &Lists, new: &Lists) -> Option<Vec<String>> {
+    let mut o: Vec<String> = Vec::new();
+    for (i, x) in p.iter().enumerate() {
+        let (Some(a), Some(b)) = (old.get(&p[..i]), new.get(&o)) else {
+            o.push(x.clone());
+            continue;
+        };
+        let n: usize = x.strip_prefix('#')?.parse().ok()?;
+        let name = a.get(n)?;
+        let nth = a[..n].iter().filter(|y| *y == name).count();
+        let to = b.iter().enumerate().filter(|y| y.1 == name).nth(nth).map(|y| y.0);
+        o.push(format!("#{}", to.or((b.len() >= a.len()).then_some(n))?));
+    }
+    Some(o)
+}
+
+pub fn annotate(old: &str, new: &str) -> String {
+    let (a, la) = spots(old);
+    let (b, lb) = spots(new);
+    let mut lines: Vec<(Vec<String>, String)> = new.lines().map(|l| (Vec::new(), l.to_string())).collect();
+    let mut end = Vec::new();
+    let mut next = a.iter().peekable();
+    for (i, l) in old.lines().enumerate() {
+        while next.peek().is_some_and(|s| s.line < i) {
+            next.next();
+        }
+        let c = cut(l);
+        if c == l.len() {
+            continue;
+        }
+        let note = l[c..].trim_end();
+        let above = l[..c].trim().is_empty();
+        let Some(s) = next.peek() else {
+            end.push(note.to_string());
+            continue;
+        };
+        let Some(mut p) = moved(if above { &s.item } else { &s.path }, &la, &lb) else { continue };
+        let to = loop {
+            if let Some(x) = b.iter().find(|x| x.item == p || x.path == p) {
+                break x.line;
+            }
+            if p.pop().is_none() {
+                break 0;
+            }
+        };
+        match lines.get_mut(to) {
+            Some(x) if above || cut(&x.1) < x.1.len() => {
+                let pad = x.1.len() - x.1.trim_start().len();
+                x.0.push(format!("{}{note}", " ".repeat(pad)));
+            }
+            Some(x) => x.1.push_str(&format!(" {note}")),
+            None => end.push(note.to_string()),
+        }
+    }
+    let mut o = String::new();
+    for l in lines.into_iter().flat_map(|(n, l)| n.into_iter().chain([l])).chain(end) {
+        o.push_str(&l);
+        o.push('\n');
+    }
+    o
 }
 
 fn quote(t: &str) -> String {
@@ -990,4 +1124,45 @@ pub fn csv(t: &str) -> Vec<Vec<String>> {
 
 pub fn csv_line(v: &[String]) -> String {
     v.iter().map(|c| if c.contains([',', '"', '\n']) { format!("\"{}\"", c.replace('"', "\"\"")) } else { c.clone() }).collect::<Vec<_>>().join(",") + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T: &str = "# top\nfilters:\n  and:\n    - file.inFolder(\"A # B\") # why\nviews:\n  # main\n  - type: list\n    name: One # first\n    order: [file.name, status] # cols\n  # second\n  - type: table\n    name: Two\n# end\n";
+
+    fn views(y: &mut Y) -> &mut Vec<Y> {
+        y.at("views", Y::L(vec![])).vec()
+    }
+
+    #[test]
+    fn comments_survive_an_edit() {
+        let mut y = read(T).unwrap();
+        views(&mut y)[0].put("limit", Some(s("5")));
+        let o = annotate(T, &write(&y));
+        assert_eq!(o, "# top\nfilters:\n  and:\n    - 'file.inFolder(\"A # B\")' # why\nviews:\n  # main\n  - type: list\n    name: One # first\n    order: # cols\n      - file.name\n      - status\n    limit: 5\n  # second\n  - type: table\n    name: Two\n# end\n");
+        assert_eq!(read(&o), Some(y.clone()));
+        assert_eq!(annotate(&o, &write(&y)), o);
+    }
+
+    #[test]
+    fn comments_follow_their_view() {
+        let mut y = read(T).unwrap();
+        views(&mut y).remove(0);
+        let o = annotate(T, &write(&y));
+        assert!(o.contains("  # second\n  - type: table") && !o.contains("# main") && !o.contains("# first"), "{o}");
+        let mut y = read(T).unwrap();
+        views(&mut y)[1].put("name", Some(s("Renamed")));
+        assert!(annotate(T, &write(&y)).contains("  # second\n  - type: table\n    name: Renamed"));
+        let mut y = read(T).unwrap();
+        views(&mut y).insert(0, map(&[("type", "board"), ("name", "New")]));
+        assert!(annotate(T, &write(&y)).contains("  # main\n  - type: list\n    name: One # first"));
+    }
+
+    #[test]
+    fn hash_inside_text_is_not_a_comment() {
+        let y = read("a: 'x # y'\nb: don't # c\nc: tag#1\n").unwrap();
+        assert_eq!((y.str("a"), y.str("b"), y.str("c")), ("x # y", "don't", "tag#1"));
+    }
 }

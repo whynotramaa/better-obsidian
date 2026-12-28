@@ -133,6 +133,10 @@ pub fn blocks(a: &App, t: &str, src: &Src) -> El {
                     end = bs[i].at.end;
                     i += 1;
                 }
+                let s = t[b.at.start..end].trim();
+                if s.starts_with("%%") && s.ends_with("%%") && s.matches("%%").count() == 2 || s.starts_with('^') && md::plain(s).is_empty() {
+                    continue;
+                }
                 line(a, &t[b.at.start..end], st, src).w_full()
             }
             Kind::Item => item(a, t, b, st, src),
@@ -667,11 +671,15 @@ pub fn file_icon(f: &str) -> &'static str {
     }
 }
 
+pub fn opens(f: &str) -> bool {
+    crate::pad::is_pad(f) || [".base", ".csv", ".tsv"].iter().any(|e| f.ends_with(e))
+}
+
 pub fn file_row(a: &App, f: &str) -> El {
     let th = &a.th;
     let p = f.to_string();
     let d = dir(f);
-    row().key(format!("file{}", hash(f))).role("button").label(stem(f).to_string()).w_full().h(52.0).px(14.0).gap(12.0).radius(12.0).border(1.0, th.line).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(file_icon(f), 22.0)).child(col().grow(1.0).min_w(0.0).child(text(stem(f).to_string()).font(UI).color(th.text).truncate()).child(text(if d.is_empty() { "Vault".to_string() } else { d.to_string() }).font(SMALL).color(th.faint).truncate())).child(text("Open").font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{p}"), tx))
+    row().key(format!("file{}", hash(f))).role("button").label(stem(f).to_string()).w_full().h(52.0).px(14.0).gap(12.0).radius(12.0).border(1.0, th.line).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(file_icon(f), 22.0)).child(col().grow(1.0).min_w(0.0).child(text(stem(f).to_string()).font(UI).color(th.text).truncate()).child(text(if d.is_empty() { "Vault".to_string() } else { d.to_string() }).font(SMALL).color(th.faint).truncate())).child(text("Open").font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| if opens(&p) { s.open(View::File(p.clone()), false, tx) } else { s.act(&format!("open-file:{p}"), tx) })
 }
 
 pub fn web_card(a: &App, u: &str) -> El {

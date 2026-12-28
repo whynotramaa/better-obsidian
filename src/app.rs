@@ -159,6 +159,7 @@ impl Doc {
 pub struct Finder {
     pub edit: TextEdit,
     pub names: Vec<Found>,
+    pub files: Vec<Arc<str>>,
     pub inside: Vec<Found>,
     pub acts: Vec<usize>,
     pub sel: usize,
@@ -418,6 +419,8 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("divider", "Divider", "---\n", "text"),
     ("template", "Template", "", "template"),
 ];
+
+const BUILT_IN: [&str; 10] = ["Atkinson Hyperlegible Next", "Geist", "Geist Mono", "Hanken Grotesk", "Inter", "JetBrains Mono", "Literata", "Newsreader", "Schibsted Grotesk", "Source Serif 4"];
 
 pub fn settings_file() -> PathBuf {
     vault::data_dir().join("settings.json")
@@ -693,6 +696,13 @@ impl App {
             Event::Opened(p) => {
                 self.flush();
                 self.docs.clear();
+                self.pad = None;
+                self.pads.borrow_mut().clear();
+                self.image_map.borrow_mut().clear();
+                self.db_text.borrow_mut().clear();
+                self.db_rows.borrow_mut().clear();
+                self.db_cur.clear();
+                self.db_sel.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
@@ -706,7 +716,7 @@ impl App {
                 let ix = self.ix.clone();
                 self.tabs.retain(|t| !matches!(&t.view, View::Note(p) if ix.get(p).is_none()));
                 if self.tabs.is_empty() {
-                    let start = self.ix.notes.iter().max_by_key(|n| n.mtime).map_or(View::Home, |n| View::Note(n.path.to_string()));
+                    let start = self.ix.notes.iter().filter(|n| !self.is_tmpl(&n.path)).max_by_key(|n| n.mtime).map_or(View::Home, |n| View::Note(n.path.to_string()));
                     self.tabs.push(Tab { view: start, back: vec![], fwd: vec![], pin: false });
                 }
                 self.cur = v.cur.min(self.tabs.len() - 1);
@@ -733,7 +743,7 @@ impl App {
             Event::Conflict { copy, .. } => self.say_with(format!("This note changed in another app. That version is in \"{}\"", stem(&copy)), &format!("open:{copy}"), tx),
             Event::Created(p) => {
                 self.open(View::Note(p.clone()), false, tx);
-                tx.focus_when_shown(format!("title:{p}"), false);
+                tx.focus_when_shown(if stem(&p).starts_with("Untitled") { format!("title:{p}") } else { format!("edit:{p}") }, false);
             }
             Event::Moved(v) => {
                 for (a, b) in &v {
@@ -787,6 +797,17 @@ impl App {
                 } else {
                     let text = std::fs::read_to_string(&list[0].file).unwrap_or_default();
                     self.ask = Some(Ask::Versions { path, list, sel: 0, text });
+                }
+            }
+            Event::Changed { path, text } => {
+                self.image_map.borrow_mut().remove(&path);
+                self.pads.borrow_mut().remove(&path);
+                self.db_text.borrow_mut().remove(&format!("c:{path}"));
+                if let Some(t) = text {
+                    if let Some(x) = self.db_text.borrow_mut().get_mut(&format!("f:{path}")) {
+                        *x = t.clone();
+                    }
+                    crate::pad::renew(self, &path, &t);
                 }
             }
             Event::Toast(s) => self.say(s, tx),
@@ -895,6 +916,10 @@ impl App {
         let mut v: Vec<u32> = self.ix.notes.iter().enumerate().filter(|(_, n)| dir(&n.path).is_empty()).map(|(i, _)| i as u32).collect();
         v.sort_by_key(|i| std::cmp::Reverse(self.ix.notes[*i as usize].mtime));
         v
+    }
+
+    pub fn inbox_files(&self) -> Vec<Arc<str>> {
+        self.ix.files.iter().filter(|f| dir(f).is_empty() && crate::block::opens(f)).cloned().collect()
     }
 
     fn ensure(&mut self, p: &str) -> bool {
@@ -1458,7 +1483,7 @@ impl App {
     pub fn finder(&mut self, commands: bool, link: Option<Arc<str>>, tx: &mut Tx) {
         self.menu = None;
         self.sug = None;
-        self.find = Some(Finder { edit: TextEdit::new(""), names: vec![], inside: vec![], acts: vec![], sel: 0, commands, link_for: link, seq: 0 });
+        self.find = Some(Finder { edit: TextEdit::new(""), names: vec![], files: vec![], inside: vec![], acts: vec![], sel: 0, commands, link_for: link, seq: 0 });
         self.finder_query("");
         tx.focus_when_shown("finder", false);
     }
@@ -1470,6 +1495,7 @@ impl App {
         f.seq += 1;
         f.sel = 0;
         f.names.clear();
+        f.files.clear();
         f.inside.clear();
         f.acts.clear();
         if !f.commands {
@@ -1478,6 +1504,9 @@ impl App {
             } else {
                 f.names = find::names(&ix, q, 6);
                 if f.link_for.is_none() {
+                    let mut v: Vec<_> = ix.files.iter().filter(|p| crate::block::opens(p)).filter_map(|p| find::fuzzy(crate::pad::title(p), q).map(|s| (std::cmp::Reverse(s), p))).collect();
+                    v.sort();
+                    f.files = v.into_iter().take(4).map(|x| x.1.clone()).collect();
                     let (seq, q, me) = (f.seq, q.to_string(), self.me.clone());
                     if q.len() > 1
                         && let Some(me) = me
@@ -1505,13 +1534,18 @@ impl App {
     }
 
     pub fn finder_len(&self) -> usize {
-        self.find.as_ref().map_or(0, |f| f.names.len() + f.inside.len() + f.acts.len() + (!f.commands && f.link_for.is_none() && !f.edit.text.trim().is_empty()) as usize)
+        self.find.as_ref().map_or(0, |f| f.names.len() + f.files.len() + f.inside.len() + f.acts.len() + (!f.commands && f.link_for.is_none() && !f.edit.text.trim().is_empty()) as usize)
     }
 
     pub fn finder_pick(&mut self, i: usize, new: bool, tx: &mut Tx) {
         let Some(f) = self.find.take() else { return };
         let q = f.edit.text.trim().to_string();
-        let (a, b, c) = (f.names.len(), f.inside.len(), f.acts.len());
+        let n = f.names.len();
+        if let Some(p) = i.checked_sub(n).and_then(|i| f.files.get(i)) {
+            return self.open(View::File(p.to_string()), new, tx);
+        }
+        let i = if i < n { i } else { i - f.files.len() };
+        let (a, b, c) = (n, f.inside.len(), f.acts.len());
         let ix = self.ix.clone();
         if i < a + b {
             let x = if i < a { &f.names[i] } else { &f.inside[i - a] };
@@ -2624,7 +2658,7 @@ impl App {
     pub fn load_fonts(&mut self) {
         if self.font_list.is_empty() {
             let out = std::process::Command::new("fc-list").args([":", "family"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-            let mut v: Vec<String> = out.lines().filter_map(|l| l.split(',').next()).map(|s| s.replace('\\', "")).chain(["Schibsted Grotesk".into(), "Geist Mono".into()]).filter(|s| !s.is_empty() && !s.starts_with('.') && !s.starts_with("Noto Sans ") && s != "Mike Glyphs").collect();
+            let mut v: Vec<String> = out.lines().filter_map(|l| l.split(',').next()).map(|s| s.replace('\\', "")).chain(BUILT_IN.map(String::from)).filter(|s| !s.is_empty() && !s.starts_with('.') && !s.starts_with("Noto Sans ") && s != "Mike Glyphs").collect();
             v.sort_by_key(|s| s.to_lowercase());
             v.dedup();
             self.font_list = v;

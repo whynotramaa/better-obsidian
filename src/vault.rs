@@ -56,6 +56,7 @@ pub enum Event {
     Trashed(String),
     Trash(Vec<Gone>),
     Versions(Arc<str>, Vec<Version>),
+    Changed { path: String, text: Option<String> },
     Toast(String),
 }
 
@@ -84,7 +85,11 @@ pub fn data_dir() -> PathBuf {
 }
 
 pub fn hash(s: &str) -> u64 {
-    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+    sum(s.as_bytes())
+}
+
+fn sum(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
 pub fn write_atomic(p: &Path, b: &[u8], private: bool) -> io::Result<()> {
@@ -130,6 +135,8 @@ struct Vault {
     index: Arc<Index>,
     snaps: HashMap<Arc<str>, i64>,
     rev: u64,
+    stale: BTreeSet<String>,
+    wrote: HashMap<String, u64>,
     _watch: Option<notify::RecommendedWatcher>,
 }
 
@@ -202,7 +209,7 @@ impl Vault {
         if let Some(w) = &mut watch {
             let _ = w.watch(&root, RecursiveMode::Recursive);
         }
-        let mut v = Vault { root, notes, files, dirs, index: Arc::default(), snaps: HashMap::new(), rev: 0, _watch: watch };
+        let mut v = Vault { root, notes, files, dirs, index: Arc::default(), snaps: HashMap::new(), rev: 0, stale: BTreeSet::new(), wrote: HashMap::new(), _watch: watch };
         v.reindex();
         Ok(v)
     }
@@ -450,7 +457,12 @@ impl Vault {
                     any |= self.dirs.insert(d);
                 }
             } else if p.is_file() {
-                any |= if is_note(&rel) { self.fresh(&rel) } else { self.files.insert(rel.as_str().into()) };
+                any |= if is_note(&rel) {
+                    self.fresh(&rel)
+                } else {
+                    self.stale.insert(rel.clone());
+                    self.files.insert(rel.as_str().into())
+                };
                 self.add_dirs(&rel);
             } else {
                 let pre = format!("{rel}/");
@@ -593,6 +605,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     } else {
                         write_new(&full, &bytes)?;
                     }
+                    v.wrote.insert(path.clone(), sum(&bytes));
                     v.files.insert(path.as_str().into());
                     v.add_dirs(&path);
                     v.reindex();
@@ -700,6 +713,19 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     p.dedup();
                     if v.touched(p) {
                         v.reindex();
+                    }
+                    for path in std::mem::take(&mut v.stale) {
+                        if !crate::block::opens(&path) && !v.wrote.contains_key(&path) {
+                            later.push(Event::Changed { path, text: None });
+                            continue;
+                        }
+                        let Ok(b) = v.safe(&path).and_then(fs::read) else { continue };
+                        if v.wrote.get(&path) == Some(&sum(&b)) {
+                            continue;
+                        }
+                        v.wrote.remove(&path);
+                        let text = crate::block::opens(&path).then(|| String::from_utf8(b).ok()).flatten();
+                        later.push(Event::Changed { path, text });
                     }
                 }
             }

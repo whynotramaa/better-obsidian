@@ -25,7 +25,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 15. Sort files by date created or edited, or arrange them by hand
 - [ ] 16. Several vaults open in separate windows
 - [ ] 17. Star notes, headings and searches
-- [ ] 18. Inbox for notes that have no folder yet
+- [x] 18. Inbox for notes that have no folder yet
 - [ ] 19. Duplicate a note, merge two notes, or split one in two
 - [ ] 20. Lock a note so it cannot be edited by accident
 - [ ] 21. Choose where new notes and attachments go
@@ -63,27 +63,27 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 47. Tasks you can tick
 - [ ] 48. Toggles that open and close
 - [x] 49. Callouts in Obsidian's format, with icons and colors
-- [ ] 50. Columns side by side
+- [x] 50. Columns side by side
 - [ ] 51. Code blocks with syntax colors and a language picker
 - [ ] 52. Copy button on every code block, ASCII drawing and Mermaid diagram
 - [x] 53. ASCII drawings that keep their shape and never wrap
 - [x] 54. Tables shown as tables
 - [ ] 55. Edit tables cell by cell
 - [ ] 56. Tick checkboxes inside a table
-- [ ] 57. Math, inside a line or on its own
+- [x] 57. Math, inside a line or on its own
 - [x] 58. Mermaid code drawn as a diagram, updated as you type
 - [x] 59. Paste Mermaid code and get the diagram, with no extra step
 - [ ] 60. Clear message when Mermaid code has a mistake
 - [ ] 61. Open a diagram full size, copy it as a picture, or save it as SVG
 - [ ] 62. Footnotes
-- [ ] 63. Comments that only show while editing
+- [x] 63. Comments that only show while editing
 - [ ] 64. Images from the vault, with captions and sizes
 - [ ] 65. Resize an image by dragging, and click it to see it full size
 - [ ] 66. Paste or drop an image straight into a note
 - [ ] 67. Audio, video and PDF embeds
 - [ ] 68. Record audio into a note
 - [ ] 69. Web links shown as a card with title and picture
-- [ ] 70. Sums that work themselves out as you type, such as `120 * 4 =`
+- [x] 70. Sums that work themselves out as you type, such as `120 * 4 =`
 - [ ] 71. Table of contents block
 - [ ] 72. Buttons that insert a template or change a property
 - [ ] 73. Icon and cover picture for a note
@@ -202,7 +202,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 ## Drawing and canvas
 
-- [ ] 165. Create and edit `.excalidraw` drawings
+- [x] 165. Create and edit `.excalidraw` drawings
 - [x] 166. Show a drawing inside a note
 - [x] 167. Open drawings made with Obsidian's Excalidraw plugin
 - [x] 168. Open and edit Obsidian `.canvas` files

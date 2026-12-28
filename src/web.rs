@@ -37,6 +37,24 @@ pub fn site(u: &str) -> String {
     u.split("://").nth(1).unwrap_or(u).split('/').next().unwrap_or(u).trim_start_matches("www.").to_string()
 }
 
+fn absolute(page: &str, i: &str) -> String {
+    let i = i.trim();
+    if i.is_empty() || i.starts_with("http://") || i.starts_with("https://") {
+        return i.into();
+    }
+    let page = page.split(['?', '#']).next().unwrap_or(page);
+    let host = page.find("://").map_or(0, |x| x + 3);
+    let root = page[host..].find('/').map_or(page.len(), |x| x + host);
+    if i.starts_with("//") {
+        format!("{}{i}", &page[..host.saturating_sub(2)])
+    } else if i.starts_with('/') {
+        format!("{}{i}", &page[..root])
+    } else {
+        let dir = page[root..].rfind('/').map_or(root, |x| x + root);
+        format!("{}/{i}", &page[..dir])
+    }
+}
+
 pub fn card(u: &str) -> Card {
     let site = site(u);
     let Ok((b, t)) = get(u, 600_000) else {
@@ -52,15 +70,24 @@ pub fn card(u: &str) -> Card {
         Some(crate::html::unescape(s[..s.find("</title")?].trim()))
     });
     let text = meta(&h, "og:description").or_else(|| meta(&h, "description")).unwrap_or_default();
-    let image = meta(&h, "og:image").map(|i| {
-        if i.starts_with("//") {
-            format!("https:{i}")
-        } else if i.starts_with('/') {
-            let root: Vec<_> = u.splitn(4, '/').take(3).collect();
-            format!("{}{i}", root.join("/"))
-        } else {
-            i
-        }
-    });
+    let image = meta(&h, "og:image").map(|i| absolute(u, &i));
     Card { title: title.filter(|t| !t.is_empty()).unwrap_or_else(|| site.clone()), text, image: image.filter(|i| i.starts_with("http")), site }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::absolute;
+
+    #[test]
+    fn pictures_resolve_against_the_page() {
+        for (p, i, want) in [
+            ("https://a.com/x/page.html?q=1/2", "pic.png", "https://a.com/x/pic.png"),
+            ("https://a.com", "pic.png", "https://a.com/pic.png"),
+            ("https://a.com/x/y", "/pic.png", "https://a.com/pic.png"),
+            ("http://a.com/x", "//b.com/p.png", "http://b.com/p.png"),
+            ("http://a.com/x", "https://b.com/p.png", "https://b.com/p.png"),
+        ] {
+            assert_eq!(absolute(p, i), want);
+        }
+    }
 }

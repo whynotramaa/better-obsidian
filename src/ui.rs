@@ -100,7 +100,7 @@ fn nav(a: &App, icon: &str, label: &str, v: View, note: String, hot: bool, last:
 fn sidebar(a: &App) -> El {
     let th = &a.th;
     let name = a.root.as_ref().and_then(|r| r.file_name()).unwrap_or_default().to_string_lossy().into_owned();
-    let inbox = a.ix.notes.iter().filter(|n| dir(&n.path).is_empty()).count();
+    let inbox = a.ix.notes.iter().filter(|n| dir(&n.path).is_empty()).count() + a.inbox_files().len();
     let due = a.due;
     let head = row().w_full().h(52.0).px(12.0).gap(8.0).center_y().child(
         row().key("vault").role("button").label("Change folder").grow(1.0).min_w(0.0).gap(8.0).center_y().cursor(Cursor::Pointer).child(text(name).font(ts(16.0, 22.0, 600.0)).color(th.text).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(|s: &mut App| {
@@ -302,14 +302,14 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::Tasks => page("tasks-page", tasks(a)),
         View::Search(_) => page("search-page", search(a)),
         View::Home => empty(a, "note", "Nothing open", "Press Ctrl O to find or create a note."),
-        View::Inbox => list(a, "Inbox", "Notes that are not in a folder yet", a.inbox(), "New notes land here until you file them."),
+        View::Inbox => list(a, "Inbox", "Notes that are not in a folder yet", a.inbox(), a.inbox_files(), "New notes land here until you file them."),
         View::Starred => {
             let ids = a.vs().stars.iter().filter_map(|p| a.ix.ids.get(p.as_str()).copied()).collect();
-            list(a, "Starred", "", ids, "Star a note from its top bar to keep it here.")
+            list(a, "Starred", "", ids, vec![], "Star a note from its top bar to keep it here.")
         }
         View::Tag(t) => {
             let ids = (0..a.ix.notes.len() as u32).filter(|i| a.ix.notes[*i as usize].has_tag(t)).collect();
-            list(a, &format!("#{t}"), "", ids, "No notes use this tag.")
+            list(a, &format!("#{t}"), "", ids, vec![], "No notes use this tag.")
         }
         View::Tags => page("tags-page", tags(a)),
         View::Props => page("props-page", props_page(a)),
@@ -824,16 +824,31 @@ fn heading(a: &App, t: &str, sub: &str) -> El {
     c
 }
 
-fn list(a: &App, t: &str, sub: &str, ids: Vec<u32>, none: &str) -> El {
-    if ids.is_empty() {
+fn open_row(a: &App, f: &Arc<str>) -> El {
+    let th = &a.th;
+    let (p, q) = (f.to_string(), f.to_string());
+    let kind = if f.ends_with(".canvas") { "Canvas" } else if f.ends_with(".base") { "Database" } else if crate::pad::is_pad(f) { "Drawing" } else { "Table" };
+    let name = crate::pad::title(f).to_string();
+    row().key(format!("of:{f}")).role("button").label(name.clone()).w_full().min_h(52.0).px(10.0).gap(11.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(col().grow(1.0).min_w(0.0).child(text(name).font(UI).color(th.text).truncate()).child(text(kind).font(SMALL).color(th.mut_)))
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p.clone()), false, tx))
+        .on_middle_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(q.clone()), true, tx))
+}
+
+fn list(a: &App, t: &str, sub: &str, ids: Vec<u32>, files: Vec<Arc<str>>, none: &str) -> El {
+    if ids.is_empty() && files.is_empty() {
         return empty(a, if t.starts_with('#') { "tags" } else if t == "Inbox" { "inbox" } else { "star" }, &format!("{t} is empty"), none);
     }
     let n = ids.len();
     let sub = if sub.is_empty() { format!("{n} {}", if n == 1 { "note" } else { "notes" }) } else { sub.to_string() };
     let ids: Arc<[u32]> = ids.into();
     let ids2 = ids.clone();
+    let files: Arc<[Arc<str>]> = files.into();
+    let files2 = files.clone();
     col().w_full().grow(1.0).flex_basis(0.0).min_h(0.0).px(24.0).pt(10.0).center_y().child(heading(a, t, &sub).max_w(760.0)).child(
-        scroller(&format!("list{t}")).grow(1.0).flex_basis(0.0).min_h(0.0).child(col().key("rows").w_full().virtual_rows::<App>(n, 52.0, move |s, i| Cow::Owned(s.ix.notes.get(ids[i] as usize).map_or(String::new(), |n| n.path.to_string())), move |s, i| {
+        scroller(&format!("list{t}")).grow(1.0).flex_basis(0.0).min_h(0.0).child(col().key("rows").w_full().virtual_rows::<App>(n + files.len(), 52.0, move |s, i| Cow::Owned(if i >= n { files[i - n].to_string() } else { s.ix.notes.get(ids[i] as usize).map_or(String::new(), |n| n.path.to_string()) }), move |s, i| {
+            if i >= n {
+                return row().w_full().justify_center().child(open_row(s, &files2[i - n]).max_w(760.0));
+            }
             let Some(n) = s.ix.notes.get(ids2[i] as usize) else { return el() };
             let first = md::plain(n.body().lines().find(|l| !l.trim().is_empty() && !l.starts_with('#')).unwrap_or(""));
             row().w_full().justify_center().child(note_row(s, ids2[i], if first.is_empty() { "Empty note" } else { &first }, "ls").max_w(760.0))
@@ -971,7 +986,7 @@ fn props_page(a: &App) -> El {
 fn loose(a: &App) -> El {
     let th = &a.th;
     let ix = &a.ix;
-    let alone: Vec<u32> = (0..ix.notes.len() as u32).filter(|i| ix.back[*i as usize].is_empty() && !ix.notes[*i as usize].links.iter().any(|l| ix.resolve(&ix.notes[*i as usize].path, l).is_some())).collect();
+    let alone: Vec<u32> = (0..ix.notes.len() as u32).filter(|i| !a.is_tmpl(&ix.notes[*i as usize].path) && ix.back[*i as usize].is_empty() && !ix.notes[*i as usize].links.iter().any(|l| ix.resolve(&ix.notes[*i as usize].path, l).is_some())).collect();
     let mut used = vec![false; ix.files.len()];
     let mut broken: Vec<(u32, String)> = Vec::new();
     for (i, n) in ix.notes.iter().enumerate() {
@@ -1225,6 +1240,13 @@ fn finder(a: &App, w: f32, h: f32) -> El {
             l = l.child(line(i, note_icon(a, &a.icon_of(n), 20.0), body.label(a.name_of(n)), text(dir(&n.path).to_string()).font(SMALL).color(th.faint).truncate().max_w(150.0)));
             i += 1;
         }
+        if t != "Inside notes" && !f.files.is_empty() {
+            l = l.child(sect("Boards and databases"));
+            for p in &f.files {
+                l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(marked(a, crate::pad::title(p), word, UI).color(th.text)), text(dir(p).to_string()).font(SMALL).color(th.faint).truncate().max_w(150.0)));
+                i += 1;
+            }
+        }
     }
     if !f.acts.is_empty() && !f.commands {
         l = l.child(sect("Actions"));
@@ -1240,7 +1262,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
     }
     let list = el().key("results").flex_basis(0.0).grow(5.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(l);
     let mut body = row().w_full().h((h * 0.62).min(520.0)).child(list);
-    let pick = f.names.iter().chain(&f.inside).nth(f.sel).and_then(|x| a.ix.notes.get(x.id as usize).map(|n| (n, x.at)));
+    let pick = f.names.get(f.sel).or_else(|| f.inside.get(f.sel.checked_sub(f.names.len() + f.files.len())?)).and_then(|x| a.ix.notes.get(x.id as usize).map(|n| (n, x.at)));
     if w > 820.0 && !f.commands {
         let mut p = el().key("peek").flex_basis(0.0).grow(4.0).min_w(0.0).h_full().border_sides([0.0, 0.0, 0.0, 1.0], th.line).scroll(ScrollSpec::default());
         if let Some((n, at)) = pick {
