@@ -317,8 +317,7 @@ pub fn kit(th: &Theme) -> Kit {
     Kit::neutral(th.dark)
 }
 
-fn diagram_style(a: &App) -> rune_mermaid::DiagramStyle {
-    let th = &a.th;
+pub fn diagram_style(th: &Theme, wide: f32) -> rune_mermaid::DiagramStyle {
     let mut s = rune_mermaid::DiagramStyle::neutral(th.dark);
     s.text = th.text;
     s.muted = th.mut_;
@@ -329,17 +328,17 @@ fn diagram_style(a: &App) -> rune_mermaid::DiagramStyle {
     s.line = th.icon;
     s.cluster_fill = th.sunk;
     s.font = ts(14.0, 20.0, 500.0);
-    s.max_width = a.set.width - 44.0;
+    s.max_width = wide - 44.0;
     s
 }
 
 pub fn svg(a: &App, src: &str) -> Option<String> {
-    rune_mermaid::try_render_svg(src, &diagram_style(a)).ok()
+    rune_mermaid::try_render_svg(src, &diagram_style(&a.th, a.set.width)).ok()
 }
 
 pub fn diagram(a: &App, src: &str, k: u64) -> Result<El, String> {
     use rune_mermaid::MermaidError as E;
-    let st = diagram_style(a);
+    let st = diagram_style(&a.th, a.set.width);
     if let Err(e) = rune_mermaid::try_render(src, &st) {
         return Err(match e {
             E::Empty => "Write some Mermaid code to see a diagram.".into(),
@@ -613,6 +612,7 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
             }
             file_row(a, &f)
         }
+        Some(Hit::Note(i)) if crate::lock::sealed(&a.ix.notes[i as usize].text) => file_row(a, &a.ix.notes[i as usize].path),
         Some(Hit::Note(i)) if src.depth < 3 && *a.ix.notes[i as usize].path != *src.path => {
             let n = &a.ix.notes[i as usize];
             if crate::pad::is_pad(&n.path) {

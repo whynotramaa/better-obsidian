@@ -67,7 +67,7 @@ pub fn terms(q: &str) -> Vec<Term> {
 
 pub fn test(n: &Note, t: &Term) -> bool {
     match t {
-        Term::Word(w) => has(&n.text, w) || has(&n.title, w) || has(&n.path, w),
+        Term::Word(w) => (!crate::lock::sealed(&n.text) && has(&n.text, w)) || has(&n.title, w) || has(&n.path, w),
         Term::Tag(x) => n.has_tag(x),
         Term::Dir(d) => has(dir(&n.path), d),
         Term::File(f) => has(stem(&n.path), f),
