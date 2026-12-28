@@ -286,6 +286,8 @@ pub struct App {
     pub copied: Option<u64>,
     pub trash: Vec<Gone>,
     pub images: Option<ImageCache>,
+    pub pad: Option<crate::pad::Pad>,
+    pub pads: std::cell::RefCell<HashMap<String, (u64, Option<Rc<serde_json::Value>>)>>,
     pub pill: std::cell::Cell<(u64, f32)>,
     pub big: std::cell::Cell<f32>,
     pub slides: Option<(Arc<str>, usize)>,
@@ -322,6 +324,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("commands", "Show all actions", "commands", "ctrl+p"),
     ("new", "New note", "newnote", "ctrl+n"),
     ("new-base", "New database", "database", ""),
+    ("new-canvas", "New canvas", "canvas", ""),
+    ("new-drawing", "New drawing", "drawing", ""),
     ("new-folder", "New folder", "newfolder", ""),
     ("today", "Open today's note", "today", "ctrl+shift+d"),
     ("search", "Search inside notes", "search", "ctrl+shift+f"),
@@ -468,6 +472,8 @@ impl App {
             copied: None,
             trash: Vec::new(),
             images: None,
+            pad: None,
+            pads: Default::default(),
             pill: Default::default(),
             big: std::cell::Cell::new(1.0),
             slides: None,
@@ -651,6 +657,9 @@ impl App {
     }
 
     pub fn name_of(&self, n: &Note) -> String {
+        if crate::pad::is_pad(&n.path) {
+            return crate::pad::title(&n.path).to_string();
+        }
         if self.set.titles { n.title.to_string() } else { stem(&n.path).to_string() }
     }
 
@@ -671,6 +680,7 @@ impl App {
                 self.sync_docs();
                 self.tree();
                 self.count_due();
+                crate::pad::refresh(self);
                 if !same {
                     let open: Vec<_> = self.docs.keys().map(|k| k.to_string()).collect();
                     open.iter().for_each(|p| self.restyle(p));
@@ -837,7 +847,7 @@ impl App {
             if depth == 0 {
                 return;
             }
-            rows.extend(a.ix.files.iter().filter(|f| f.ends_with(".base") && dir(f) == at).map(|f| Row { path: f.clone(), depth, dir: false, count: 0, note: None }));
+            rows.extend(a.ix.files.iter().filter(|f| (f.ends_with(".base") || crate::pad::is_pad(f)) && dir(f) == at).map(|f| Row { path: f.clone(), depth, dir: false, count: 0, note: None }));
             rows.extend(ns.into_iter().map(|i| Row { path: x[i as usize].path.clone(), depth, dir: false, count: 0, note: Some(i) }));
         }
         go("", 0, &kids, self, &mut rows);
@@ -949,6 +959,13 @@ impl App {
         self.cell = None;
         self.bar = None;
         let v = self.view().clone();
+        match &v {
+            View::Note(p) | View::File(p) if crate::pad::is_pad(p) => crate::pad::show(self, p),
+            _ => {
+                crate::pad::done(self);
+                self.pad = None;
+            }
+        }
         for v in [Some(v), self.side.clone()].into_iter().flatten() {
             if let View::Note(p) = &v {
                 self.ensure(p);
@@ -1195,6 +1212,7 @@ impl App {
     }
 
     pub fn settle(&mut self) {
+        crate::pad::done(self);
         self.end_head();
         self.flush();
         for (p, d) in &self.docs {
@@ -1649,6 +1667,9 @@ impl App {
         if *self.view() == View::Cards && self.menu.is_none() && self.find.is_none() && self.ask.is_none() && crate::more::deck_key(self, ev, tx) {
             return true;
         }
+        if self.pad.is_some() && self.menu.is_none() && self.find.is_none() && self.ask.is_none() && crate::pad::key(self, ev, tx) {
+            return true;
+        }
         if ev.key == Key::Escape {
             if self.menu.take().is_some() || self.find.take().is_some() || self.ask.take().is_some() || self.sug.take().is_some() || self.hover.take().is_some() {
                 return true;
@@ -1709,6 +1730,9 @@ impl App {
                 self.create(&join(&d, "Untitled"), None, tx);
             }
             "db" => crate::grid::act(self, arg, tx),
+            "pad" => crate::pad::act(self, arg, tx),
+            "new-canvas" => crate::pad::fresh(self, arg, false, tx),
+            "new-drawing" => crate::pad::fresh(self, arg, true, tx),
             "new-base" => crate::grid::fresh(self, arg, tx),
             "new-root" => self.create("Untitled", None, tx),
             "new-folder" => self.input("New folder", "Name", "", &format!("mkdir:{arg}"), tx),
@@ -2142,6 +2166,7 @@ impl App {
                 }
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
+                    "pad" => crate::pad::answer(self, arg, &v, tx),
                     "mkdir" => {
                         let p = join(arg, &clean(&v));
                         self.open_dirs.insert(p.clone());

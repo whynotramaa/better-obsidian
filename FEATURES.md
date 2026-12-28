@@ -203,9 +203,9 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 ## Drawing and canvas
 
 - [ ] 165. Create and edit `.excalidraw` drawings
-- [ ] 166. Show a drawing inside a note
-- [ ] 167. Open drawings made with Obsidian's Excalidraw plugin
-- [ ] 168. Open and edit Obsidian `.canvas` files
+- [x] 166. Show a drawing inside a note
+- [x] 167. Open drawings made with Obsidian's Excalidraw plugin
+- [x] 168. Open and edit Obsidian `.canvas` files
 
 ## History and sync
 

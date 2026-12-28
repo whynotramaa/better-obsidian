@@ -194,13 +194,13 @@ fn tree_row(a: &App, r: &Row) -> El {
         }
         e.label(stem(&path).to_string()).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("toggle-dir:{p1}"), tx)).on_secondary_press(move |s: &mut App, p, _| {
             let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
-            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("database", "Database of this folder", "new-base"), i("swap-icon", "Change icon", "icon"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
+            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("database", "Database of this folder", "new-base"), i("canvas", "New canvas here", "new-canvas"), i("drawing", "New drawing here", "new-drawing"), i("swap-icon", "Change icon", "icon"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
         })
     } else {
         let Some(n) = r.note.and_then(|i| a.ix.notes.get(i as usize)) else {
             let on = matches!(a.view(), View::File(p) if **p == *r.path);
-            let name = stem(&path).trim_end_matches(".base").to_string();
-            let e = row().w_full().h(36.0).pl(pad + 18.0).pr(8.0).gap(11.0).radius(10.0).center_y().hover_fill(th.hover).child(th.ic("database", 18.0)).child(text(name.clone()).font(if on { UI.wt(600.0) } else { UI_R }).color(if on { th.text } else { th.mut_ }).truncate().grow(1.0));
+            let name = crate::pad::title(&path).to_string();
+            let e = row().w_full().h(36.0).pl(pad + 18.0).pr(8.0).gap(11.0).radius(10.0).center_y().hover_fill(th.hover).child(th.ic(block::file_icon(&path), 18.0)).child(text(name.clone()).font(if on { UI.wt(600.0) } else { UI_R }).color(if on { th.text } else { th.mut_ }).truncate().grow(1.0));
             return e.key(format!("tr:{path}")).role("treeitem").label(name).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| {
                 let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
                 s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 })
@@ -230,7 +230,7 @@ fn view_name(a: &App, v: &View) -> (String, String) {
     match v {
         View::Home => s("note", "New tab"),
         View::Note(p) => a.ix.get(p).map_or(("note".into(), stem(p).to_string()), |n| (a.icon_of(n), a.name_of(n))),
-        View::File(p) => s(block::file_icon(p), stem(p).trim_end_matches(".base")),
+        View::File(p) => s(block::file_icon(p), crate::pad::title(p)),
         View::Inbox => s("inbox", "Inbox"),
         View::Tasks => s("tasks", "Tasks"),
         View::Calendar => s("calendar", "Calendar"),
@@ -290,6 +290,7 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         p = p.child(find_bar(a));
     }
     p.child(match v {
+        View::Note(p) | View::File(p) if crate::pad::is_pad(p) => if main { crate::pad::page(a, p) } else { page("beside-pad", crate::pad::embed(a, p)) },
         View::Note(path) => note_page(a, cx, path),
         View::File(f) if f.ends_with(".base") => crate::grid::page(a, f),
         View::File(f) if f.ends_with(".csv") || f.ends_with(".tsv") => crate::grid::sheet(a, f),

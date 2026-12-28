@@ -12,6 +12,7 @@ mod icons;
 mod md;
 mod more;
 mod note;
+mod pad;
 mod tex;
 mod theme;
 mod ui;

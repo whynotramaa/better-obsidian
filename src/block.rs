@@ -601,6 +601,9 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
             if is_image(&f) {
                 return a.image(&f).map_or(el(), |i| picture(a, &i, size, &cap, &f, src));
             }
+            if crate::pad::is_pad(&f) {
+                return crate::pad::embed(a, &f);
+            }
             if f.ends_with(".base") {
                 return crate::grid::embed(a, &f);
             }
@@ -608,6 +611,9 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
         }
         Some(Hit::Note(i)) if src.depth < 3 && *a.ix.notes[i as usize].path != *src.path => {
             let n = &a.ix.notes[i as usize];
+            if crate::pad::is_pad(&n.path) {
+                return crate::pad::embed(a, &n.path);
+            }
             let live = a.docs.get(&n.path).map_or(&*n.text, |d| d.text());
             let (st, body) = if sub.is_empty() { (md::front(live), &live[md::front(live)..]) } else { md::section(live, sub).map_or((0, ""), |r| (r.start, &live[r])) };
             let p = n.path.to_string();
@@ -653,6 +659,8 @@ pub fn file_icon(f: &str) -> &'static str {
         "mp3" | "wav" | "ogg" | "m4a" | "flac" | "opus" => "audio",
         "mp4" | "mov" | "webm" | "mkv" => "video",
         "base" => "database",
+        "canvas" => "canvas",
+        "excalidraw" => "drawing",
         "csv" | "tsv" => "table",
         _ if is_image(f) => "image",
         _ => "file",

@@ -42,6 +42,25 @@ ART={
 'link':rs('b',10.6,8,11,8,4,2.4,'transform="rotate(-45 12 12)"')+rs('a',2.4,8,11,8,4,2.4,'transform="rotate(-45 12 12)"'),
 'globe':disc+g('a','M3 12h18M12 2.8c5 5.4 5 13 0 18.4M12 2.8c-5 5.4-5 13 0 18.4',1.8),
 'attach':disc+g('a','M16.6 11.2l-4.7 4.7a2.9 2.9 0 0 1-4.1-4.1l5.2-5.2a2 2 0 0 1 2.8 2.8l-5 5a.9.9 0 0 1-1.3-1.3l4.4-4.4',1.7),
+'canvas':r('b',2.800,3,10,7.600,3)+r('a',12,13.400,9.200,7.600,3)+g('b','M7.600 10.600v3.200a3.400 3.400 0 0 0 3.400 3.400h1',2.200),
+'drawing':r('b',2.800,8.200,11.600,11.600,3.400)+o('a',15.600,9,5.800),
+'pointer':f('b','M5 4.600c-.3-1.100.8-2 1.800-1.500l13 6.200c1.200.6 1 2.300-.3 2.600l-5.600 1.300-2.700 5.300c-.6 1.200-2.300 1-2.600-.3z')+g('a','M14.600 14.200l4.800 5.200',2.400),
+'shape-rect':rs('b',3.400,5,17.200,14,4.200,2.300)+r('a',7,8.600,10,6.800,2),
+'shape-oval':ring('b',12,12,8.600,2.300)+o('a',12,12,4),
+'shape-diamond':g('b','M12 3.200l8.800 8.800-8.800 8.800-8.800-8.800z',2.300)+f('a','M12 8l4 4-4 4-4-4z'),
+'shape-arrow':g('b','M4.600 19.400L17 7',2.500)+g('a','M9.600 5h9.400v9.400',2.500),
+'shape-line':g('b','M6 18L18 6',2.500)+o('a',5.400,18.600,2.800)+o('a',18.600,5.400,2.800),
+'pen':f('b','M14.200 5l4.800 4.800L9.200 19.600 3.800 20.600c-.4.1-.7-.2-.6-.6l1-5z')+f('a','M15.400 3.800a2.600 2.600 0 0 1 3.700 0l1.100 1.100a2.600 2.600 0 0 1 0 3.700l-1.400 1.400L14 5.200z'),
+'text-tool':r('b',3,3,18,18,5.600)+g('a','M8 9V8h8v1M12 8v8.400M10.400 16.400h3.200',2),
+'card-add':r('b',3,4.600,18,14.800,5)+g('a','M12 8.800v6.400M8.800 12h6.400',2.300),
+'note-add':r('b',4,2.500,13.400,17,4.800)+o('a',16.800,17,4.900)+g('b','M16.800 14.900v4.200M14.700 17h4.200',1.700),
+'web-add':ring('b',10.600,10.600,7.600,2.200)+g('b','M3 10.600h15.200',1.900)+o('a',17,17,4.700),
+'group':rs('b',3,3,18,18,5.200,2)+r('a',6.400,6.800,6.400,5,2)+r('a',11.400,13,6.200,4.600,2),
+'palette':f('b','M12 2.800a9.200 9.200 0 1 0 0 18.400c1.700 0 2.300-1.300 1.700-2.500-.8-1.600.2-3.100 1.900-3.100h2.200c2 0 3.400-1.500 3.400-3.600C21.200 6.800 17 2.800 12 2.800z')+o('a',7.600,11.600,1.600)+o('a',10.800,7.300,1.600)+o('a',15.600,8.200,1.600),
+'bin':r('b',5.400,7.600,13.200,13.600,3.800)+r('a',3.400,4.600,17.200,3.200,1.600)+r('a',9,2.600,6,3,1.500),
+'zoom-out':ring('b',10.800,10.800,7,2.300)+g('b','M16.200 16.200l4.400 4.400',2.600)+g('a','M7.900 10.800h5.800',2.200),
+'zoom-in':ring('b',10.800,10.800,7,2.300)+g('b','M16.200 16.200l4.400 4.400',2.600)+g('a','M7.900 10.800h5.800M10.800 7.900v5.800',2.200),
+'fit':r('b',7,7,10,10,3)+g('a','M3.400 8V6.200a2.800 2.800 0 0 1 2.800-2.800H8M16 3.400h1.800a2.800 2.800 0 0 1 2.800 2.800V8M20.600 16v1.800a2.800 2.800 0 0 1-2.800 2.800H16M8 20.600H6.200a2.800 2.800 0 0 1-2.800-2.800V16',2.100),
 'calendar':r('b',3,4.4,18,17,6)+g('a','M8 2.800v3.600M16 2.800v3.600',2.400)+''.join(o('a',x,y,1.350) for x in (8,12,16) for y in (12,16.400)),
 'weekly':r('b',3,4.4,18,17,6)+g('a','M8 2.800v3.600M16 2.800v3.600',2.400)+r('a',6,11.600,12,4.200,2.100),
 'cards':'<g transform="rotate(-12 9 12)">'+r('b',3.600,4.600,11,15.200,3.800)+'</g><g transform="rotate(10 15 13)">'+r('a',9.400,5.600,11,15.200,3.800)+'</g>',
@@ -206,7 +225,7 @@ ART|={
 'p-clock':disc+g('a','M12 7.200V12l3.200 2.2',2.4),
 'p-wave':g('b','M3.400 8.600c2.900-3.600 5.700-3.600 8.600 0s5.700 3.600 8.600 0',2.7)+g('a','M3.400 15.400c2.900-3.600 5.700-3.600 8.600 0s5.700 3.600 8.600 0',2.7),
 }
-COL=dict(calendar='red',weekly='orange',cards='pink',slides='amber',**{'export-html':'teal'},database='violet',inbox='blue',today='orange',tasks='green',graph='violet',star='amber',note='blue',newnote='blue',folder='blue',**{'folder-open':'blue'},file='red',image='teal',gallery='violet',audio='orange',video='pink',link='blue',globe='teal',heading='violet',toggle='orange',table='green',board='blue',columns='pink',code='teal',diagram='violet',ascii='grey',callout='blue',warning='amber',deadline='red',template='violet',date='red',status='violet',tags='green',people='blue',todo='grey',doing='amber',done='green',blocked='red',chart='violet',fontfile='violet',reminder='orange')
+COL=dict(canvas='teal',drawing='orange',group='violet',palette='pink',pen='orange',bin='red',**{'card-add':'blue','note-add':'green','web-add':'teal'},calendar='red',weekly='orange',cards='pink',slides='amber',**{'export-html':'teal'},database='violet',inbox='blue',today='orange',tasks='green',graph='violet',star='amber',note='blue',newnote='blue',folder='blue',**{'folder-open':'blue'},file='red',image='teal',gallery='violet',audio='orange',video='pink',link='blue',globe='teal',heading='violet',toggle='orange',table='green',board='blue',columns='pink',code='teal',diagram='violet',ascii='grey',callout='blue',warning='amber',deadline='red',template='violet',date='red',status='violet',tags='green',people='blue',todo='grey',doing='amber',done='green',blocked='red',chart='violet',fontfile='violet',reminder='orange')
 COL|={'p-house':'green','p-budget':'amber','p-van':'blue','p-call':'teal','p-quotes':'orange','p-library':'violet','p-shelves':'violet','p-dal':'pink','p-daily':'teal','p-recipes':'red','p-mountain':'violet','p-systems':'blue','p-design':'orange','p-piranesi':'pink','p-pattern':'red','p-flag':'red','p-desk':'pink','p-quotebook':'orange','p-film':'teal'}
 COL|={'f-attach':'teal','f-daily':'orange','f-people':'violet','f-projects':'blue','f-reading':'pink','f-recipes':'red','f-templates':'amber','f-archive':'grey','f-work':'blue','f-ideas':'amber','f-money':'green','f-travel':'teal','f-health':'red','f-home':'green','f-music':'pink','f-code':'violet','f-school':'orange','f-paper':'grey','f-journal':'orange','f-photos':'teal','f-one':'violet','f-two':'teal','f-three':'pink','f-four':'amber','f-five':'green','f-six':'red','f-seven':'blue','f-eight':'orange','p-leaf':'green','p-music':'pink','p-cart':'orange','p-key':'amber','p-gift':'red','p-plane':'blue','p-heart':'pink','p-bulb':'amber','p-briefcase':'teal','p-paw':'orange','p-umbrella':'violet','p-anchor':'blue','p-camera':'violet','p-ticket':'pink','p-clock':'teal','p-wave':'blue','highlight':'amber','h1':'violet','h2':'violet','h3':'violet','bullets':'orange','numbers':'blue','quote':'teal','divider':'grey','math':'pink','search':'blue','results':'blue','random':'pink','webcard':'teal','toc':'amber','tick':'green','vault':'violet','inline-code':'teal'}
 VIV={'blue':('#3a7bdb','#7ab0ff'),'violet':('#7a59e0','#ad97ff'),'pink':('#d9478d','#ff8ac0'),'red':('#dc4a4a','#ff8c8c'),'orange':('#e06a2c','#ffa273'),'amber':('#c4830c','#f3c05a'),'green':('#2a9a61','#6ad39c'),'teal':('#148f93','#58d0cc'),'grey':('#6f6d68','#b9bbc2')}
