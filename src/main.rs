@@ -10,6 +10,7 @@ mod grid;
 mod html;
 mod icons;
 mod md;
+mod merge;
 mod more;
 mod note;
 mod pad;

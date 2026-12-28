@@ -57,6 +57,7 @@ pub struct VaultSet {
     pub tag_pins: Vec<String>,
     pub tag_looks: HashMap<String, String>,
     pub dir_looks: HashMap<String, String>,
+    pub dir_tmpl: HashMap<String, String>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -273,6 +274,7 @@ pub struct App {
     pub sidebar: bool,
     pub drawer: bool,
     pub narrow: std::cell::Cell<bool>,
+    pub tall: std::cell::Cell<f32>,
     pub focus_mode: bool,
     pub panel: Option<&'static str>,
     pub find: Option<Finder>,
@@ -316,6 +318,8 @@ pub struct App {
     pub font_list: Vec<String>,
     pub search: TextEdit,
     pub hits: Vec<Found>,
+    pub swap: Option<TextEdit>,
+    pub diff: bool,
     pub graph: crate::graph::Graph,
 }
 
@@ -329,6 +333,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("new-folder", "New folder", "newfolder", ""),
     ("today", "Open today's note", "today", "ctrl+shift+d"),
     ("search", "Search inside notes", "search", "ctrl+shift+f"),
+    ("replace-all", "Replace in every note", "search", "ctrl+shift+h"),
     ("find-in", "Find in this note", "find-in", "ctrl+f"),
     ("mode", "Switch between writing and reading", "preview", "ctrl+e"),
     ("source", "Show plain Markdown", "source", "ctrl+shift+e"),
@@ -460,6 +465,7 @@ impl App {
             sidebar: !set.slim,
             drawer: false,
             narrow: Default::default(),
+            tall: Default::default(),
             focus_mode: false,
             panel: None,
             find: None,
@@ -503,6 +509,8 @@ impl App {
             font_list: Vec::new(),
             search: TextEdit::new(""),
             hits: Vec::new(),
+            swap: None,
+            diff: false,
             graph: Default::default(),
             set,
         };
@@ -650,7 +658,7 @@ impl App {
         if crate::pad::is_pad(&n.path) {
             return crate::pad::title(&n.path).to_string();
         }
-        if self.set.titles { n.title.to_string() } else { stem(&n.path).to_string() }
+        if self.set.titles && !n.title.contains("{{") { n.title.to_string() } else { stem(&n.path).to_string() }
     }
 
     pub fn icon_of(&self, n: &Note) -> String {
@@ -994,6 +1002,7 @@ impl App {
             View::Graph => self.graph.build(&self.ix, None),
             View::Search(q) => {
                 let q = q.clone();
+                self.swap = None;
                 self.search = TextEdit::new(q.clone());
                 self.run_search();
                 tx.focus_when_shown("search", false);
@@ -1146,11 +1155,39 @@ impl App {
         let d = dir(path);
         let p = join(d, &format!("{}.md", if name.is_empty() { "Untitled" } else { &name }));
         let text = text.unwrap_or_else(|| {
-            let t = self.ix.notes.iter().find(|n| &*n.path == format!("{}.md", self.set.template.trim_end_matches(".md")).as_str());
-            t.map_or(String::new(), |t| self.fill(&t.text, &name))
+            self.template_for(d).and_then(|t| self.ix.get(&t)).map_or(String::new(), |t| self.fill(&t.text, &name))
         });
         self.settle();
         self.send(Cmd::Create { path: p, text, open: true });
+    }
+
+    pub fn template_for(&self, d: &str) -> Option<String> {
+        let own = &self.set.vaults.get(&self.vkey())?.dir_tmpl;
+        let mut at = d;
+        while !at.is_empty() {
+            if let Some(t) = own.get(at).filter(|t| self.ix.get(t).is_some()) {
+                return Some(t.clone());
+            }
+            at = dir(at);
+        }
+        let t = self.set.template.trim_end_matches(".md");
+        (!t.is_empty()).then(|| format!("{t}.md"))
+    }
+
+    pub fn attach_to(&self, f: &str) -> String {
+        let d = match self.set.attach_dir.as_str() {
+            "." => self.note_path().map_or(String::new(), |p| dir(&p).to_string()),
+            d => d.trim_matches('/').to_string(),
+        };
+        join(&d, f)
+    }
+
+    pub fn place(&self, d: &str) -> String {
+        match d {
+            "" => "Inbox".into(),
+            "." => "Next to the open note".into(),
+            d => d.into(),
+        }
     }
 
     pub fn obsidian(&self, f: &str) -> serde_json::Value {
@@ -1198,6 +1235,7 @@ impl App {
         }
         self.restyle(p);
         self.suggest(p);
+        self.centre(p, tx);
         if !std::mem::replace(&mut self.save_due, true) {
             self.later(0.8, tx, |s, _| {
                 s.save_due = false;
@@ -1258,7 +1296,7 @@ impl App {
         }
     }
 
-    pub fn moved(&mut self, p: &str, _tx: &mut Tx) {
+    pub fn moved(&mut self, p: &str, tx: &mut Tx) {
         let Some(d) = self.docs.get_mut(p) else { return };
         let l = editor::line_of(&d.edit.text, d.edit.focus);
         let same = d.head.as_ref().is_some_and(|h| h.0 == l.start);
@@ -1275,6 +1313,22 @@ impl App {
         if self.sug.is_some() {
             self.suggest(p);
         }
+        self.centre(p, tx);
+    }
+
+    pub fn centre(&mut self, p: &str, tx: &mut Tx) {
+        if !self.set.typewriter {
+            return;
+        }
+        let Some(d) = self.docs.get(p).filter(|d| d.edit.selected().is_empty()) else { return };
+        let (at, k) = (d.edit.focus, p.to_string());
+        tx.text_caret_geometry(format!("edit:{p}"), at, rune::text::Affinity::Downstream, move |s: &mut App, g, tx| {
+            let Some(g) = g else { return };
+            let y = s.vs().spots.get(&k).map_or(0.0, |v| v.0);
+            let [_, top, _, h] = g.rect;
+            let mid = s.tall.get() * 0.46;
+            tx.scroll_to(format!("page:{k}"), 0.0, (y + top + h / 2.0 - mid).max(0.0));
+        });
     }
 
     pub fn suggest(&mut self, p: &str) {
@@ -1398,7 +1452,7 @@ impl App {
                 Some(x) => x.to_string(),
                 None => {
                     let n = f.file_name().and_then(|x| x.to_str()).unwrap_or("file").to_string();
-                    let to = self.free_name(&join(self.set.attach_dir.trim_matches('/'), &n));
+                    let to = self.free_name(&self.attach_to(&n));
                     self.send(Cmd::Import { from: f.clone(), to: to.clone() });
                     to
                 }
@@ -1434,7 +1488,7 @@ impl App {
         if text.trim().is_empty()
             && let Some(b) = image
         {
-            let to = self.free_name(&join(self.set.attach_dir.trim_matches('/'), &format!("Pasted {}.png", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H.%M.%S"))));
+            let to = self.free_name(&self.attach_to(&format!("Pasted {}.png", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H.%M.%S"))));
             self.send(Cmd::Bytes { path: to.clone(), bytes: b });
             if let Some(d) = self.docs.get_mut(p) {
                 d.edit.insert(&format!("![[{}]]\n", stem(&to)));
@@ -1575,6 +1629,14 @@ impl App {
             tx.scroll_into_view(format!("hit:{s}"));
         }
         true
+    }
+
+    pub fn swap_in(&self) -> Vec<(Arc<Note>, usize)> {
+        let q = self.search.text.trim();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        self.ix.notes.iter().filter(|n| n.prop("locked") != Some(&Val::Bool(true))).filter_map(|n| Some((n.clone(), find::all(&n.text, q).count())).filter(|x| x.1 > 0)).collect()
     }
 
     pub fn run_search(&mut self) {
@@ -1723,6 +1785,13 @@ impl App {
             }
             return true;
         }
+        if self.ask.is_some() {
+            let go = ev.key == Key::Enter && matches!(self.ask, Some(Ask::Sure { .. }));
+            if go {
+                self.answer(tx);
+            }
+            return go;
+        }
         let Some(c) = chord(ev) else { return false };
         if let Some(n) = c.strip_prefix("ctrl+").and_then(|x| x.parse::<usize>().ok()).filter(|n| *n > 0) {
             let i = if n == 9 { self.tabs.len() - 1 } else { n - 1 };
@@ -1758,7 +1827,64 @@ impl App {
             "new-root" => self.create("Untitled", None, tx),
             "new-folder" => self.input("New folder", "Name", "", &format!("mkdir:{arg}"), tx),
             "today" => self.daily(today(), tx),
-            "search" => self.open(View::Search(String::new()), false, tx),
+            "search" => self.open(View::Search(arg.into()), false, tx),
+            "replace-all" => {
+                self.open(View::Search(String::new()), false, tx);
+                self.swap = Some(TextEdit::new(""));
+            }
+            "swap-now" => {
+                let (Some(w), f) = (self.swap.take(), self.search.text.trim().to_string()) else { return };
+                self.settle();
+                let paths = self.swap_in().iter().map(|n| n.0.path.clone()).collect();
+                self.send(Cmd::Replace { find: f, with: w.text.clone(), paths });
+                self.later(0.5, tx, |s, _| s.run_search());
+            }
+            "star-search" => {
+                let k = format!("?{}", self.search.text.trim());
+                let v = self.vs_mut();
+                if let Some(i) = v.stars.iter().position(|s| *s == k) {
+                    v.stars.remove(i);
+                } else {
+                    v.stars.push(k);
+                }
+                self.store();
+            }
+            "pick-dir" => {
+                let on = if arg == "new" { &self.set.new_dir } else { &self.set.attach_dir };
+                let tick = |d: &str, ic: String| if on == d { "tick".to_string() } else { ic };
+                let mut items = vec![mi(tick("", "inbox".into()), if arg == "new" { "Inbox" } else { "Top of the vault" }, format!("dir-is:{arg}=")), mi(tick(".", "note".into()), "Next to the open note", format!("dir-is:{arg}=."))];
+                items.extend(self.ix.dirs.iter().map(|d| mi(tick(d, self.dir_icon(d)), d, format!("dir-is:{arg}={d}"))));
+                items.push(mi("newfolder", "Another folder", format!("dir-ask:{arg}")));
+                self.menu = Some(Menu { key: Some(format!("dir-{arg}")), at: [0.0; 4], items, sel: 0 });
+            }
+            "dir-ask" => self.input("Folder", "Name, such as Files/Pictures", "", &format!("dir-is:{arg}"), tx),
+            "dir-is" => {
+                let Some((k, d)) = arg.split_once('=') else { return };
+                if k == "new" { self.set.new_dir = d.into() } else { self.set.attach_dir = d.into() }
+                self.store();
+            }
+            "pick-template" => {
+                let now = if arg.is_empty() { self.set.template.clone() } else { self.vs().dir_tmpl.get(arg).cloned().unwrap_or_default() };
+                let now = now.trim_end_matches(".md").to_string();
+                let v = self.templates();
+                if v.is_empty() {
+                    return self.say("Add notes to a folder called Templates first", tx);
+                }
+                let mut items = vec![mi(if now.is_empty() { "tick" } else { "" }, if arg.is_empty() { "None" } else { "Same as other folders" }, format!("template-is:{arg}="))];
+                items.extend(v.iter().map(|n| mi(if n.path.trim_end_matches(".md") == now { "tick" } else { "" }, &self.name_of(n), format!("template-is:{arg}={}", n.path))));
+                self.menu = Some(Menu { key: arg.is_empty().then(|| "pick-template".into()), at: [self.mouse[0], self.mouse[1], 1.0, 1.0], items, sel: 0 });
+            }
+            "template-is" => {
+                let Some((d, t)) = arg.rsplit_once('=') else { return };
+                if d.is_empty() {
+                    self.set.template = t.into();
+                } else if t.is_empty() {
+                    self.vs_mut().dir_tmpl.remove(d);
+                } else {
+                    self.vs_mut().dir_tmpl.insert(d.into(), t.into());
+                }
+                self.store();
+            }
             "find-in" => {
                 if self.doc().is_some() {
                     let sel = self.doc().map(|d| d.edit.selected().to_string()).filter(|s| !s.contains('\n')).unwrap_or_default();
@@ -2199,6 +2325,10 @@ impl App {
                         self.move_to(arg, &to);
                     }
                     "new-prop-named" => self.act(&format!("new-prop:{v}"), tx),
+                    "dir-is" => {
+                        let d = v.split('/').map(clean).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("/");
+                        self.act(&format!("dir-is:{arg}={d}"), tx);
+                    }
                     "tag-to" => {
                         self.settle();
                         self.send(Cmd::Tag { old: arg.into(), new: v.trim_start_matches('#').replace(' ', "-") });
@@ -2393,7 +2523,7 @@ impl App {
             }
             let inside = s.root.as_ref().and_then(|r| f.strip_prefix(r).ok()).and_then(|x| x.to_str()).map(str::to_string);
             let to = inside.unwrap_or_else(|| {
-                let to = s.free_name(&join(s.set.attach_dir.trim_matches('/'), &name));
+                let to = s.free_name(&s.attach_to(&name));
                 s.send(Cmd::Import { from: f.clone(), to: to.clone() });
                 to
             });

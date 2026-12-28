@@ -82,7 +82,7 @@ pub fn painted(a: &App, t: &str, p: Paint, st: TextStyle, src: &Src) -> El {
         });
         e = e.on_link_hover(move |s: &mut App, id: Option<&str>, r: Option<[f32; 4]>, tx: &mut Tx| s.point(&g, id, r, tx));
     }
-    e
+    if t.chars().any(|c| matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfefc)) { e.dir_by_paragraph() } else { e }
 }
 
 pub fn line(a: &App, t: &str, st: TextStyle, src: &Src) -> El {

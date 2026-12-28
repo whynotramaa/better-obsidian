@@ -18,6 +18,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     let (w, h) = cx.window_size();
     let narrow = w < 720.0;
     a.narrow.set(narrow);
+    a.tall.set(h);
     let mut body = row().w_full().h_full().fill(th.frame).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]);
     if a.root.is_none() {
         return body.child(welcome(a)).child(toast(a));
@@ -194,7 +195,7 @@ fn tree_row(a: &App, r: &Row) -> El {
         }
         e.label(stem(&path).to_string()).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("toggle-dir:{p1}"), tx)).on_secondary_press(move |s: &mut App, p, _| {
             let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
-            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("database", "Database of this folder", "new-base"), i("canvas", "New canvas here", "new-canvas"), i("drawing", "New drawing here", "new-drawing"), i("swap-icon", "Change icon", "icon"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
+            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("database", "Database of this folder", "new-base"), i("canvas", "New canvas here", "new-canvas"), i("drawing", "New drawing here", "new-drawing"), i("swap-icon", "Change icon", "icon"), i("template", "Template for new notes", "pick-template"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
         })
     } else {
         let Some(n) = r.note.and_then(|i| a.ix.notes.get(i as usize)) else {
@@ -305,7 +306,7 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::Inbox => list(a, "Inbox", "Notes that are not in a folder yet", a.inbox(), a.inbox_files(), "New notes land here until you file them."),
         View::Starred => {
             let ids = a.vs().stars.iter().filter_map(|p| a.ix.ids.get(p.as_str()).copied()).collect();
-            list(a, "Starred", "", ids, vec![], "Star a note from its top bar to keep it here.")
+            starred(a, ids)
         }
         View::Tag(t) => {
             let ids = (0..a.ix.notes.len() as u32).filter(|i| a.ix.notes[*i as usize].has_tag(t)).collect();
@@ -353,6 +354,12 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
     crumb = crumb.child(text(place).font(UI_R).color(th.faint).truncate());
     r = r.child(crumb).child(spacer());
     let Some(doc) = a.docs.get(p.as_str()) else { return r };
+    if !narrow && doc.edit.selected().is_empty() {
+        let n = crate::editor::words(&doc.edit.text[md::front(&doc.edit.text)..]);
+        if n > 0 {
+            r = r.child(text(format!("{n} {}, {} min read", if n == 1 { "word" } else { "words" }, n.div_ceil(230))).font(SMALL).color(th.faint).pr(10.0));
+        }
+    }
     if doc.dirty || doc.saving {
         r = r.child(el().size(6.0, 6.0).radius(3.0).fill(th.icon).key("unsaved").label("Saving").mr(8.0));
     }
@@ -489,7 +496,7 @@ fn prop_field(a: &App, k: &str, e: &TextEdit) -> El {
     }))
 }
 
-fn title_done(s: &mut App, p: &str) {
+fn title_done(s: &mut App, p: &str, tx: &mut Tx) {
     let Some(d) = s.docs.get(p) else { return };
     let new = crate::app::clean(&d.title.text);
     if new.is_empty() || new == stem(p) {
@@ -497,6 +504,10 @@ fn title_done(s: &mut App, p: &str) {
             d.title = TextEdit::new(stem(p));
         }
         return;
+    }
+    let old = stem(p).to_string();
+    if old.starts_with("Untitled") && d.mode != Mode::Read {
+        s.change_text(p, |t| t.split_inclusive('\n').map(|l| if l.trim_end() == format!("# {old}") { l.replace(&old, &new) } else { l.into() }).collect(), tx);
     }
     s.move_to(p, &join(dir(p), &format!("{new}.md")));
 }
@@ -515,7 +526,7 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let title = if read {
         text(stem(p).to_string()).font(ts_).color(th.text).wrap().selectable(true)
     } else {
-        text_input(&d.title, ts_).key(format!("title:{p}")).label("Title").placeholder("Untitled", th.faint).color(th.text).w_full().on_edit_opt(move |s: &mut App| s.docs.get_mut(&k1).map(|d| &mut d.title)).on_focus_lost(move |s: &mut App, _: &mut Tx| title_done(s, &k2)).on_input_key(move |s: &mut App, ev, tx| {
+        text_input(&d.title, ts_).key(format!("title:{p}")).label("Title").placeholder("Untitled", th.faint).color(th.text).w_full().on_edit_opt(move |s: &mut App| s.docs.get_mut(&k1).map(|d| &mut d.title)).on_focus_lost(move |s: &mut App, tx: &mut Tx| title_done(s, &k2, tx)).on_input_key(move |s: &mut App, ev, tx| {
             let go = matches!(ev.key, Key::Enter | Key::Down | Key::Tab);
             if go {
                 tx.focus_when_shown(format!("edit:{k3}"), false);
@@ -643,6 +654,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             let _ = &a9;
             s.add_files(f, tx);
         })
+        .dir_by_paragraph()
         .on_secondary_press(|s: &mut App, p, _| {
             let mut items = vec![mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
             for (ic, l, h) in [("h2", "Heading", "## "), ("tasks", "Task", "- [ ] "), ("bullets", "List", "- "), ("quote", "Quote", "> "), ("text", "Plain text", "")] {
@@ -925,8 +937,36 @@ fn search(a: &App) -> El {
         s.run_search();
     })));
     if q.trim().is_empty() {
+        let v: Vec<_> = a.vs().stars.into_iter().filter_map(|s| s.strip_prefix('?').map(str::to_string)).collect();
+        if !v.is_empty() {
+            c = c.child(text("Saved searches").font(SMALL).color(th.faint).pt(14.0));
+        }
+        for s in v {
+            c = c.child(saved_search(a, &s));
+        }
         return c;
     }
+    let on = a.set.vaults.get(&a.vkey()).is_some_and(|v| v.stars.iter().any(|s| s.strip_prefix('?') == Some(q.trim())));
+    let mut bar = row().w_full().pt(8.0).gap(8.0).center_y();
+    if let Some(w) = &a.swap {
+        let v = a.swap_in();
+        let n: usize = v.iter().map(|x| x.1).sum();
+        let k = v.len();
+        bar = bar.child(row().h(34.0).px(10.0).radius(9.0).fill(th.sunk).center_y().grow(1.0).child(field(a, w, "swap", "Replace with").grow(1.0).on_edit_opt(|s: &mut App| s.swap.as_mut())));
+        bar = bar.child(button(a, "swap-go", &format!("Replace {n} in {k} {}", if k == 1 { "note" } else { "notes" }), true).h(34.0).on_press(move |s: &mut App, _: &mut Tx| {
+            if n > 0 {
+                let (f, w) = (s.search.text.trim().to_string(), s.swap.as_ref().map_or(String::new(), |w| w.text.clone()));
+                s.ask = Some(Ask::Sure { title: format!("Replace {n} {}?", if n == 1 { "match" } else { "matches" }), body: format!("\"{f}\" becomes \"{w}\" in {k} {}. The older text stays in each note's version history.", if k == 1 { "note" } else { "notes" }), yes: "Replace".into(), act: "swap-now".into() });
+            }
+        }));
+        bar = bar.child(icon_btn(a, "close", "Stop replacing", "swapx").on_press(|s: &mut App| s.swap = None));
+    } else {
+        bar = bar.child(button(a, "swap-open", "Replace", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| {
+            s.swap = Some(TextEdit::new(""));
+            tx.focus_when_shown("swap", false);
+        })).child(button(a, "keep-search", if on { "Forget this search" } else { "Save this search" }, false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("star-search", tx)));
+    }
+    c = c.child(bar);
     c = c.child(text(match a.hits.len() {
         0 => "Nothing found".into(),
         500 => "First 500 matches".into(),
@@ -949,6 +989,26 @@ fn search(a: &App) -> El {
         }));
     }
     c
+}
+
+fn starred(a: &App, ids: Vec<u32>) -> El {
+    let found: Vec<String> = a.vs().stars.into_iter().filter_map(|s| s.strip_prefix('?').map(str::to_string)).collect();
+    if found.is_empty() {
+        return list(a, "Starred", "", ids, vec![], "Star a note from its top bar to keep it here.");
+    }
+    let mut c = col().w_full().child(heading(a, "Starred", ""));
+    for s in found {
+        c = c.child(saved_search(a, &s));
+    }
+    for i in ids {
+        c = c.child(block::note_row(a, i, dir(&a.ix.notes[i as usize].path), "st"));
+    }
+    page("starred-page", c)
+}
+
+fn saved_search(a: &App, q: &str) -> El {
+    let t = q.to_string();
+    row().key(format!("ss{q}")).role("link").label(q.to_string()).w_full().h(40.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(a.th.sunk).cursor(Cursor::Pointer).child(a.th.ic("search", 18.0)).child(text(q.to_string()).font(UI).color(a.th.text).truncate()).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("search:{t}"), tx))
 }
 
 fn tags(a: &App) -> El {
@@ -1149,6 +1209,9 @@ fn settings(a: &App) -> El {
             tx.focus_when_shown("ask", false);
         })
     };
+    let choice = |key: &str, v: String, act: &'static str| {
+        row().key(key.to_string()).role("button").label(v.clone()).h(36.0).min_w(200.0).max_w(300.0).px(12.0).gap(8.0).radius(10.0).border(1.0, th.line).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(v).font(UI).color(th.text).grow(1.0).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.act(act, tx))
+    };
     let mut c = col()
         .w_full()
         .child(heading(a, "Settings", ""))
@@ -1169,12 +1232,16 @@ fn settings(a: &App) -> El {
         .child(setting(a, "Note width", "", step("width", format!("{}", s.width), |s, d| s.set.width = (s.set.width + d * 40.0).clamp(480.0, 1200.0))))
         .child(sect("Writing"))
         .child(setting(a, "Check spelling", "", switch(a, "Check spelling", s.spell, |s| s.set.spell = !s.set.spell)))
-        .child(setting(a, "Typewriter mode", "Leaves room below so the line you write can stay in the middle.", switch(a, "Typewriter mode", s.typewriter, |s| s.set.typewriter = !s.set.typewriter)))
+        .child(setting(a, "Typewriter mode", "Keeps the line you are writing in the middle of the window.", switch(a, "Typewriter mode", s.typewriter, |s| s.set.typewriter = !s.set.typewriter)))
         .child(setting(a, "Show titles in lists", "Uses the title inside a note instead of its file name.", switch(a, "Show titles in lists", s.titles, |s| {
             s.set.titles = !s.set.titles;
             s.tree();
         })))
         .child(setting(a, "Open links in a new tab", "", switch(a, "Open links in a new tab", s.new_tab, |s| s.set.new_tab = !s.set.new_tab)))
+        .child(sect("Notes and files"))
+        .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
+        .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
+        .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
         .child(sect("Internet"))
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;
@@ -1415,6 +1482,33 @@ fn toast(a: &App) -> El {
     row().left_frac(0.0).right_frac(0.0).bottom_frac(0.03).justify_center().raise().child(r)
 }
 
+fn changes(a: &App, old: &str, new: &str) -> El {
+    let th = &a.th;
+    let mut c = col().w_full().gap(1.0);
+    let v = crate::merge::lines(old, new);
+    if v.iter().all(|x| x.0 == ' ') {
+        return c.child(text("This version is the same as the note now.").font(UI_R).color(th.mut_));
+    }
+    let near = |i: usize| v[i.saturating_sub(2)..(i + 3).min(v.len())].iter().any(|x| x.0 != ' ');
+    let mut gap = false;
+    for (i, (k, l)) in v.iter().enumerate() {
+        if !near(i) {
+            if !std::mem::replace(&mut gap, true) {
+                c = c.child(el().w_full().h(1.0).my(8.0).fill(th.line));
+            }
+            continue;
+        }
+        gap = false;
+        let (bg, fg) = match k {
+            '+' => th.label("green"),
+            '-' => th.label("red"),
+            _ => (th.float, th.mut_),
+        };
+        c = c.child(row().w_full().px(10.0).py(3.0).gap(10.0).radius(6.0).fill(bg).child(text(k.to_string()).font(UI_R).color(fg).w(10.0)).child(text(if l.is_empty() { " ".to_string() } else { l.to_string() }).font(UI_R).color(fg).wrap().grow(1.0).min_w(0.0)));
+    }
+    c
+}
+
 fn ask(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
     let title = |t: &str| text(t.to_string()).font(ts(17.0, 24.0, 600.0)).color(th.text);
@@ -1500,8 +1594,11 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             }
             let src = Src { path: path.clone(), map: [(0, 0)].into(), depth: 1, key: *sel as u64 };
             let body = &t[md::front(t)..];
-            let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(block::blocks(a, body, &src).padding(24.0));
-            overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
+            let now = a.docs.get(path).map(|d| d.edit.text.clone()).or_else(|| a.ix.get(path).map(|n| n.text.to_string())).unwrap_or_default();
+            let inner = if a.diff { changes(a, t, &now) } else { block::blocks(a, body, &src) };
+            let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(inner.padding(24.0));
+            let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
+            overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
         }
         Ask::Zoom { src } => {
             let (s, s2) = (src.clone(), src.clone());

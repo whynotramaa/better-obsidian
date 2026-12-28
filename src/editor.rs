@@ -356,6 +356,11 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
     s
 }
 
+pub fn words(t: &str) -> usize {
+    let cjk = |c: char| matches!(c as u32, 0x3040..=0x30ff | 0x3400..=0x9fff | 0xf900..=0xfaff);
+    t.split_whitespace().map(|w| w.chars().filter(|c| cjk(*c)).count() + usize::from(w.chars().any(|c| c.is_alphanumeric() && !cjk(c)))).sum()
+}
+
 pub fn line_of(t: &str, at: usize) -> R {
     let s = t[..at].rfind('\n').map_or(0, |i| i + 1);
     let e = t[at..].find('\n').map_or(t.len(), |i| at + i);
