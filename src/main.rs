@@ -5,6 +5,7 @@ mod base;
 mod block;
 mod editor;
 mod find;
+mod form;
 mod graph;
 mod grid;
 mod html;

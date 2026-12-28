@@ -53,7 +53,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     body
 }
 
-fn button(a: &App, key: &str, label: &str, main: bool) -> El {
+pub fn button(a: &App, key: &str, label: &str, main: bool) -> El {
     let th = &a.th;
     let b = row().key(key.to_string()).role("button").label(label.to_string()).h(36.0).px(15.0).radius(10.0).center().cursor(Cursor::Pointer);
     if main {

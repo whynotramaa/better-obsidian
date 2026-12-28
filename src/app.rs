@@ -309,6 +309,8 @@ pub struct App {
     pub code_view: HashSet<u64>,
     pub folds: HashSet<u64>,
     pub db_fold: HashSet<Arc<str>>,
+    pub form: HashMap<String, TextEdit>,
+    pub form_tried: bool,
     pub save_due: bool,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
@@ -501,6 +503,8 @@ impl App {
             code_view: HashSet::new(),
             folds: HashSet::new(),
             db_fold: HashSet::new(),
+            form: HashMap::new(),
+            form_tried: false,
             save_due: false,
             prop_edit: None,
             loading: false,
@@ -701,6 +705,7 @@ impl App {
                 self.db_rows.borrow_mut().clear();
                 self.db_cur.clear();
                 self.db_sel.clear();
+                self.form.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
@@ -975,6 +980,7 @@ impl App {
     pub fn shown(&mut self, tx: &mut Tx) {
         self.drawer = false;
         self.db_sel.clear();
+        self.form_tried = false;
         self.prop_edit = None;
         self.db_month = 0;
         self.hover = None;
@@ -2312,7 +2318,7 @@ impl App {
             Some(Ask::Text { edit, act, .. }) => {
                 let v = edit.text.trim().to_string();
                 let (id, arg) = act.split_once(':').unwrap_or((&act, ""));
-                if v.is_empty() && !arg.starts_with("prefix|") {
+                if v.is_empty() && !arg.starts_with("prefix|") && !arg.starts_with("formhelp|") {
                     return;
                 }
                 match id {

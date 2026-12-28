@@ -11,7 +11,7 @@ use crate::note::{Val, date_in, dir, join, stem};
 use crate::theme::{SMALL, SMALL_M, UI, UI_R, Wt, ts};
 use crate::vault::{Cmd, hash};
 
-const KINDS: [(&str, &str, &str); 7] = [("table", "Table", "table"), ("board", "Board", "board"), ("cards", "Gallery", "gallery"), ("list", "List", "bullets"), ("calendar", "Calendar", "date"), ("timeline", "Timeline", "line-down"), ("chart", "Chart", "chart")];
+const KINDS: [(&str, &str, &str); 8] = [("form", "Form", "edit-value"), ("table", "Table", "table"), ("board", "Board", "board"), ("cards", "Gallery", "gallery"), ("list", "List", "bullets"), ("calendar", "Calendar", "date"), ("timeline", "Timeline", "line-down"), ("chart", "Chart", "chart")];
 const CALCS: [(&str, &str); 7] = [("count", "Count"), ("sum", "Sum"), ("average", "Average"), ("min", "Smallest"), ("max", "Largest"), ("list", "List"), ("done", "Percent done")];
 const ADD: [(&str, &str, &str, &str); 6] = [("relation", "Relation", "link", ""), ("rollup", "Rollup", "math", ""), ("text", "Text", "text", ""), ("created", "Created time", "sort-created", "Created"), ("edited", "Edited time", "sort-edited", "Edited"), ("id", "ID", "props", "ID")];
 const SUMS: [&str; 9] = ["Sum", "Average", "Median", "Min", "Max", "Filled", "Empty", "Unique", "Checked"];
@@ -137,6 +137,7 @@ fn body(a: &App, m: &Me) -> El {
         "calendar" => month(a, m, &g),
         "timeline" => line(a, m, &g),
         "chart" => chart(a, m, &g),
+        "form" => scroll(m, crate::form::view(a, m)),
         _ => table(a, m, &g),
     })
 }
@@ -280,7 +281,7 @@ fn edit_cell(s: &mut App, p: &str, k: &str, v: &Val, tx: &mut Tx) {
     tx.focus_when_shown("cell", false);
 }
 
-fn typed(t: &str) -> Option<Val> {
+pub fn typed(t: &str) -> Option<Val> {
     let t = t.trim();
     if t.is_empty() {
         return None;
@@ -291,7 +292,7 @@ fn typed(t: &str) -> Option<Val> {
     Some(Val::parse(t))
 }
 
-fn seen(a: &App, k: &str) -> Vec<String> {
+pub fn seen(a: &App, k: &str) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for x in a.ix.notes.iter().filter_map(|n| n.prop(k)).flat_map(Val::items) {
         if !x.is_empty() && !v.contains(&x) {
@@ -841,7 +842,7 @@ fn pop(s: &mut App, key: &str, items: Vec<MenuItem>) {
     s.menu = Some(Menu { key: Some(k), at: [0.0; 4], items, sel: 0 });
 }
 
-fn all_props(s: &App, m: &Me) -> Vec<String> {
+pub fn all_props(s: &App, m: &Me) -> Vec<String> {
     let mut v = vec!["file.name".to_string()];
     v.extend(known(s, m));
     if let Some(Y::M(made)) = m.def.mike("columns") {
@@ -1187,6 +1188,7 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             s.send(Cmd::Bytes { path: p.clone(), bytes: t.into_bytes() });
             s.say(format!("Saved as {p}"), tx);
         }
+        _ if id.starts_with("form") => crate::form::act(s, tx, &m, id, &x, &y),
         _ => {}
     }
 }
@@ -1236,15 +1238,13 @@ fn templates(d: &Def) -> Vec<String> {
     l.iter().filter_map(|x| if let Y::S(t) = x { Some(t.clone()) } else { None }).collect()
 }
 
-fn add(s: &mut App, tx: &mut Tx, m: &Me, name: &str, set: Option<(String, Val)>, tmpl: &str) {
+pub fn add(s: &mut App, tx: &mut Tx, m: &Me, name: &str, set: Vec<(String, Val)>, tmpl: &str) {
     let (mut ps, mut folder) = (Vec::new(), None);
     for f in [m.def.y.get("filters"), m.def.y.list("views").get(m.i).and_then(|v| v.get("filters"))].into_iter().flatten() {
         wants(f, &mut ps, &mut folder);
     }
-    if let Some((k, v)) = set {
-        ps.retain(|p| p.0 != k);
-        ps.push((k, v));
-    }
+    ps.retain(|p| set.iter().all(|x| x.0 != p.0));
+    ps.extend(set);
     let d = folder.unwrap_or_else(|| m.key.strip_prefix("f:").map_or(String::new(), |p| dir(p).into()));
     let n = clean(name);
     let n = if n.is_empty() { "Untitled" } else { &n };
@@ -1359,12 +1359,13 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
                 put(s, &p, &x, Some(val.clone()), tx);
             }
         }
-        "new" => add(s, tx, &m, v, x.strip_prefix("note.").map(|k| (k.to_string(), Val::parse(&y))), &m.def.named("default")),
-        "newt" => add(s, tx, &m, v, None, &x),
+        "new" => add(s, tx, &m, v, x.strip_prefix("note.").map(|k| (k.to_string(), Val::parse(&y))).into_iter().collect(), m.def.named("default")),
+        "newt" => add(s, tx, &m, v, Vec::new(), &x),
+        "formhelp" => crate::form::help(s, tx, &m, &x, v),
         "sub" => {
             s.db_fold.remove(x.as_str());
             let up = (m.def.named("parent").to_string(), crate::rel::link_to(s, &x));
-            add(s, tx, &m, v, Some(up), m.def.named("default"));
+            add(s, tx, &m, v, vec![up], m.def.named("default"));
         }
         _ => {}
     }
