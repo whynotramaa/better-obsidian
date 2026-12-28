@@ -149,22 +149,25 @@ pub fn dates(t: &str, r: R, done: bool, th: &Theme, p: &mut Paint) {
     let today = jiff::ZonedDateTime::now().date();
     let s = &t[r.clone()];
     for (i, c) in s.char_indices() {
-        if !matches!(c, '📅' | '⏳' | '🛫' | '✅' | '➕') {
+        if !matches!(c, '📅' | '⏳' | '🛫' | '✅' | '➕' | '⏰') {
             continue;
         }
         let rest = &s[i + c.len_utf8()..];
         let gap = rest.len() - rest.trim_start_matches([' ', '\u{fe0f}']).len();
         let Some(d) = rest.get(gap..gap + 10).and_then(|d| d.parse::<jiff::civil::Date>().ok()) else { continue };
-        let at = r.start + i..r.start + i + c.len_utf8() + gap + 10;
+        let time = crate::remind::stamp(&rest[gap..]).filter(|_| c == '⏰' && rest.get(gap + 11..gap + 16).is_some_and(|x| x.parse::<jiff::civil::Time>().is_ok()));
+        let at = r.start + i..r.start + i + c.len_utf8() + gap + if time.is_some() { 16 } else { 10 };
         let word = match c {
             '✅' => "done ",
             '⏳' => "planned ",
             '🛫' => "starts ",
             '➕' => "added ",
+            '⏰' => "⏰ ",
             _ => "",
         };
         let f = if d.year() == today.year() { "%-d %b" } else { "%-d %b %Y" };
-        p.swap.push((at.clone(), format!("{word}{}", d.strftime(f))));
+        let clock = time.map_or_else(String::new, |x| x.strftime(" %H:%M").to_string());
+        p.swap.push((at.clone(), format!("{word}{}{clock}", d.strftime(f))));
         let late = c == '📅' && !done && d < today;
         let (bg, fg) = if late { th.label("red") } else { (th.sunk.mix(th.line, 0.5), th.mut_) };
         let mut sp = Span::new(at.start, at.end).color(fg).size(14.0);

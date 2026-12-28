@@ -59,6 +59,7 @@ pub struct VaultSet {
     pub tag_looks: HashMap<String, String>,
     pub dir_looks: HashMap<String, String>,
     pub dir_tmpl: HashMap<String, String>,
+    pub told: Vec<String>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -213,6 +214,7 @@ pub enum Ask {
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
     Keys { id: String },
+    Missed(Vec<(String, String, String)>),
     Password { path: String, change: bool, one: TextEdit, two: TextEdit, wrong: &'static str },
 }
 
@@ -313,6 +315,7 @@ pub struct App {
     pub save_due: bool,
     pub gate: lock::Gate,
     pub remarks: Option<crate::comment::Side>,
+    pub armed: Option<i64>,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -355,6 +358,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
     ("star", "Star or unstar", "star", ""),
+    ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
     ("lock", "Lock or unlock editing", "lock", ""),
@@ -431,6 +435,7 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("toc", "Table of contents", "```toc\n```\n", "text"),
     ("results", "Search results", "```query\n@\n```", "text"),
     ("date", "Today's date", "", "date"),
+    ("reminder", "Reminder", "", "remind"),
     ("divider", "Divider", "---\n", "text"),
     ("template", "Template", "", "template"),
 ];
@@ -512,6 +517,7 @@ impl App {
             save_due: false,
             gate: Default::default(),
             remarks: None,
+            armed: None,
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -699,6 +705,9 @@ impl App {
                     let open: Vec<_> = self.docs.keys().map(|k| k.to_string()).collect();
                     open.iter().for_each(|p| self.restyle(p));
                 }
+                if !self.loading && self.root.is_some() {
+                    crate::remind::arm(self, false, tx);
+                }
                 if !first && let Some(f) = &self.find {
                     let q = f.edit.text.clone();
                     self.finder_query(&q);
@@ -736,6 +745,8 @@ impl App {
                 self.shown(tx);
                 tx.set_title(format!("{} - Mike", p.file_name().unwrap_or_default().to_string_lossy()));
                 self.store();
+                self.armed = None;
+                crate::remind::arm(self, true, tx);
             }
             Event::Saved { path, text } => {
                 if let Some(d) = self.docs.get_mut(&path) {
@@ -1434,6 +1445,10 @@ impl App {
                     items.push(("date".into(), format!("{n}, {}", d.strftime("%-d %B")), format!("[[{}]]", stem(&self.daily_path(d)))));
                 }
             }
+            let task = md::blocks(&d.edit.text[l.start..a], 0).first().is_some_and(|b| b.task.is_some());
+            if task && let Some(at) = crate::remind::when(q, jiff::ZonedDateTime::now().datetime()) {
+                items.push(("reminder".into(), format!("Remind me {}", crate::remind::label(at)), crate::remind::mark(at)));
+            }
             for f in find::names(&ix, q, 6) {
                 let n = &ix.notes[f.id as usize];
                 let who = n.has_tag("person") || find::has(&n.path, "people/");
@@ -1476,6 +1491,7 @@ impl App {
                 }
             }
             "template" => self.act("template", tx),
+            "remind" => self.act("remind", tx),
             "image" => self.pick_file(tx),
             _ => {}
         }
@@ -1939,6 +1955,7 @@ impl App {
                 }
             }
             "comment" => crate::comment::on_line(self, tx),
+            "remind" if !me.is_empty() => self.input("Set a reminder", "When, such as tomorrow 9am", "", &format!("remind-at:{me}"), tx),
             "find-in" => {
                 if self.doc().is_some() {
                     let sel = self.doc().map(|d| d.edit.selected().to_string()).filter(|s| !s.contains('\n')).unwrap_or_default();
@@ -2373,6 +2390,7 @@ impl App {
                 }
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
+                    "remind-at" => crate::remind::set(self, arg, &v, tx),
                     "pad" => crate::pad::answer(self, arg, &v, tx),
                     "mkdir" => {
                         let p = join(arg, &clean(&v));

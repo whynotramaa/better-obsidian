@@ -448,7 +448,7 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
     if l == "status" {
         return crate::grid::pill(a, &s);
     }
-    let shown = if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
+    let shown = if let Some(at) = crate::remind::stamp(&s).filter(|_| l == "reminder") { format!("Reminder: {}", crate::remind::label(at)) } else if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
     base.border(1.0, th.line).max_w(320.0).child(th.ic(prop_icon(k, Some(v)), 15.0)).child(text(if matches!(l.as_str(), "tags" | "tag") || date_in(&s).is_some() || matches!(v, Val::Bool(_)) || s.starts_with("[[") { shown } else { format!("{}: {shown}", cap(k)) }).font(SMALL_M).color(th.text).truncate())
 }
 
@@ -677,7 +677,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
         })
         .dir_by_paragraph()
         .on_secondary_press(|s: &mut App, p, _| {
-            let mut items = vec![mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
             for (ic, l, h) in [("h2", "Heading", "## "), ("tasks", "Task", "- [ ] "), ("bullets", "List", "- "), ("quote", "Quote", "> "), ("text", "Plain text", "")] {
                 items.push(mi(ic, &format!("Turn into {}", l.to_lowercase()), format!("turn:{h}")));
             }
@@ -898,6 +898,9 @@ fn task_row(a: &App, n: &Note, t: &Task) -> El {
             s.jump_to(&q, at2, tx);
         }),
     );
+    if let Some(at) = t.remind.filter(|_| !t.done()) {
+        r = r.child(row().gap(6.0).center_y().child(th.ic("reminder", 15.0)).child(text(crate::remind::label(at)).font(SMALL_M).color(th.mut_)));
+    }
     if !t.due.is_empty() {
         let d = &t.due;
         let late = !t.done() && **d < *today().to_string();
@@ -1546,6 +1549,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     let close = |s: &mut App| s.ask = None;
     match a.ask.as_ref().unwrap() {
         Ask::Keys { .. } => el(),
+        Ask::Missed(list) => overlay(a, w, h, 440.0, top, pad(col()).child(title("Missed reminders")).child(crate::remind::missed(a, list)).child(row().w_full().justify_end().child(button(a, "no", "Close", false).on_press(|s: &mut App| s.ask = None))), close),
         Ask::Password { change, one, two, wrong, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(if *change { "Change password" } else { "Lock with a password" })).child(crate::lock::form(a, *change, one, two, wrong)).child(foot(if *change { "Change password" } else { "Lock note" })), close),
         Ask::Text { title: t, label, edit, act } if act.starts_with("font:") => {
             let i: usize = act[5..].parse().unwrap_or(0);

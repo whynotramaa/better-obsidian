@@ -173,7 +173,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 139. Timeline of what you wrote each day
 - [ ] 140. Quick capture from anywhere with a global shortcut
 - [ ] 141. Web clipper
-- [ ] 142. Reminders
+- [x] 142. Reminders
 - [x] 143. Flashcards made from notes, with spaced review
 
 ## Databases

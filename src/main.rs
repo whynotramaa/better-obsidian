@@ -16,6 +16,7 @@ mod merge;
 mod more;
 mod note;
 mod pad;
+mod remind;
 mod tex;
 mod theme;
 mod ui;
@@ -47,6 +48,9 @@ const FONTS: &[&[u8]] = &[
 fn setup(a: &mut App, w: Waker) {
     a.me = HANDLE.get().cloned();
     a.images = Some(ImageCache::new(w));
+    if let Some(h) = a.me.clone() {
+        remind::listen(h);
+    }
     let arg = std::env::args().skip(1).take_while(|x| !x.starts_with("--")).map(PathBuf::from).find(|p| p.is_dir());
     let last = a.set.recents.iter().find(|p| p.is_dir()).cloned();
     if let Some(p) = arg.or(last) {
