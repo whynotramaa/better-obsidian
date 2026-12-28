@@ -227,3 +227,10 @@ fn draw(src: &str, size: f32, ink: Color) -> Option<Pic> {
 thread_local! {
     pub static ASKED: RefCell<Option<Sender<Job>>> = const { RefCell::new(None) };
 }
+
+pub fn print(src: &str, size: f32) -> Option<crate::bits::Pic> {
+    let p = draw(src, 44.0, Color::srgb(0x121212))?;
+    let (w, h, px) = p.px.to_rgba()?;
+    let k = size / 44.0;
+    Some(crate::bits::Pic { data: rune_image::encode_png_rgba8(w, h, &px).ok()?, kind: "png", w: p.w * k, h: (p.up + p.down) * k, down: p.down * k })
+}

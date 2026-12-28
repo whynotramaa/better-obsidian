@@ -6,12 +6,14 @@ use jiff::civil::Date;
 use rune::{Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
 
 use crate::app::{App, View, moment, today};
+use crate::bits::{self, Desk};
 use crate::block::{self, Src, blocks, icon_btn, note_icon, note_row};
 use crate::grid::{first, nav};
 use crate::md;
 use crate::note::{Note, dir, join, stem};
 use crate::theme::{SMALL, SMALL_M, UI, UI_R, ts};
 use crate::vault::Cmd;
+use crate::{docx, pdf};
 
 fn weekly_path(a: &App, d: Date) -> String {
     let c = a.obsidian("plugins/periodic-notes/data.json");
@@ -344,7 +346,7 @@ fn btn(a: &App, key: &str, t: &str, sub: &str, main: bool) -> El {
 
 const CSS: &str = "body{max-width:720px;margin:48px auto;padding:0 24px;font:17px/1.65 system-ui,sans-serif;color:#232220;background:#fbfaf9}h1,h2,h3{line-height:1.25;letter-spacing:-.01em}pre{background:#f1f0ee;padding:14px 16px;border-radius:12px;overflow:auto}code{font-size:.9em}blockquote{margin:1em 0;padding:2px 18px;border-left:3px solid #d9d7d3}table{border-collapse:collapse}td,th{border:1px solid #e3e1dd;padding:6px 12px;text-align:left}img{max-width:100%}a{color:inherit}@media(prefers-color-scheme:dark){body{color:#ececee;background:#2b2c30}pre{background:#232428}blockquote,td,th{border-color:#44464c}}@media print{body{margin:0 auto;background:none;color:#000}}";
 
-fn pictures(a: &App, from: &str, t: &str) -> String {
+fn pictures(a: &Desk, from: &str, t: &str) -> String {
     let mut o = String::new();
     let mut rest = t;
     while let Some(i) = rest.find("![[") {
@@ -355,7 +357,7 @@ fn pictures(a: &App, from: &str, t: &str) -> String {
             Some(crate::note::Hit::File(f)) if block::is_image(&a.ix.files[f as usize]) => Some(a.ix.files[f as usize].clone()),
             _ => None,
         };
-        let data = f.and_then(|f| Some((f.rsplit('.').next()?.to_lowercase(), std::fs::read(a.root.as_ref()?.join(&*f)).ok()?)));
+        let data = f.and_then(|f| Some((f.rsplit('.').next()?.to_lowercase(), std::fs::read(a.root.join(&*f)).ok()?)));
         match data {
             Some((x, b)) => o.push_str(&format!("\u{1}{};base64,{}\u{2}", if x == "svg" { "svg+xml".into() } else if x == "jpg" { "jpeg".into() } else { x }, base64(&b))),
             None => o.push_str(&rest[i + 1..i + e + 2]),
@@ -378,21 +380,44 @@ fn base64(b: &[u8]) -> String {
     o
 }
 
-pub fn export(s: &mut App, p: &str, tx: &mut Tx) {
+pub fn export(s: &mut App, p: &str, kind: &'static str, tx: &mut Tx) {
     s.settle();
-    let Some(n) = s.ix.get(p) else { return };
+    let (Some(n), Some(root), Some(me)) = (s.ix.get(p), s.root.clone(), s.me.clone()) else { return };
     let t = s.docs.get(p).map_or(n.text.to_string(), |d| d.edit.text.to_string());
-    let name = crate::html::escape(&s.name_of(n));
-    let body = crate::html::from_md(&pictures(s, p, &t[md::front(&t)..])).replace('\u{1}', "<img alt=\"\" src=\"data:image/").replace('\u{2}', "\">");
-    let head = if body.trim_start().starts_with("<h1") { String::new() } else { format!("<h1>{name}</h1>\n") };
-    let out = format!("<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{name}</title>\n<style>{CSS}</style>\n{head}{body}</html>\n");
-    tx.save_file(FileDialogOptions { title: "Save as a web page".into(), file_name: Some(format!("{}.html", stem(p))), ..Default::default() }, move |a: &mut App, r, tx| {
-        if let Ok(Some(f)) = r {
-            let f = if f.extension().is_none() { f.with_extension("html") } else { f };
-            match std::fs::write(&f, out) {
-                Ok(_) => a.say("Saved as a web page", tx),
+    let (name, p, font) = (s.name_of(n), p.to_string(), if s.set.note_font.is_empty() { s.set.ui_font.clone() } else { s.set.note_font.clone() });
+    let desk = Desk { ix: s.ix.clone(), root, web: s.set.web, style: bits::paper_style() };
+    let title = match kind {
+        "pdf" => "Save as PDF",
+        "docx" => "Save as a Word document",
+        _ => "Save as a web page",
+    };
+    tx.save_file(FileDialogOptions { title: title.into(), file_name: Some(format!("{}.{kind}", stem(&p))), ..Default::default() }, move |_: &mut App, r, _| {
+        let Ok(Some(f)) = r else { return };
+        let f = if f.extension().is_none() { f.with_extension(kind) } else { f };
+        std::thread::spawn(move || {
+            let done = desk.export(kind, &p, &name, &font, &t).and_then(|b| std::fs::write(&f, b).map_err(|e| e.to_string()));
+            me.update(move |a, tx| match done {
+                Ok(()) => a.say(format!("Saved \"{}\"", f.file_name().unwrap_or_default().to_string_lossy()), tx),
                 Err(e) => a.say(format!("Could not save it. {e}"), tx),
-            }
-        }
+            });
+        });
     });
+}
+
+impl Desk {
+    pub fn export(&self, kind: &str, path: &str, name: &str, font: &str, t: &str) -> Result<Vec<u8>, String> {
+        match kind {
+            "pdf" => pdf::make(name, font, &bits::read(self, path, t)),
+            "docx" => docx::make(name, &bits::read(self, path, t)),
+            "html" => Ok(web_page(self, path, name, t).into_bytes()),
+            _ => Err("Use a file name that ends in .pdf, .docx or .html.".into()),
+        }
+    }
+}
+
+fn web_page(d: &Desk, p: &str, name: &str, t: &str) -> String {
+    let name = crate::html::escape(name);
+    let body = crate::html::from_md(&pictures(d, p, &t[md::front(t)..])).replace('\u{1}', "<img alt=\"\" src=\"data:image/").replace('\u{2}', "\">");
+    let head = if body.trim_start().starts_with("<h1") { String::new() } else { format!("<h1>{name}</h1>\n") };
+    format!("<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{name}</title>\n<style>{CSS}</style>\n{head}{body}</html>\n")
 }

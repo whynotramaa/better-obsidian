@@ -373,6 +373,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("weekly", "Open this week's note", "weekly", ""),
     ("cards", "Study flashcards", "cards", ""),
     ("slides", "Show note as slides", "slides", ""),
+    ("export-pdf", "Save note as PDF", "file", ""),
+    ("export-docx", "Save note as a Word document", "note", ""),
     ("export-html", "Save note as a web page", "export-html", ""),
     ("graph", "Open Graph", "graph", "ctrl+g"),
     ("starred", "Open Starred", "star", ""),
@@ -2124,7 +2126,9 @@ impl App {
                     tx.blur();
                 }
             }
-            "export-html" => crate::more::export(self, &me, tx),
+            "export-html" => crate::more::export(self, &me, "html", tx),
+            "export-pdf" => crate::more::export(self, &me, "pdf", tx),
+            "export-docx" => crate::more::export(self, &me, "docx", tx),
             "graph" => self.open(View::Graph, false, tx),
             "starred" => self.open(View::Starred, false, tx),
             "tags" => self.open(View::Tags, false, tx),

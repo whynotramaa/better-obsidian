@@ -18,6 +18,10 @@ rune-font = { git = "https://github.com/anomalyco/rune", rev = "9e08a7bb949db694
 rune-deflate = { git = "https://github.com/anomalyco/rune", rev = "9e08a7bb949db6941c00d94c51700120253f0b54" }
 rune-image = { git = "https://github.com/anomalyco/rune", rev = "9e08a7bb949db6941c00d94c51700120253f0b54" }
 rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "9e08a7bb949db6941c00d94c51700120253f0b54", version = "0.0.1" }
+krilla = { version = "0.8", features = ["simple-text", "raster-images"] }
+resvg = { version = "0.51", default-features = false, features = ["text", "raster-images", "fontdb", "system-fonts"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+rustybuzz = "0.20"
 
 [profile.release]
 lto = "thin"

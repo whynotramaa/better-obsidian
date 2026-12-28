@@ -2,7 +2,10 @@
 
 mod app;
 mod base;
+mod bits;
 mod block;
+mod cli;
+mod docx;
 mod editor;
 mod find;
 mod graph;
@@ -14,6 +17,7 @@ mod merge;
 mod more;
 mod note;
 mod pad;
+mod pdf;
 mod tex;
 mod theme;
 mod ui;
@@ -77,6 +81,9 @@ fn view(a: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn main() {
+    if let Some(code) = cli::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     let spec = AppSpec::<App> {
         fonts: FONTS,
         min_size: Some((380.0, 420.0)),

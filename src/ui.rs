@@ -167,6 +167,8 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("merge", "Merge into another note", "merge"),
         i("copy-link", "Copy link", "copy-link"),
         i("slides", "Show as slides", "slides"),
+        i("export-pdf", "Save as PDF", "file"),
+        i("export-docx", "Save as Word", "note"),
         i("export-html", "Save as a web page", "export-html"),
         i("history", "Version history", "versions"),
         i("reveal", "Show in file manager", "reveal"),
