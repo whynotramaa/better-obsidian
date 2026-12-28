@@ -100,8 +100,10 @@ fn tools(a: &App, m: &Me) -> El {
     r = r.child(press(m, tool(a, "filter", &if f > 0 { format!("Filter {f}") } else { "Filter".into() }, &format!("dbf{k:x}")), "filter"));
     r = r.child(press(m, tool(a, "sort", &if l.sort.is_empty() { "Sort".into() } else { format!("Sort {}", l.sort.len()) }, &format!("dbs{k:x}")), "sorts"));
     r = r.child(press(m, icon_btn(a, "more", "View options", &format!("dbm{k:x}")), "more"));
-    let b = row().key(format!("dbn{k:x}")).role("button").label("New").h(34.0).px(14.0).gap(8.0).radius(10.0).center_y().cursor(Cursor::Pointer).fill(th.acc).hover_fill(th.acc.mix(th.panel, 0.12)).child(th.icm("add", 14.0, th.onacc)).child(text("New").font(UI).color(th.onacc));
-    r.child(press(m, b, "new"))
+    let part = |key: String, label: &str| row().key(key).role("button").label(label.to_string()).h(34.0).gap(8.0).center().cursor(Cursor::Pointer).fill(th.acc).hover_fill(th.acc.mix(th.panel, 0.12));
+    let main = part(format!("dbn{k:x}"), "New").px(14.0).corners([10.0, 0.0, 0.0, 10.0]).child(th.icm("add", 14.0, th.onacc)).child(text("New").font(UI).color(th.onacc));
+    let more = part(format!("dbt{k:x}"), "Templates").w(30.0).corners([0.0, 10.0, 10.0, 0.0]).child(th.icm("down", 12.0, th.onacc));
+    r.child(row().gap(1.0).child(press(m, main, "new")).child(press(m, more, "tmenu")))
 }
 
 fn tool(a: &App, icon: &str, t: &str, key: &str) -> El {
@@ -989,6 +991,17 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             let act = if x.is_empty() { "db:new".to_string() } else { format!("db:new|{}|{x}", look.group.as_ref().map_or("", |g| &g.0)) };
             s.input("New row", "Name", "", &act, tx);
         }
+        "newt" => s.input("New row", "Name", "", &format!("db:newt|{x}"), tx),
+        "tmenu" | "tadd" | "tdef" | "tdrop" => template_menu(s, &m, id),
+        "tput" | "tset" | "tdel" => {
+            let (mut l, mut def) = (templates(&m.def), template(&m.def));
+            match id {
+                "tput" => l.push(x),
+                "tset" => def = x,
+                _ => l.retain(|p| *p != x),
+            }
+            amend(s, tx, |y, _| keep_templates(y, l, &def));
+        }
         "newon" => s.input("New row", "Name", "", &format!("db:new|{x}|{y}"), tx),
         "cell" => put(s, &x, &y, (!z.is_empty()).then(|| Val::parse(&z)), tx),
         "type" => {
@@ -1065,6 +1078,74 @@ fn wants(f: &Y, out: &mut Vec<(String, Val)>, folder: &mut Option<String>) {
     }
 }
 
+fn template(d: &Def) -> String {
+    d.mike("default").map_or(String::new(), |v| if let Y::S(t) = v { t.clone() } else { String::new() })
+}
+
+fn templates(d: &Def) -> Vec<String> {
+    let Some(Y::L(l)) = d.mike("templates") else { return Vec::new() };
+    l.iter().filter_map(|x| if let Y::S(t) = x { Some(t.clone()) } else { None }).collect()
+}
+
+fn add(s: &mut App, tx: &mut Tx, m: &Me, name: &str, set: Option<(String, Val)>, tmpl: &str) {
+    let (mut ps, mut folder) = (Vec::new(), None);
+    for f in [m.def.y.get("filters"), m.def.y.list("views").get(m.i).and_then(|v| v.get("filters"))].into_iter().flatten() {
+        wants(f, &mut ps, &mut folder);
+    }
+    if let Some((k, v)) = set {
+        ps.retain(|p| p.0 != k);
+        ps.push((k, v));
+    }
+    let d = folder.unwrap_or_else(|| m.key.strip_prefix("f:").map_or(String::new(), |p| dir(p).into()));
+    let n = clean(name);
+    let n = if n.is_empty() { "Untitled" } else { &n };
+    let body = s.ix.get(tmpl).map_or(String::new(), |t| s.fill(&t.text, n));
+    let t = with_props(body, ps);
+    let t = crate::rel::stamp_ids(s, tx, &m.def, t);
+    s.send(Cmd::Create { path: join(&d, &format!("{n}.md")), text: t, open: false });
+}
+
+fn with_props(body: String, ps: Vec<(String, Val)>) -> String {
+    let had = crate::note::props(&body);
+    ps.into_iter().fold(body, |t, (k, v)| {
+        let v = match (had.iter().find(|p| p.0 == k), v) {
+            (Some((_, Val::List(old))), Val::List(new)) => Val::List(old.iter().cloned().chain(new.into_iter().filter(|x| !old.contains(x))).collect()),
+            (_, v) => v,
+        };
+        crate::note::set_prop(&t, &k, Some(&v))
+    })
+}
+
+fn template_menu(s: &mut App, m: &Me, op: &str) {
+    let have = templates(&m.def);
+    let def = template(&m.def);
+    let item = |p: &str, act: &str| mi(if *p == def && matches!(act, "newt" | "tset") { "tick" } else { "template" }, if p.is_empty() { "Blank page" } else { stem(p) }, format!("db:{act}|{p}"));
+    let v: Vec<MenuItem> = match op {
+        "tadd" => s.templates().iter().filter(|n| !have.iter().any(|h| **h == *n.path)).map(|n| item(&n.path, "tput")).collect(),
+        "tdef" => std::iter::once("").chain(have.iter().map(String::as_str)).map(|p| item(p, "tset")).collect(),
+        "tdrop" => have.iter().map(|p| item(p, "tdel")).collect(),
+        _ => {
+            let mut v: Vec<MenuItem> = have.iter().map(String::as_str).chain([""]).map(|p| item(p, "newt")).collect();
+            v.push(mi("add", "Add template", "db:tadd"));
+            if !have.is_empty() {
+                v.push(mi("pin", "Set default", "db:tdef"));
+                v.push(mi("remove", "Remove template", "db:tdrop"));
+            }
+            v
+        }
+    };
+    if v.is_empty() {
+        return s.menu = None;
+    }
+    pop(s, "dbt", v);
+}
+
+fn keep_templates(y: &mut Y, l: Vec<String>, def: &str) {
+    let m = y.at("mike", Y::M(Vec::new()));
+    m.put("default", (!def.is_empty() && l.iter().any(|x| x == def)).then(|| ys(def)));
+    m.put("templates", (!l.is_empty()).then(|| Y::L(l.into_iter().map(ys).collect())));
+}
+
 pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
     let mut it = op.splitn(3, '|');
     let id = it.next().unwrap_or("");
@@ -1119,21 +1200,8 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
                 put(s, &p, &x, Some(val.clone()), tx);
             }
         }
-        "new" => {
-            let (mut ps, mut folder) = (Vec::new(), None);
-            for f in [m.def.y.get("filters"), m.def.y.list("views").get(m.i).and_then(|v| v.get("filters"))].into_iter().flatten() {
-                wants(f, &mut ps, &mut folder);
-            }
-            if let Some(k) = x.strip_prefix("note.") {
-                ps.retain(|p| p.0 != k);
-                ps.push((k.into(), Val::parse(&y)));
-            }
-            let d = folder.unwrap_or_else(|| m.key.strip_prefix("f:").map_or(String::new(), |p| dir(p).into()));
-            let t = ps.iter().fold(String::new(), |t, (k, v)| crate::note::set_prop(&t, k, Some(v)));
-            let n = clean(v);
-            let t = crate::rel::stamp_ids(s, tx, &m.def, t);
-            s.send(Cmd::Create { path: join(&d, &format!("{}.md", if n.is_empty() { "Untitled" } else { &n })), text: t, open: false });
-        }
+        "new" => add(s, tx, &m, v, x.strip_prefix("note.").map(|k| (k.to_string(), Val::parse(&y))), &template(&m.def)),
+        "newt" => add(s, tx, &m, v, None, &x),
         _ => {}
     }
 }
@@ -1209,4 +1277,18 @@ fn import(s: &mut App, p: &str, tx: &mut Tx) {
         s.send(Cmd::Create { path: join(&d, &format!("{}.md", if name.is_empty() { "Untitled" } else { &name })), text: t, open: false });
     }
     fresh(s, &d, tx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn database_values_win_over_a_template_but_tags_add_up() {
+        let body = "---\nstatus: Draft\ntags:\n  - work\n---\nText\n".to_string();
+        let ps = vec![("status".into(), Val::Text("Done".into())), ("tags".into(), Val::List(vec!["work".into(), "idea".into()]))];
+        let t = with_props(body, ps);
+        assert_eq!(crate::note::props(&t), [("status".to_string(), Val::Text("Done".into())), ("tags".to_string(), Val::List(vec!["work".into(), "idea".into()]))]);
+        assert!(t.ends_with("Text\n"));
+    }
 }
