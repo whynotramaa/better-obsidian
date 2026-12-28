@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::app::{App, today};
-use crate::note::{Index, Note, Val, date_in, dir, stem};
+use crate::note::{Hit, Index, Note, Val, date_in, dir, stem};
 use crate::vault::hash;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -639,7 +639,7 @@ impl Def {
     }
 
     pub fn fixed(&self, p: &str) -> bool {
-        matches!(self.kind(p), "created" | "edited" | "id")
+        matches!(self.kind(p), "created" | "edited" | "id" | "rollup" | "back")
     }
 
     pub fn dress(&self, p: &str, v: Val) -> Val {
@@ -720,6 +720,14 @@ pub fn num(v: &Val) -> Option<f64> {
     }
 }
 
+pub fn done(v: &Val) -> bool {
+    match v {
+        Val::Bool(b) => *b,
+        Val::Text(s) => crate::theme::status_kind(s).0 == "pill-done",
+        _ => false,
+    }
+}
+
 pub fn yes(v: &Val) -> bool {
     match v {
         Val::Null => false,
@@ -764,7 +772,52 @@ impl At<'_> {
         match self.def.kind(k) {
             "created" => own.unwrap_or_else(|| time(self.n.ctime)),
             "edited" => own.unwrap_or_else(|| time(self.n.mtime)),
+            "rollup" => self.rollup(k),
+            "back" => self.linked_back(self.def.col(k).map_or("", |c| c.str("prop"))),
             _ => own.unwrap_or(Val::Null),
+        }
+    }
+
+    pub fn related(&self, k: &str) -> Vec<u32> {
+        let mut v: Vec<u32> = Vec::new();
+        for x in self.n.prop(k).map(Val::items).unwrap_or_default() {
+            if let Some(Hit::Note(i)) = self.ix.find(&self.n.path, bare(&x), false)
+                && !v.contains(&i)
+            {
+                v.push(i);
+            }
+        }
+        v
+    }
+
+    fn linked_back(&self, k: &str) -> Val {
+        let mut v: Vec<String> = Vec::new();
+        for (from, _) in self.ix.back.get(self.id as usize).into_iter().flatten() {
+            let x = At { n: &self.ix.notes[*from as usize], id: *from, ..*self };
+            let link = format!("[[{}]]", self.ix.link_name(&x.n.path));
+            if !v.contains(&link) && x.related(k).contains(&self.id) {
+                v.push(link);
+            }
+        }
+        Val::List(v)
+    }
+
+    fn rollup(&self, k: &str) -> Val {
+        let Some(c) = self.def.col(k).filter(|_| self.deep <= 8) else { return Val::Null };
+        let ids = self.related(c.str("relation"));
+        let how = c.str("calc");
+        if how == "count" {
+            return Val::Num(ids.len() as f64);
+        }
+        let v: Vec<Val> = ids.iter().map(|i| At { n: &self.ix.notes[*i as usize], id: *i, deep: self.deep + 1, ..*self }.prop(&full(c.str("property")))).collect();
+        match how {
+            "list" => Val::List(v.iter().map(Val::show).filter(|x| !x.is_empty()).collect()),
+            _ if v.is_empty() => Val::Null,
+            "done" => {
+                let n = v.iter().filter(|x| done(x)).count();
+                Val::Text(format!("{}%", (n * 100 + v.len() / 2) / v.len()))
+            }
+            _ => Val::parse(&total(how, &v)),
         }
     }
 
@@ -1184,6 +1237,24 @@ mod tests {
         assert_eq!(at.prop("note.seen"), Val::Text("2001-02-03".into()));
         assert_eq!(d.dress("note.ID", at.prop("note.ID")), Val::Text("T-7".into()));
         assert!(d.fixed("note.made") && d.fixed("note.ID") && !d.fixed("note.other"));
+    }
+
+    #[test]
+    fn relations_roll_up_and_show_from_the_other_side() {
+        let note = |p: &str, t: &str| std::sync::Arc::new(crate::note::parse(p.into(), t.into(), 0, 0));
+        let ix = Index::build(
+            vec![note("P.md", "---\ntasks:\n  - \"[[A]]\"\n  - \"[[B]]\"\n  - \"[[Gone]]\"\n---\n"), note("A.md", "---\nstatus: Done\nhours: 3\n---\n"), note("B.md", "---\nstatus: In progress\nhours: 4\n---\n")],
+            Vec::new(),
+            Vec::new(),
+            1,
+        );
+        let col = |name: &str, how: &str, p: &str| format!("    {name}:\n      type: rollup\n      relation: tasks\n      property: {p}\n      calc: {how}\n");
+        let t = format!("mike:\n  columns:\n{}{}{}{}{}    in:\n      type: back\n      prop: tasks\n", col("n", "count", "hours"), col("sum", "sum", "hours"), col("mean", "average", "hours"), col("names", "list", "status"), col("part", "done", "status"));
+        let d = Def::new(&t).unwrap();
+        let at = |id: u32| At { ix: &ix, n: &ix.notes[id as usize], id, def: &d, deep: 0 };
+        let get = |k: &str| at(0).prop(k).show();
+        assert_eq!([get("note.n"), get("note.sum"), get("note.mean"), get("note.names"), get("note.part")], ["2", "7", "3.5", "Done, In progress", "50%"]);
+        assert_eq!(at(1).prop("note.in"), Val::List(vec!["[[P]]".into()]));
     }
 
     #[test]

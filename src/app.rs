@@ -211,6 +211,7 @@ pub enum Ask {
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
     Keys { id: String },
+    Relate { path: Arc<str>, key: String, from: String, edit: TextEdit },
 }
 
 #[derive(Clone, Debug)]
@@ -2343,6 +2344,13 @@ impl App {
                 }
             }
             Some(Ask::Sure { act, .. }) => self.act(&act, tx),
+            Some(Ask::Relate { path, key, from, edit }) => {
+                if let Some(x) = crate::rel::found(self, &path, &key, &from, &edit.text).first() {
+                    let to = x.0.clone();
+                    crate::rel::toggle(self, &path, &key, &to, tx);
+                }
+                crate::rel::pick(self, &path, &key, &from, tx);
+            }
             Some(Ask::Move { from, edit }) => {
                 let q = edit.text.clone();
                 if let Some(d) = self.dirs_like(&q).first().cloned() {

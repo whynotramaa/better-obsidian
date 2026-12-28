@@ -1,9 +1,13 @@
-use rune::Tx;
+use std::sync::Arc;
 
-use crate::app::App;
-use crate::base::{self, Def, Y, s as ys};
-use crate::grid::{amend, def_of};
-use crate::note::{Val, set_prop};
+use rune::{Cursor, El, TextEdit, Tx, row, text};
+
+use crate::app::{App, Ask};
+use crate::base::{self, Def, Y, map, s as ys};
+use crate::block::note_icon;
+use crate::grid::{Me, amend, cols, def_of, file_text, load, store};
+use crate::note::{Hit, Val, dir, set_prop, stem};
+use crate::theme::SMALL_M;
 
 fn id_cols(d: &Def) -> Vec<(String, u64)> {
     let Some(Y::M(m)) = d.mike("columns") else { return Vec::new() };
@@ -44,6 +48,108 @@ pub fn stamp_ids(s: &mut App, tx: &mut Tx, d: &Def, mut text: String) -> String 
         remember(s, &k, n + 1, tx);
     }
     text
+}
+
+pub fn candidates(a: &App, d: &Def, from: &str) -> Vec<u32> {
+    let base = from.ends_with(".base").then(|| file_text(a, from).and_then(|t| load(a, &format!("f:{from}"), &t))).flatten();
+    match (&base, from) {
+        (Some(b), _) => base::members(a, b, None),
+        (None, "self") => base::members(a, d, None),
+        _ => (0..a.ix.notes.len() as u32)
+            .filter(|i| {
+                let p = &a.ix.notes[*i as usize].path;
+                !a.is_tmpl(p) && (from.is_empty() || dir(p) == from || p.strip_prefix(from).is_some_and(|r| r.starts_with('/')))
+            })
+            .collect(),
+    }
+}
+
+pub fn found(a: &App, path: &str, key: &str, from: &str, q: &str) -> Vec<(Arc<str>, bool)> {
+    let Some(m) = def_of(a) else { return Vec::new() };
+    let Some(n) = a.ix.get(path) else { return Vec::new() };
+    let on = links(a, path, key);
+    let mut v: Vec<(Arc<str>, bool)> = candidates(a, &m.def, from)
+        .into_iter()
+        .map(|i| &a.ix.notes[i as usize])
+        .filter(|x| x.path != n.path && crate::find::has(&a.name_of(x), q))
+        .map(|x| (x.path.clone(), on.iter().any(|l| l.1.as_deref() == Some(&*x.path))))
+        .collect();
+    v.sort_by_cached_key(|x| (!x.1, stem(&x.0).to_lowercase()));
+    v.truncate(100);
+    v
+}
+
+fn links(a: &App, path: &str, key: &str) -> Vec<(String, Option<Arc<str>>)> {
+    let items = a.ix.get(path).and_then(|n| n.prop(key)).map(Val::items).unwrap_or_default();
+    items.into_iter().filter(|x| !x.is_empty()).map(|x| {
+        let to = target(a, path, &x);
+        (x, to)
+    }).collect()
+}
+
+pub fn target(a: &App, from: &str, link: &str) -> Option<Arc<str>> {
+    let t = link.trim_start_matches("[[").trim_end_matches("]]").split(['|', '#']).next().unwrap_or("");
+    match a.ix.find(from, t, false)? {
+        Hit::Note(i) => Some(a.ix.notes[i as usize].path.clone()),
+        Hit::File(_) => None,
+    }
+}
+
+pub fn toggle(s: &mut App, path: &str, key: &str, to: &str, tx: &mut Tx) {
+    let old = links(s, path, key);
+    let had = old.iter().any(|l| l.1.as_deref() == Some(to));
+    let mut v: Vec<String> = old.into_iter().filter(|l| l.1.as_deref() != Some(to)).map(|l| l.0).collect();
+    if !had {
+        v.push(format!("[[{}]]", s.ix.link_name(to)));
+    }
+    s.set_prop(path, key, (!v.is_empty()).then_some(Val::List(v)), tx);
+}
+
+pub fn pick(s: &mut App, path: &str, key: &str, from: &str, tx: &mut Tx) {
+    s.ask = Some(Ask::Relate { path: path.into(), key: key.into(), from: from.into(), edit: TextEdit::new("") });
+    tx.focus_when_shown("ask", false);
+}
+
+pub fn pills(a: &App, path: &str, p: &str, items: Vec<String>) -> El {
+    let th = &a.th;
+    row().gap(5.0).min_w(0.0).center_y().children(items.iter().enumerate().take(4).map(|(i, x)| {
+        let to = target(a, path, x);
+        let name = to.as_ref().and_then(|p| a.ix.get(p)).map_or_else(|| x.trim_matches(['[', ']']).to_string(), |n| a.name_of(n));
+        let mut e = row().key(format!("l{path}|{p}|{i}")).role("link").label(name.clone()).h(26.0).min_w(0.0).pl(7.0).pr(9.0).gap(5.0).radius(8.0).center_y().fill(th.sunk).hover_fill(th.hover);
+        if let Some(n) = to.as_ref().and_then(|p| a.ix.get(p)) {
+            e = e.child(note_icon(a, &a.icon_of(n), 14.0));
+        }
+        e = e.child(text(name).font(SMALL_M).color(if to.is_some() { th.text } else { th.faint }).truncate());
+        match to {
+            Some(q) => e.cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(crate::app::View::Note(q.to_string()), false, tx)),
+            None => e,
+        }
+    }))
+}
+
+pub fn other_side(s: &mut App, key: &str, tx: &mut Tx) {
+    let Some(m) = def_of(s) else { return };
+    let Some(to) = m.def.col(key).map(|c| c.str("from").to_string()) else { return };
+    let tkey = format!("f:{to}");
+    let Some(def) = file_text(s, &to).and_then(|t| load(s, &tkey, &t)) else { return s.say("That database could not be opened", tx) };
+    let name = m.key.strip_prefix("f:").map_or("Linked from", |p| stem(p).trim_end_matches(".base")).to_string();
+    if def.col(&name).is_some() {
+        return s.say(format!("{} already shows \"{name}\"", stem(&to)), tx);
+    }
+    let there = Me { key: tkey.clone(), def, i: 0, page: false };
+    let mut order = cols(s, &there);
+    order.push(format!("note.{name}"));
+    let mut y = there.def.y.clone();
+    y.at("mike", Y::M(Vec::new())).at("columns", Y::M(Vec::new())).put(&name, Some(map(&[("type", "back"), ("prop", key)])));
+    let views = y.at("views", Y::L(Vec::new())).vec();
+    if views.is_empty() {
+        views.push(map(&[("type", "table"), ("name", "Table")]));
+    }
+    views[0].put("order", Some(Y::L(order.into_iter().map(ys).collect())));
+    let here = std::mem::replace(&mut s.db_on, tkey);
+    store(s, &y, 0, tx);
+    s.db_on = here;
+    s.say(format!("{} now shows these links in \"{name}\"", stem(&to).trim_end_matches(".base")), tx);
 }
 
 #[cfg(test)]

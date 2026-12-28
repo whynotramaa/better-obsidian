@@ -12,7 +12,8 @@ use crate::theme::{SMALL, SMALL_M, UI, UI_R, Wt, ts};
 use crate::vault::{Cmd, hash};
 
 const KINDS: [(&str, &str, &str); 7] = [("table", "Table", "table"), ("board", "Board", "board"), ("cards", "Gallery", "gallery"), ("list", "List", "bullets"), ("calendar", "Calendar", "date"), ("timeline", "Timeline", "line-down"), ("chart", "Chart", "chart")];
-const ADD: [(&str, &str, &str, &str); 4] = [("text", "Text", "text", ""), ("created", "Created time", "sort-created", "Created"), ("edited", "Edited time", "sort-edited", "Edited"), ("id", "ID", "props", "ID")];
+const CALCS: [(&str, &str); 7] = [("count", "Count"), ("sum", "Sum"), ("average", "Average"), ("min", "Smallest"), ("max", "Largest"), ("list", "List"), ("done", "Percent done")];
+const ADD: [(&str, &str, &str, &str); 6] = [("relation", "Relation", "link", ""), ("rollup", "Rollup", "math", ""), ("text", "Text", "text", ""), ("created", "Created time", "sort-created", "Created"), ("edited", "Edited time", "sort-edited", "Edited"), ("id", "ID", "props", "ID")];
 const SUMS: [&str; 9] = ["Sum", "Average", "Median", "Min", "Max", "Filled", "Empty", "Unique", "Checked"];
 
 #[derive(Clone)]
@@ -23,7 +24,7 @@ pub struct Me {
     pub page: bool,
 }
 
-fn load(a: &App, key: &str, t: &str) -> Option<Rc<Def>> {
+pub fn load(a: &App, key: &str, t: &str) -> Option<Rc<Def>> {
     a.db_text.borrow_mut().insert(key.into(), t.into());
     let h = hash(t);
     if let Some(d) = a.db_defs.borrow().get(&h) {
@@ -34,7 +35,7 @@ fn load(a: &App, key: &str, t: &str) -> Option<Rc<Def>> {
     d
 }
 
-fn file_text(a: &App, p: &str) -> Option<String> {
+pub fn file_text(a: &App, p: &str) -> Option<String> {
     if let Some(t) = a.db_text.borrow().get(&format!("f:{p}")) {
         return Some(t.clone());
     }
@@ -140,7 +141,7 @@ fn body(a: &App, m: &Me) -> El {
     })
 }
 
-fn cols(a: &App, m: &Me) -> Vec<String> {
+pub fn cols(a: &App, m: &Me) -> Vec<String> {
     let l = &m.def.looks[m.i];
     if !l.cols.is_empty() {
         return l.cols.clone();
@@ -221,6 +222,18 @@ fn cell(a: &App, m: &Me, id: u32, p: &str, w: f32) -> El {
     let n = &a.ix.notes[id as usize];
     let v = at(a, m, id).prop(p);
     let base = row().key(format!("c{}|{p}", n.path)).flex_basis(w).grow(w).min_w(0.0).h(43.0).pr(14.0).center_y();
+    if let Some(k) = p.strip_prefix("note.").filter(|_| matches!(m.def.kind(p), "relation" | "back")) {
+        let pills = crate::rel::pills(a, &n.path, p, v.items());
+        if m.def.kind(p) == "back" {
+            return base.child(pills);
+        }
+        let from = m.def.col(p).map_or("", |c| c.str("from")).to_string();
+        let (q, k, me) = (n.path.clone(), k.to_string(), m.key.clone());
+        return base.role("button").label(format!("Choose {}", cap(&k))).cursor(Cursor::Pointer).child(pills).on_press(move |s: &mut App, tx: &mut Tx| {
+            s.db_on = me.clone();
+            crate::rel::pick(s, &q, &k, &from, tx);
+        });
+    }
     let Some(k) = p.strip_prefix("note.").map(str::to_string).filter(|_| !m.def.fixed(p)) else { return base.child(value(a, p, &m.def.dress(p, v))) };
     if let Some((_, _, e)) = a.prop_edit.as_ref().filter(|e| *e.0 == *n.path && e.1 == k) {
         let (q, k2) = (n.path.clone(), k.clone());
@@ -308,8 +321,9 @@ fn name(a: &App, n: &Note, w: f32) -> El {
     open_on(b, n.path.clone())
 }
 
-fn wide(p: &str) -> f32 {
+fn wide(d: &Def, p: &str) -> f32 {
     match p {
+        _ if matches!(d.kind(p), "relation" | "back") => 240.0,
         "file.name" | "file.basename" => 260.0,
         "note.progress" => 180.0,
         _ => 140.0,
@@ -325,11 +339,11 @@ fn table(a: &App, m: &Me, g: &base::Groups) -> El {
     let th = &a.th;
     let cs = cols(a, m);
     let l = &m.def.looks[m.i];
-    let wide_ = 44.0 + 40.0 + cs.iter().map(|c| wide(c)).sum::<f32>();
+    let wide_ = 44.0 + 40.0 + cs.iter().map(|c| wide(&m.def, c)).sum::<f32>();
     let mut head = row().w_full().h(40.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(el().w(40.0));
     for c in &cs {
         let up = l.sort.iter().find(|s| s.0 == *c).map(|s| if s.1 { "down" } else { "up" });
-        let mut e = row().key(format!("h{}{c}", hash(&m.key))).role("button").label(m.def.label(c)).flex_basis(wide(c)).grow(wide(c)).min_w(0.0).h(40.0).pr(14.0).gap(6.0).center_y().cursor(Cursor::Pointer).child(text(m.def.label(c)).font(SMALL_M).color(th.mut_).truncate());
+        let mut e = row().key(format!("h{}{c}", hash(&m.key))).role("button").label(m.def.label(c)).flex_basis(wide(&m.def, c)).grow(wide(&m.def, c)).min_w(0.0).h(40.0).pr(14.0).gap(6.0).center_y().cursor(Cursor::Pointer).child(text(m.def.label(c)).font(SMALL_M).color(th.mut_).truncate());
         if let Some(d) = up {
             e = e.child(th.icm(if d == "up" { "line-up" } else { "line-down" }, 13.0, th.mut_));
         }
@@ -365,7 +379,7 @@ fn table(a: &App, m: &Me, g: &base::Groups) -> El {
             }
         })));
         for c in &cs2 {
-            r = r.child(if matches!(c.as_str(), "file.name" | "file.basename") { name(a, n, wide(c)) } else { cell(a, &me, id, c, wide(c)) });
+            r = r.child(if matches!(c.as_str(), "file.name" | "file.basename") { name(a, n, wide(&me.def, c)) } else { cell(a, &me, id, c, wide(&me.def, c)) });
         }
         r.child(el().w(40.0))
     };
@@ -374,7 +388,7 @@ fn table(a: &App, m: &Me, g: &base::Groups) -> El {
         let ids: Vec<u32> = g.iter().flat_map(|x| x.1.iter().copied()).collect();
         let mut r = row().w_full().h(40.0).center_y().child(el().w(40.0));
         for c in &cs {
-            let e = row().flex_basis(wide(c)).grow(wide(c)).min_w(0.0).pr(14.0).gap(6.0).center_y();
+            let e = row().flex_basis(wide(&m.def, c)).grow(wide(&m.def, c)).min_w(0.0).pr(14.0).gap(6.0).center_y();
             r = r.child(match l.sums.iter().find(|s| s.0 == *c) {
                 Some((_, k)) => {
                     let v: Vec<Val> = ids.iter().map(|i| at(a, m, *i).prop(c)).collect();
@@ -523,7 +537,7 @@ fn list(a: &App, m: &Me, g: &base::Groups) -> El {
             let n = &a.ix.notes[*i as usize];
             let mut r = row().w_full().h(44.0).px(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).hover_fill(th.sunk.alpha(0.5)).child(row().w(300.0).shrink().min_w(120.0).child(name(a, n, 280.0)));
             for p in &cs {
-                r = r.child(row().w(wide(p) + 20.0).shrink().min_w(0.0).pr(14.0).center_y().child(value(a, p, &m.def.dress(p, at(a, m, *i).prop(p)))));
+                r = r.child(row().w(wide(&m.def, p) + 20.0).shrink().min_w(0.0).pr(14.0).center_y().child(value(a, p, &m.def.dress(p, at(a, m, *i).prop(p)))));
             }
             c = c.child(r);
         }
@@ -700,7 +714,7 @@ pub fn def_of(s: &App) -> Option<Me> {
     Some(Me { key, def, i, page: true })
 }
 
-fn store(s: &mut App, y: &Y, i: usize, tx: &mut Tx) {
+pub fn store(s: &mut App, y: &Y, i: usize, tx: &mut Tx) {
     let key = s.db_on.clone();
     let new = base::annotate(s.db_text.borrow().get(&key).map_or("", String::as_str), &base::write(y));
     if let Some(p) = key.strip_prefix("f:") {
@@ -754,6 +768,9 @@ fn pop(s: &mut App, key: &str, items: Vec<MenuItem>) {
 fn all_props(s: &App, m: &Me) -> Vec<String> {
     let mut v = vec!["file.name".to_string()];
     v.extend(known(s, m));
+    if let Some(Y::M(made)) = m.def.mike("columns") {
+        v.extend(made.iter().map(|c| format!("note.{}", c.0)).filter(|c| !cols(s, m).contains(c)));
+    }
     for c in cols(s, m) {
         if !v.contains(&c) {
             v.push(c);
@@ -867,7 +884,49 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             change(s, tx, |v| v.put("order", Some(Y::L(c.into_iter().map(ys).collect()))));
         }
         "addprop" => pop(s, &x, ADD.iter().map(|k| mi(k.2, k.1, format!("db:newcol|{}", k.0))).collect()),
-        "newcol" => s.input("New property", "Name", ADD.iter().find(|k| k.0 == x).map_or("", |k| k.3), &format!("db:addcol|{x}"), tx),
+        "newcol" => match x.as_str() {
+            "relation" => {
+                let mut v = vec![mi("database", "This database", "db:rfrom|self")];
+                v.extend(s.ix.files.iter().filter(|f| f.ends_with(".base")).map(|f| mi("database", stem(f).trim_end_matches(".base"), format!("db:rfrom|{f}"))));
+                v.extend(s.ix.dirs.iter().filter(|d| !s.is_tmpl(&format!("{d}/"))).map(|d| mi(s.dir_icon(d), d, format!("db:rfrom|{d}"))));
+                pop(s, "dbm", v);
+            }
+            "rollup" => {
+                let v: Vec<MenuItem> = all_props(s, &m).iter().filter(|p| matches!(m.def.kind(p), "relation" | "back")).map(|p| mi("link", &m.def.label(p), format!("db:rrel|{}", p.strip_prefix("note.").unwrap_or(p)))).collect();
+                if v.is_empty() {
+                    return s.say("A rollup needs a relation first", tx);
+                }
+                pop(s, "dbm", v);
+            }
+            _ => s.input("New property", "Name", ADD.iter().find(|k| k.0 == x).map_or("", |k| k.3), &format!("db:addcol|{x}"), tx),
+        },
+        "rfrom" => {
+            let n = match x.as_str() {
+                "self" => "Related",
+                f => stem(f).trim_end_matches(".base"),
+            };
+            s.input("New relation", "Name", n, &format!("db:addcol|relation|{x}"), tx);
+        }
+        "rrel" => {
+            let from = m.def.col(&x).map_or("", |c| c.str("from")).to_string();
+            let mut names: Vec<String> = vec!["file.name".into()];
+            for i in crate::rel::candidates(s, &m.def, &from) {
+                for (k, _) in &s.ix.notes[i as usize].props {
+                    if !names.contains(k) {
+                        names.push(k.clone());
+                    }
+                }
+            }
+            let v = names.iter().map(|p| mi(prop_icon(p, None), &m.def.label(p), format!("db:rprop|{x}|{p}"))).collect();
+            pop(s, "dbm", v);
+        }
+        "rprop" => pop(s, "dbm", CALCS.iter().map(|c| mi("", c.1, format!("db:rcalc|{x}|{y}|{}", c.0))).collect()),
+        "rcalc" => {
+            let how = CALCS.iter().find(|c| c.0 == z).map_or("", |c| c.1);
+            let n = if z == "done" { how.to_string() } else { format!("{how} of {}", m.def.label(&y).to_lowercase()) };
+            s.input("New rollup", "Name", &n, &format!("db:addcol|rollup|{x}|{y}|{z}"), tx);
+        }
+        "other" => crate::rel::other_side(s, &x, tx),
         "prefix" => s.input("ID prefix", "Such as TASK, or leave empty", m.def.col(&x).map_or("", |c| c.str("prefix")), &format!("db:prefix|{x}"), tx),
         "form" => s.input("New formula", "Name = what to work out, such as Left = goal - saved", "", "db:form", tx),
         "col" => {
@@ -877,6 +936,9 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             }
             if m.def.kind(&x) == "id" {
                 v.push(mi("edit-value", "Set prefix", format!("db:prefix|{}", x.strip_prefix("note.").unwrap_or(&x))));
+            }
+            if m.def.kind(&x) == "relation" && m.def.col(&x).is_some_and(|c| c.str("from").ends_with(".base")) {
+                v.push(mi("link", "Show on the other side", format!("db:other|{}", x.strip_prefix("note.").unwrap_or(&x))));
             }
             if x != "file.name" {
                 v.push(mi("preview", "Hide column", format!("db:tog|{x}")));
@@ -1166,9 +1228,19 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
             if !c.contains(&id) {
                 c.push(id);
             }
+            let mut spec = map(&[("type", &x)]);
+            match x.as_str() {
+                "relation" => spec.put("from", Some(ys(y.as_str()))),
+                "rollup" => {
+                    for (k, t) in ["relation", "property", "calc"].into_iter().zip(y.split('|')) {
+                        spec.put(k, Some(ys(t)));
+                    }
+                }
+                _ => {}
+            }
             amend(s, tx, |d, i| {
                 if x != "text" {
-                    d.at("mike", Y::M(Vec::new())).at("columns", Y::M(Vec::new())).put(v, Some(map(&[("type", &x)])));
+                    d.at("mike", Y::M(Vec::new())).at("columns", Y::M(Vec::new())).put(v, Some(spec));
                 }
                 d.at("views", Y::L(Vec::new())).vec()[i].put("order", Some(Y::L(c.into_iter().map(ys).collect())));
             });
