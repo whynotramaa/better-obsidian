@@ -179,7 +179,6 @@ pub struct LinkRef {
 
 #[derive(Clone, Debug)]
 pub struct Head {
-    pub at: usize,
     pub level: u8,
     pub text: Box<str>,
 }
@@ -191,7 +190,6 @@ pub struct Task {
     pub text: Box<str>,
     pub due: Box<str>,
     pub rank: i8,
-    pub repeat: Box<str>,
 }
 
 impl Task {
@@ -208,7 +206,6 @@ pub struct Note {
     pub body: usize,
     pub mtime: i64,
     pub ctime: i64,
-    pub words: u32,
     pub links: Vec<LinkRef>,
     pub tags: Vec<Box<str>>,
     pub heads: Vec<Head>,
@@ -265,13 +262,15 @@ fn task(t: &str, b: &md::Block) -> Task {
         }
     }
     let due = ["📅", "[due::", "due:", "@"].iter().find_map(|m| raw.find(m).and_then(|i| date_in(&raw[i..]))).unwrap_or("");
-    let repeat = raw.find("🔁").map_or("", |i| raw[i + 4..].split(['📅', '⏫', '🔼', '🔽', '✅']).next().unwrap_or("").trim());
     let rank = if raw.contains('⏫') || raw.contains('🔺') { 2 } else if raw.contains('🔼') { 1 } else if raw.contains('🔽') { -1 } else { 0 };
-    Task { at: b.mark + 1, state: b.task.unwrap_or(b' '), text: md::plain(text.trim()).into(), due: due.into(), rank, repeat: repeat.into() }
+    Task { at: b.mark + 1, state: b.task.unwrap_or(b' '), text: md::plain(text.trim()).into(), due: due.into(), rank }
 }
 
 pub fn parse(path: Arc<str>, text: Arc<str>, mtime: i64, ctime: i64) -> Note {
     let t = &*text;
+    if crate::lock::sealed(t) {
+        return Note { title: stem(&path).into(), body: t.len(), path, mtime, ctime, links: Vec::new(), tags: Vec::new(), heads: Vec::new(), tasks: Vec::new(), props: Vec::new(), text };
+    }
     let body = md::front(t);
     let props = props(t);
     let (mut links, mut tags, mut heads, mut tasks) = (Vec::new(), Vec::<Box<str>>::new(), Vec::new(), Vec::new());
@@ -294,7 +293,7 @@ pub fn parse(path: Arc<str>, text: Arc<str>, mtime: i64, ctime: i64) -> Note {
     for b in md::blocks(t, body) {
         match b.kind {
             Kind::Code | Kind::Math | Kind::Comment | Kind::Blank | Kind::Rule => continue,
-            Kind::Head(n) => heads.push(Head { at: b.at.start, level: n, text: md::plain(t[b.mark..b.at.end].trim().trim_end_matches('#').trim_end()).into() }),
+            Kind::Head(n) => heads.push(Head { level: n, text: md::plain(t[b.mark..b.at.end].trim().trim_end_matches('#').trim_end()).into() }),
             Kind::Item if b.task.is_some() => tasks.push(task(t, &b)),
             _ => {}
         }
@@ -340,8 +339,7 @@ pub fn parse(path: Arc<str>, text: Arc<str>, mtime: i64, ctime: i64) -> Note {
         .filter(|s| !s.is_empty())
         .or_else(|| heads.first().filter(|h| h.level == 1).map(|h| h.text.to_string()))
         .unwrap_or_else(|| stem(&path).to_string());
-    let words = t[body..].split_whitespace().filter(|w| w.contains(char::is_alphanumeric)).count() as u32;
-    Note { title: title.into(), path, body, mtime, ctime, words, links, tags, heads, tasks, props, text }
+    Note { title: title.into(), path, body, mtime, ctime, links, tags, heads, tasks, props, text }
 }
 
 impl Note {

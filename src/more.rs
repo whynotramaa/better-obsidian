@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use base64::Engine;
 use jiff::ToSpan;
 use jiff::civil::Date;
 use rune::{Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
@@ -359,24 +360,12 @@ fn pictures(a: &Desk, from: &str, t: &str) -> String {
         };
         let data = f.and_then(|f| Some((f.rsplit('.').next()?.to_lowercase(), std::fs::read(a.root.join(&*f)).ok()?)));
         match data {
-            Some((x, b)) => o.push_str(&format!("\u{1}{};base64,{}\u{2}", if x == "svg" { "svg+xml".into() } else if x == "jpg" { "jpeg".into() } else { x }, base64(&b))),
+            Some((x, b)) => o.push_str(&format!("\u{1}{};base64,{}\u{2}", if x == "svg" { "svg+xml".into() } else if x == "jpg" { "jpeg".into() } else { x }, base64::engine::general_purpose::STANDARD.encode(&b))),
             None => o.push_str(&rest[i + 1..i + e + 2]),
         }
         rest = &rest[i + e + 2..];
     }
     o.push_str(rest);
-    o
-}
-
-fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut o = String::with_capacity(b.len() * 4 / 3 + 4);
-    for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            o.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
     o
 }
 

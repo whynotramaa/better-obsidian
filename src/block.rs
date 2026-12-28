@@ -612,6 +612,7 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
             }
             file_row(a, &f)
         }
+        Some(Hit::Note(i)) if crate::lock::sealed(&a.ix.notes[i as usize].text) => file_row(a, &a.ix.notes[i as usize].path),
         Some(Hit::Note(i)) if src.depth < 3 && *a.ix.notes[i as usize].path != *src.path => {
             let n = &a.ix.notes[i as usize];
             if crate::pad::is_pad(&n.path) {

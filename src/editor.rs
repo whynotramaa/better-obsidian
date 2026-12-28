@@ -97,6 +97,14 @@ pub fn ink(t: &str, r: R, raw: bool, th: &Theme, p: &mut Paint) {
                 }
                 continue;
             }
+            Ink::BlockId if !raw && t[k.dest.clone()].starts_with("c-") => {
+                let mark = k.dest.start - 1..k.dest.end;
+                p.swap.push((mark.clone(), "\u{e006}".into()));
+                p.fam.push((mark.clone(), GLYPHS));
+                p.spans.push(Span::new(mark.start, mark.end).color(th.acc).size(15.0));
+                p.links.push((mark, format!("k:{}", &t[k.dest.clone()])));
+                continue;
+            }
             Ink::Comment | Ink::BlockId => {
                 if raw { p.spans.push(Span::new(k.at.start, k.at.end).color(th.faint)) } else { p.hide.push(k.at.clone()) }
                 continue;
@@ -334,6 +342,9 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
                         ink(t, m.min(e)..e, on, th, p);
                         i += l.len();
                     }
+                }
+                Kind::Comment if !on && t[b.at.clone()].starts_with("%%comment") => {
+                    p.hide.push(b.at.start.saturating_sub(1)..b.at.end);
                 }
                 Kind::Comment => {
                     p.spans.push(Span::new(b.at.start, b.at.end).color(th.faint));
