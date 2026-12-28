@@ -312,6 +312,7 @@ pub struct App {
     pub folds: HashSet<u64>,
     pub save_due: bool,
     pub gate: lock::Gate,
+    pub remarks: Option<crate::comment::Side>,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -354,6 +355,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
     ("star", "Star or unstar", "star", ""),
+    ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
+    ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
     ("lock", "Lock or unlock editing", "lock", ""),
     ("encrypt", "Lock note with a password", "lock", ""),
     ("lock-now", "Lock now", "lock", ""),
@@ -508,6 +511,7 @@ impl App {
             folds: HashSet::new(),
             save_due: false,
             gate: Default::default(),
+            remarks: None,
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -1013,6 +1017,9 @@ impl App {
         self.cell = None;
         self.bar = None;
         self.gate = Default::default();
+        if self.remarks.is_some() {
+            self.remarks = Some(Default::default());
+        }
         let v = self.view().clone();
         match &v {
             View::Note(p) | View::File(p) if crate::pad::is_pad(p) => crate::pad::show(self, p),
@@ -1103,6 +1110,7 @@ impl App {
         match k {
             "u" => self.web(v, tx),
             "t" => self.open(View::Tag(v.into()), new, tx),
+            "k" => self.remarks = Some(self.remarks.take().unwrap_or_default()),
             "f" => {
                 if let Some(d) = self.docs.get_mut(from)
                     && let Some(i) = d.edit.text.find(&format!("[^{v}]:"))
@@ -1924,6 +1932,13 @@ impl App {
                 }
                 self.store();
             }
+            "comments" => {
+                self.remarks = match self.remarks {
+                    Some(_) => None,
+                    None => Some(Default::default()),
+                }
+            }
+            "comment" => crate::comment::on_line(self, tx),
             "find-in" => {
                 if self.doc().is_some() {
                     let sel = self.doc().map(|d| d.edit.selected().to_string()).filter(|s| !s.contains('\n')).unwrap_or_default();

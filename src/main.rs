@@ -3,6 +3,7 @@
 mod app;
 mod base;
 mod block;
+mod comment;
 mod editor;
 mod find;
 mod graph;

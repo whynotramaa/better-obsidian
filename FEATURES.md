@@ -218,7 +218,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 ## Working with other people
 
-- [ ] 175. Comments on a line or a whole note
+- [x] 175. Comments on a line or a whole note
 - [ ] 176. Share a note or folder, and choose who can view, comment or edit (server)
 - [ ] 177. Edit a note together, live (server)
 - [ ] 178. Notifications for mentions and comments (server)

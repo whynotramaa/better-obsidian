@@ -292,6 +292,8 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
     }
     p.child(match v {
         View::Note(p) | View::File(p) if crate::pad::is_pad(p) => if main { crate::pad::page(a, p) } else { page("beside-pad", crate::pad::embed(a, p)) },
+        View::Note(path) if main && narrow && a.remarks.is_some() && a.docs.contains_key(path.as_str()) => crate::comment::panel(a, path, narrow).grow(1.0).flex_basis(0.0).min_h(0.0),
+        View::Note(path) if main && a.remarks.is_some() && a.docs.contains_key(path.as_str()) => row().w_full().grow(1.0).flex_basis(0.0).min_h(0.0).child(col().grow(1.0).min_w(0.0).h_full().child(note_page(a, cx, path))).child(crate::comment::panel(a, path, narrow)),
         View::Note(path) => note_page(a, cx, path),
         View::File(f) if f.ends_with(".base") => crate::grid::page(a, f),
         View::File(f) if f.ends_with(".csv") || f.ends_with(".tsv") => crate::grid::sheet(a, f),
@@ -359,7 +361,8 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
         r = r.child(button(a, if main { "locknow" } else { "locknow2" }, "Lock now", false).h(32.0).mr(8.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("lock-now:{q}"), tx)));
     }
     if !narrow && doc.edit.selected().is_empty() {
-        let n = crate::editor::words(&doc.edit.text[md::front(&doc.edit.text)..]);
+        let said: usize = crate::comment::threads(&doc.edit.text).iter().map(|t| crate::editor::words(&doc.edit.text[t.at.clone()])).sum();
+        let n = crate::editor::words(&doc.edit.text[md::front(&doc.edit.text)..]) - said;
         if n > 0 {
             r = r.child(text(format!("{n} {}, {} min read", if n == 1 { "word" } else { "words" }, n.div_ceil(230))).font(SMALL).color(th.faint).pr(10.0));
         }
@@ -377,6 +380,13 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
             }
             s.restyle(&q);
         }, if main { "mode" } else { "mode2" }));
+    }
+    if main {
+        let open = crate::comment::threads(doc.text()).iter().filter(|t| !t.done).count();
+        if open > 0 {
+            r = r.child(text(open.to_string()).font(SMALL_M).color(th.mut_).pl(6.0));
+        }
+        r = r.child(icon_btn(a, "comment", "Comments", "comments").on_press(|s: &mut App, tx: &mut Tx| s.act("comments", tx)));
     }
     let on = a.set.vaults.get(&a.vkey()).is_some_and(|v| v.stars.contains(p));
     let (s1, m1) = (p.clone(), p.clone());
@@ -667,7 +677,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
         })
         .dir_by_paragraph()
         .on_secondary_press(|s: &mut App, p, _| {
-            let mut items = vec![mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            let mut items = vec![mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
             for (ic, l, h) in [("h2", "Heading", "## "), ("tasks", "Task", "- [ ] "), ("bullets", "List", "- "), ("quote", "Quote", "> "), ("text", "Plain text", "")] {
                 items.push(mi(ic, &format!("Turn into {}", l.to_lowercase()), format!("turn:{h}")));
             }
