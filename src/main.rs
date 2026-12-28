@@ -16,6 +16,7 @@ mod more;
 mod note;
 mod pad;
 mod rel;
+mod rules;
 mod tex;
 mod theme;
 mod ui;

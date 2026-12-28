@@ -1522,6 +1522,21 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     let close = |s: &mut App| s.ask = None;
     match a.ask.as_ref().unwrap() {
         Ask::Keys { .. } => el(),
+        Ask::Rules => {
+            let mut l = col().w_full();
+            if let Some(m) = crate::grid::def_of(a) {
+                for (i, r) in crate::rules::list(&m.def).iter().enumerate() {
+                    let remove = icon_btn(a, "remove", "Remove rule", &format!("rule{i}")).on_press(move |s: &mut App, tx: &mut Tx| crate::rules::remove(s, tx, &i.to_string()));
+                    l = l.child(row().w_full().min_h(44.0).py(6.0).gap(10.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(crate::rules::say(&m.def, r)).font(UI_R).color(th.text).wrap().grow(1.0).min_w(0.0)).child(remove));
+                }
+                if crate::rules::list(&m.def).is_empty() {
+                    l = l.child(text("A rule fills in a property when another one changes.").font(UI_R).color(th.mut_).wrap());
+                }
+            }
+            let new = button(a, "ruleadd", "Add rule", false).on_press(|s: &mut App, tx: &mut Tx| crate::grid::act(s, "rwhen", tx));
+            let foot = row().w_full().pt(6.0).child(new).child(spacer()).child(button(a, "yes", "Done", true).on_press(|s: &mut App| s.ask = None));
+            overlay(a, w, h, 460.0, top, pad(col()).child(title("Rules")).child(l).child(foot), close)
+        }
         Ask::Relate { path, key, from, edit } => {
             let mut l = col().w_full().gap(2.0);
             for (to, on) in crate::rel::found(a, path, key, from, &edit.text) {

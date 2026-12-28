@@ -212,6 +212,7 @@ pub enum Ask {
     Move { from: String, edit: TextEdit },
     Keys { id: String },
     Relate { path: Arc<str>, key: String, from: String, edit: TextEdit },
+    Rules,
 }
 
 #[derive(Clone, Debug)]
@@ -2394,7 +2395,20 @@ impl App {
     }
 
     pub fn set_prop(&mut self, p: &str, k: &str, v: Option<Val>, tx: &mut Tx) {
-        self.change_text(p, |t| note::set_prop(t, k, v.as_ref()), tx);
+        let mut changed = false;
+        self.change_text(
+            p,
+            |t| {
+                let held = |t: &str| note::props(t).into_iter().find(|x| x.0.eq_ignore_ascii_case(k)).map(|x| x.1);
+                let new = note::set_prop(t, k, v.as_ref());
+                changed = held(t) != held(&new);
+                new
+            },
+            tx,
+        );
+        if let Some(v) = v.filter(|_| changed) {
+            crate::rules::apply(self, p, k, &v, tx);
+        }
     }
 
     pub fn change_text(&mut self, p: &str, f: impl FnOnce(&str) -> String, tx: &mut Tx) {

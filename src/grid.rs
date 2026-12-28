@@ -865,6 +865,10 @@ pub fn all_props(s: &App, m: &Me) -> Vec<String> {
     v
 }
 
+fn editable(s: &App, m: &Me) -> Vec<String> {
+    all_props(s, m).into_iter().filter(|p| p.starts_with("note.") && !m.def.fixed(p)).collect()
+}
+
 fn pick(s: &App, m: &Me, op: &str) -> Vec<MenuItem> {
     all_props(s, m).into_iter().map(|p| mi(prop_icon(p.rsplit('.').next().unwrap_or(&p), None), &m.def.label(&p), format!("db:{op}|{p}"))).collect()
 }
@@ -920,6 +924,9 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             let tick = |k: &str, icon: &'static str| if m.def.named(k).is_empty() { icon } else { "tick" };
             v.push(mi(tick("parent", "toggle"), "Sub-items", "db:subitems"));
             v.push(mi(tick("blocked", "blocked"), "Dependencies", "db:deps"));
+            if m.key.starts_with("f:") {
+                v.push(mi("commands", "Rules", "db:rules"));
+            }
             v.push(mi("duplicate", "Duplicate view", "db:copy"));
             v.push(mi("export", "Save as CSV", "db:csv"));
             if m.def.looks.len() > 1 {
@@ -1134,6 +1141,29 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             s.input("New row", "Name", "", &act, tx);
         }
         "newt" => s.input("New row", "Name", "", &format!("db:newt|{x}"), tx),
+        "rules" => s.ask = Some(Ask::Rules),
+        "rwhen" => {
+            s.ask = None;
+            let v = editable(s, &m).into_iter().map(|p| mi(prop_icon(p.trim_start_matches("note."), None), &m.def.label(&p), format!("db:ris|{p}"))).collect();
+            pop(s, "dbm", v);
+        }
+        "ris" => {
+            let vals = seen(s, x.trim_start_matches("note."));
+            if vals.is_empty() {
+                return s.input("New rule", &format!("When {} becomes", m.def.label(&x)), "", &format!("db:ris|{x}"), tx);
+            }
+            let mut v: Vec<MenuItem> = vals.iter().map(|t| mi("", t, format!("db:rset|{x}|{t}"))).collect();
+            v.push(mi("edit-value", "Type a value", format!("db:rtype|{x}")));
+            pop(s, "dbm", v);
+        }
+        "rtype" => s.input("New rule", &format!("When {} becomes", m.def.label(&x)), "", &format!("db:ris|{x}"), tx),
+        "rset" => {
+            let v = editable(s, &m).into_iter().filter(|p| *p != x).map(|p| mi(prop_icon(p.trim_start_matches("note."), None), &m.def.label(&p), format!("db:rto|{x}|{y}|{p}"))).collect();
+            pop(s, "dbm", v);
+        }
+        "rto" => pop(s, "dbm", vec![mi("date", "Today's date", format!("db:rsave|{x}|{y}|{z}")), mi("edit-value", "Type a value", format!("db:rvalue|{x}|{y}|{z}"))]),
+        "rsave" => crate::rules::add(s, tx, &x, &y, &z, "today"),
+        "rvalue" => s.input("New rule", &format!("Set {} to", m.def.label(&z)), "", &format!("db:rvalue|{x}|{y}|{z}"), tx),
         "subitems" => crate::rel::switch_link(s, tx, "parent", "parent"),
         "deps" => {
             let on = m.def.named("blocked").is_empty();
@@ -1362,6 +1392,12 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
         "new" => add(s, tx, &m, v, x.strip_prefix("note.").map(|k| (k.to_string(), Val::parse(&y))).into_iter().collect(), m.def.named("default")),
         "newt" => add(s, tx, &m, v, Vec::new(), &x),
         "formhelp" => crate::form::help(s, tx, &m, &x, v),
+        "ris" => act(s, &format!("rset|{x}|{v}"), tx),
+        "rvalue" => {
+            if let Some((is, set)) = y.split_once('|') {
+                crate::rules::add(s, tx, &x, is, set, v);
+            }
+        }
         "sub" => {
             s.db_fold.remove(x.as_str());
             let up = (m.def.named("parent").to_string(), crate::rel::link_to(s, &x));
