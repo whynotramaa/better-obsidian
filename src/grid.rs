@@ -184,12 +184,12 @@ pub fn pill(a: &App, s: &str) -> El {
     let l = a.th.auto_label(s);
     let (bg, fg) = a.th.label(l);
     let icon = match l {
-        "green" => "done",
-        "grey" => "todo",
-        "red" => "blocked",
-        _ => "doing",
+        "green" => "pill-done",
+        "grey" => "pill-todo",
+        "red" => "pill-blocked",
+        _ => "pill-doing",
     };
-    row().h(26.0).min_w(a.pill_w()).radius(13.0).pl(8.0).pr(11.0).gap(6.0).center_y().fill(bg).child(a.th.icm(icon, 14.0, fg)).child(text(s.to_string()).font(SMALL_M).color(fg).truncate())
+    row().h(24.0).shrink().min_w(0.0).radius(12.0).pl(7.0).pr(10.0).gap(5.0).center_y().fill(bg).child(a.th.icm(icon, 13.0, fg)).child(text(s.to_string()).font(SMALL_M).color(fg).truncate())
 }
 
 fn bars(a: &App, v: f64) -> El {

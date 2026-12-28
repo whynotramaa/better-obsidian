@@ -5,7 +5,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, SurfaceFit, TextEdi
 use serde_json::{Value, json};
 
 use crate::app::{App, Menu, View, chord, mi};
-use crate::block::{self, Src, blocks, icon_btn, note_icon};
+use crate::block::{self, Src, blocks, note_icon};
 use crate::note::{Hit, join, stem};
 use crate::theme::{SMALL, SMALL_M, Theme, UI, Wt, ts, vivid_id};
 use crate::vault::{Cmd, hash, now};
@@ -747,24 +747,24 @@ pub fn page(a: &App, p: &str) -> El {
 
 fn bar(a: &App, x: &Pad) -> El {
     let th = &a.th;
-    let b = |icon: &str, label: &str, op: &'static str| icon_btn(a, icon, label, &format!("pad-{op}")).on_press(move |s: &mut App, tx: &mut Tx| act(s, op, tx));
-    let line = || el().w(1.0).h(20.0).fill(th.line);
+    let b = |icon: &str, label: &str, op: &'static str| row().key(format!("pad-{op}")).role("button").label(label).help(label).size(34.0, 34.0).radius(10.0).center().cursor(Cursor::Pointer).hover_fill(th.hover).child(th.icm(&format!("tool-{icon}"), 20.0, th.text)).on_press(move |s: &mut App, tx: &mut Tx| act(s, op, tx));
+    let line = || el().w(13.0).h(20.0).center().child(el().w(1.0).h(20.0).fill(th.line));
     let mut r = row().h(46.0).px(6.0).gap(2.0).radius(14.0).fill(th.float).border(1.0, th.strong).center_y();
     if !x.locked {
         if x.art {
-            for (icon, label, op, t) in [("pointer", "Select", "pick", Tool::Pick), ("shape-rect", "Rectangle", "rect", Tool::Rect), ("shape-oval", "Ellipse", "oval", Tool::Oval), ("shape-diamond", "Diamond", "diamond", Tool::Diamond), ("shape-arrow", "Arrow", "arrow", Tool::Arrow), ("shape-line", "Line", "line", Tool::Line), ("pen", "Pen", "pen", Tool::Pen), ("text-tool", "Text", "text", Tool::Text)] {
+            for (icon, label, op, t) in [("select", "Select", "pick", Tool::Pick), ("rect", "Rectangle", "rect", Tool::Rect), ("oval", "Ellipse", "oval", Tool::Oval), ("diamond", "Diamond", "diamond", Tool::Diamond), ("arrow", "Arrow", "arrow", Tool::Arrow), ("line", "Line", "line", Tool::Line), ("pen", "Pen", "pen", Tool::Pen), ("text", "Text", "text", Tool::Text)] {
                 let e = b(icon, label, op);
                 r = r.child(if x.tool == t { e.fill(th.sel) } else { e });
             }
         } else {
-            r = r.child(b("card-add", "Add a card", "card")).child(b("note-add", "Add a note", "note")).child(b("web-add", "Add a web link", "link")).child(b("group", "Add a group", "group"));
+            r = r.child(b("card", "Add a card", "card")).child(b("note", "Add a note", "note")).child(b("link", "Add a web link", "link")).child(b("group", "Add a group", "group"));
         }
         if !x.sel.is_empty() {
-            r = r.child(line()).child(b("palette", "Color", "colors")).child(b("bin", "Delete", "delete"));
+            r = r.child(line()).child(b("color", "Color", "colors")).child(b("delete", "Delete", "delete"));
         }
         r = r.child(line());
     }
-    r.child(b("zoom-out", "Zoom out", "out")).child(row().key("pad-pct").role("button").label("Actual size").w(48.0).h(32.0).radius(9.0).center().cursor(Cursor::Pointer).hover_fill(th.hover).child(text(format!("{}%", (x.zoom * 100.0).round())).font(SMALL_M).color(th.mut_)).on_press(|s: &mut App, tx: &mut Tx| act(s, "one", tx))).child(b("zoom-in", "Zoom in", "in")).child(b("fit", "Fit everything", "fit"))
+    r.child(b("minus", "Zoom out", "out")).child(row().key("pad-pct").role("button").label("Actual size").w(48.0).h(32.0).radius(9.0).center().cursor(Cursor::Pointer).hover_fill(th.hover).child(text(format!("{}%", (x.zoom * 100.0).round())).font(SMALL_M).color(th.mut_)).on_press(|s: &mut App, tx: &mut Tx| act(s, "one", tx))).child(b("plus", "Zoom in", "in")).child(b("fit", "Fit everything", "fit"))
 }
 
 fn drag(a: &mut App, d: &mut rune::Drag, tx: &mut Tx) {

@@ -289,7 +289,6 @@ pub struct App {
     pub images: Option<ImageCache>,
     pub pad: Option<crate::pad::Pad>,
     pub pads: std::cell::RefCell<HashMap<String, (u64, Option<Rc<serde_json::Value>>)>>,
-    pub pill: std::cell::Cell<(u64, f32)>,
     pub big: std::cell::Cell<f32>,
     pub slides: Option<(Arc<str>, usize)>,
     pub deck: Vec<crate::more::Card>,
@@ -477,7 +476,6 @@ impl App {
             images: None,
             pad: None,
             pads: Default::default(),
-            pill: Default::default(),
             big: std::cell::Cell::new(1.0),
             slides: None,
             deck: Vec::new(),
@@ -646,17 +644,6 @@ impl App {
 
     pub fn px(&self) -> f32 {
         self.set.size * self.big.get()
-    }
-
-    pub fn pill_w(&self) -> f32 {
-        let (rev, w) = self.pill.get();
-        if rev == self.ix.rev && w > 0.0 {
-            return w;
-        }
-        let n = self.ix.notes.iter().filter_map(|n| n.prop("status")).map(|v| v.show().chars().count()).max().unwrap_or(0);
-        let w = (n as f32 * 7.0 + 34.0).clamp(80.0, 140.0);
-        self.pill.set((self.ix.rev, w));
-        w
     }
 
     pub fn name_of(&self, n: &Note) -> String {
