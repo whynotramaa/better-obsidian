@@ -9,6 +9,7 @@ mod graph;
 mod grid;
 mod html;
 mod icons;
+mod lock;
 mod md;
 mod merge;
 mod more;

@@ -33,7 +33,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 23. Recently opened notes
 - [ ] 24. Undo a move, rename or delete
 - [ ] 25. List notes with no links and files nothing uses
-- [ ] 26. Lock a note with a password, stored encrypted
+- [x] 26. Lock a note with a password, stored encrypted
 
 ## Writing
 

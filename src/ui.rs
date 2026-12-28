@@ -53,7 +53,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     body
 }
 
-fn button(a: &App, key: &str, label: &str, main: bool) -> El {
+pub fn button(a: &App, key: &str, label: &str, main: bool) -> El {
     let th = &a.th;
     let b = row().key(key.to_string()).role("button").label(label.to_string()).h(36.0).px(15.0).radius(10.0).center().cursor(Cursor::Pointer);
     if main {
@@ -63,7 +63,7 @@ fn button(a: &App, key: &str, label: &str, main: bool) -> El {
     }
 }
 
-fn field(a: &App, e: &TextEdit, key: &str, hint: &str) -> El {
+pub fn field(a: &App, e: &TextEdit, key: &str, hint: &str) -> El {
     text_input(e, UI_R).key(key.to_string()).label(hint.to_string()).single_line().placeholder(hint.to_string(), a.th.faint).color(a.th.text)
 }
 
@@ -354,6 +354,10 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
     crumb = crumb.child(text(place).font(UI_R).color(th.faint).truncate());
     r = r.child(crumb).child(spacer());
     let Some(doc) = a.docs.get(p.as_str()) else { return r };
+    if doc.secret.is_some() {
+        let q = p.clone();
+        r = r.child(button(a, if main { "locknow" } else { "locknow2" }, "Lock now", false).h(32.0).mr(8.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("lock-now:{q}"), tx)));
+    }
     if !narrow && doc.edit.selected().is_empty() {
         let n = crate::editor::words(&doc.edit.text[md::front(&doc.edit.text)..]);
         if n > 0 {
@@ -380,6 +384,11 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
     let k = if main { "more" } else { "more2" };
     r = r.child(icon_btn(a, "more", "More", k).on_press(move |s: &mut App| {
         let mut items = vec![mi("source", "Plain Markdown", "source"), mi("find-in", "Find in this note", "find-in"), mi("template", "Insert template", "template"), mi("copy-md", "Copy as Markdown", "copy-md"), mi("copy-rich", "Copy as rich text", "copy-rich"), mi("lock", "Lock or unlock editing", "lock")];
+        if s.docs.get(&*m1).is_some_and(|d| d.secret.is_some()) {
+            items.extend([mi("lock", "Change password", "password"), mi("unlock", "Remove password", "decrypt")]);
+        } else {
+            items.push(mi("lock", "Lock with a password", "encrypt"));
+        }
         items.extend(note_menu(&m1));
         s.menu = Some(Menu { key: Some(k.into()), at: [0.0; 4], items, sel: 0 });
     }));
@@ -515,8 +524,10 @@ fn title_done(s: &mut App, p: &str, tx: &mut Tx) {
 fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let th = &a.th;
     let (Some(d), Some(n)) = (a.docs.get(p), a.ix.get(p)) else {
-        return empty(a, "note", "This note is gone", "It was moved or deleted outside Mike.");
+        return if a.is_sealed(p) { crate::lock::page(a, p) } else { empty(a, "note", "This note is gone", "It was moved or deleted outside Mike.") };
     };
+    let live = d.secret.as_ref().map(|_| Arc::new(crate::note::parse(n.path.clone(), d.text().into(), n.mtime, n.ctime)));
+    let n = live.as_ref().unwrap_or(n);
     let key: Arc<str> = n.path.clone();
     let read = d.mode == Mode::Read;
     let (k1, k2, k3, k4) = (key.clone(), key.clone(), key.clone(), key.clone());
@@ -1261,7 +1272,7 @@ pub fn pretty(k: &str) -> String {
     k.split('+').map(cap).collect::<Vec<_>>().join(" ")
 }
 
-fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl Fn(&mut App) + Clone + 'static) -> El {
+pub fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl Fn(&mut App) + Clone + 'static) -> El {
     let th = &a.th;
     let f = close.clone();
     let width = width.min(w - 24.0);
@@ -1346,6 +1357,9 @@ fn preview(a: &App, n: &Arc<Note>, at: Option<usize>) -> El {
         to -= 1;
     }
     let to = if to < n.text.len() { n.text[from..to].rfind("\n\n").map_or(to, |x| from + x) } else { to };
+    if crate::lock::sealed(&n.text) {
+        return col().w_full().gap(8.0).child(text(a.name_of(n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(text("This note is locked.").font(SMALL).color(a.th.mut_));
+    }
     let src = Src { path: n.path.clone(), map: [(0, from)].into(), depth: 2, key: vault::hash(&n.path) };
     let n = n.clone();
     col().w_full().gap(8.0).child(text(a.name_of(&n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(block::blocks(a, &n.text[from..to], &src))
@@ -1522,6 +1536,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     let close = |s: &mut App| s.ask = None;
     match a.ask.as_ref().unwrap() {
         Ask::Keys { .. } => el(),
+        Ask::Password { change, one, two, wrong, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(if *change { "Change password" } else { "Lock with a password" })).child(crate::lock::form(a, *change, one, two, wrong)).child(foot(if *change { "Change password" } else { "Lock note" })), close),
         Ask::Text { title: t, label, edit, act } if act.starts_with("font:") => {
             let i: usize = act[5..].parse().unwrap_or(0);
             let mut l = col().w_full();

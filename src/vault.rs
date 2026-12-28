@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::lock::{self, Pass, Secret};
 use crate::md;
 use crate::note::{self, Hit, Index, Note, dir, join, stem};
 
@@ -24,6 +25,9 @@ pub enum Cmd {
     TrashList,
     Untrash(PathBuf),
     Versions(Arc<str>),
+    Unlock { path: Arc<str>, pass: Pass },
+    Protect { path: Arc<str>, pass: Pass },
+    Seal { path: Arc<str>, text: String, secret: Arc<Secret>, plain: bool },
     Head { path: Arc<str>, old: String, new: String },
     Tag { old: String, new: String },
     Prop { old: String, new: Option<String> },
@@ -55,6 +59,8 @@ pub enum Event {
     Trashed(String),
     Trash(Vec<Gone>),
     Versions(Arc<str>, Vec<Version>),
+    Unlocked { path: Arc<str>, text: String, secret: Arc<Secret> },
+    Refused(Arc<str>),
     Changed { path: String, text: Option<String> },
     Toast(String),
 }
@@ -266,7 +272,7 @@ impl Vault {
 
     fn snap(&mut self, path: &str, text: &str, force: bool) {
         let t = now();
-        if text.trim().is_empty() || (!force && self.snaps.get(path).is_some_and(|x| t - x < 300_000)) {
+        if text.trim().is_empty() || lock::sealed(text) || (!force && self.snaps.get(path).is_some_and(|x| t - x < 300_000)) {
             return;
         }
         let d = self.hist(path);
@@ -308,12 +314,11 @@ impl Vault {
                     return Ok(None);
                 }
                 if disk != base {
+                    if lock::sealed(&disk) && !lock::sealed(text) {
+                        return Err(io::Error::other("The note was locked in the meantime, so your change was not written"));
+                    }
                     self.snap(path, &disk, true);
-                    let stamp = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H.%M").to_string();
-                    let p = self.free(&format!("{} (other version {stamp}).md", path.trim_end_matches(".md")));
-                    write_new(&self.root.join(&p), disk.as_bytes())?;
-                    self.load(&p);
-                    copy = Some(p);
+                    copy = Some(self.keep(path, &disk)?);
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -324,6 +329,51 @@ impl Vault {
             Err(e) => return Err(e),
         }
         self.put(path, text)?;
+        Ok(copy)
+    }
+
+    fn keep(&mut self, path: &str, disk: &str) -> io::Result<String> {
+        let stamp = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H.%M").to_string();
+        let p = self.free(&format!("{} (other version {stamp}).md", path.trim_end_matches(".md")));
+        write_new(&self.root.join(&p), disk.as_bytes())?;
+        self.load(&p);
+        Ok(p)
+    }
+
+    fn text_of(&self, path: &str) -> io::Result<String> {
+        Ok(fs::read_to_string(self.safe(path)?)?.replace("\r\n", "\n"))
+    }
+
+    fn encrypt(text: &str, pass: &str) -> io::Result<String> {
+        lock::seal(text, pass).ok_or_else(|| io::Error::other("Could not encrypt the note"))
+    }
+
+    fn protect(&mut self, path: &str, pass: &str) -> io::Result<Option<String>> {
+        let text = self.text_of(path)?;
+        if lock::sealed(&text) {
+            return Ok(None);
+        }
+        write_atomic(&self.safe(path)?, Self::encrypt(&text, pass)?.as_bytes(), false)?;
+        self.load(path);
+        self.snaps.remove(path);
+        match fs::remove_dir_all(self.hist(path)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io::Error::other(format!("The note is locked, but its older versions could not be deleted. {e}"))),
+            _ => {}
+        }
+        let copy = format!("{} (other version ", path.trim_end_matches(".md"));
+        Ok(self.notes.iter().find(|(p, n)| p.starts_with(&copy) && !lock::sealed(&n.text)).map(|(p, _)| p.to_string()))
+    }
+
+    fn seal(&mut self, path: &str, text: &str, secret: &Secret, plain: bool) -> io::Result<Option<String>> {
+        let out = if plain { text.to_string() } else { Self::encrypt(text, &secret.pass())? };
+        let copy = match self.text_of(path) {
+            Ok(disk) if !secret.holds(&disk) => Some(self.keep(path, &disk)?),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => None,
+        };
+        write_atomic(&self.safe(path)?, out.as_bytes(), false)?;
+        secret.wrote(&out);
+        self.load(path);
         Ok(copy)
     }
 
@@ -487,7 +537,7 @@ impl Vault {
     fn edit_all(&mut self, f: impl Fn(&Note, &Index) -> Option<String>) -> io::Result<usize> {
         let idx = self.index.clone();
         let mut n = 0;
-        for x in &idx.notes {
+        for x in idx.notes.iter().filter(|x| !lock::sealed(&x.text)) {
             if let Some(t) = f(x, &idx).filter(|t| **t != *x.text) {
                 self.put(&x.path, &t)?;
                 n += 1;
@@ -629,6 +679,9 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                 }
                 Cmd::Merge { from, into } => {
                     let (Some(a), Some(b)) = (v.notes.get(from.as_str()).cloned(), v.notes.get(into.as_str()).cloned()) else { return Ok(()) };
+                    if lock::sealed(&a.text) || lock::sealed(&b.text) {
+                        return Err(io::Error::other("Locked notes cannot be merged"));
+                    }
                     v.put(&into, &format!("{}\n\n{}", b.text.trim_end(), a.body().trim_start()))?;
                     let to = v.index.link_name(&into);
                     let idx = v.index.clone();
@@ -662,6 +715,31 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     let l = versions(&v.hist(&p));
                     later.push(Event::Versions(p, l));
                 }
+                Cmd::Unlock { path, pass } => {
+                    let disk = v.text_of(&path)?;
+                    later.push(match lock::open(&disk, &pass) {
+                        Some(text) => Event::Unlocked { path, text, secret: Secret::new(pass, &disk) },
+                        None => Event::Refused(path),
+                    });
+                }
+                Cmd::Protect { path, pass } => {
+                    let left = v.protect(&path, &pass)?;
+                    v.reindex();
+                    later.push(Event::Toast(match left {
+                        Some(p) => format!("Locked. The copy \"{}\" still holds plain text", stem(&p)),
+                        None => "Note locked".into(),
+                    }));
+                }
+                Cmd::Seal { path, text, secret, plain } => match v.seal(&path, &text, &secret, plain) {
+                    Ok(copy) => {
+                        v.reindex();
+                        later.push(Event::Saved { path, text: text.into() });
+                        if let Some(copy) = copy {
+                            later.push(Event::Conflict { copy });
+                        }
+                    }
+                    Err(e) => later.push(Event::Failed { path, why: e.to_string() }),
+                },
                 Cmd::Head { path, old, new } => {
                     let Some(id) = v.index.ids.get(&path).copied() else { return Ok(()) };
                     let want = old.to_lowercase();

@@ -268,6 +268,9 @@ fn task(t: &str, b: &md::Block) -> Task {
 
 pub fn parse(path: Arc<str>, text: Arc<str>, mtime: i64, ctime: i64) -> Note {
     let t = &*text;
+    if crate::lock::sealed(t) {
+        return Note { title: stem(&path).into(), body: t.len(), path, mtime, ctime, links: Vec::new(), tags: Vec::new(), heads: Vec::new(), tasks: Vec::new(), props: Vec::new(), text };
+    }
     let body = md::front(t);
     let props = props(t);
     let (mut links, mut tags, mut heads, mut tasks) = (Vec::new(), Vec::<Box<str>>::new(), Vec::new(), Vec::new());

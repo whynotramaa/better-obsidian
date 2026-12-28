@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
+use crate::lock::{self, Secret};
 use crate::md::{self, Kind, R};
 use crate::note::{self, Hit, Index, Note, Val, dir, join, stem};
 use crate::theme::{self, Theme};
@@ -145,6 +146,7 @@ pub struct Doc {
     pub head: Option<(usize, String)>,
     pub focused: bool,
     pub lock: bool,
+    pub secret: Option<Arc<Secret>>,
 }
 
 impl Doc {
@@ -211,6 +213,7 @@ pub enum Ask {
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
     Keys { id: String },
+    Password { path: String, change: bool, one: TextEdit, two: TextEdit, wrong: &'static str },
 }
 
 #[derive(Clone, Debug)]
@@ -308,6 +311,7 @@ pub struct App {
     pub code_view: HashSet<u64>,
     pub folds: HashSet<u64>,
     pub save_due: bool,
+    pub gate: lock::Gate,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -351,6 +355,10 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("split", "Split view with this note", "beside", ""),
     ("star", "Star or unstar", "star", ""),
     ("lock", "Lock or unlock editing", "lock", ""),
+    ("encrypt", "Lock note with a password", "lock", ""),
+    ("lock-now", "Lock now", "lock", ""),
+    ("password", "Change note password", "lock", ""),
+    ("decrypt", "Remove note password", "unlock", ""),
     ("rename", "Rename note", "rename", "f2"),
     ("move", "Move note", "moveto", ""),
     ("divider", "Insert divider", "minus", "ctrl+shift+r"),
@@ -499,6 +507,7 @@ impl App {
             code_view: HashSet::new(),
             folds: HashSet::new(),
             save_due: false,
+            gate: Default::default(),
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -662,6 +671,9 @@ impl App {
     }
 
     pub fn icon_of(&self, n: &Note) -> String {
+        if lock::sealed(&n.text) {
+            return "lock".into();
+        }
         let i = n.icon();
         if !i.is_empty() {
             return i;
@@ -786,6 +798,12 @@ impl App {
                 self.say_with(format!("Moved {} to trash", stem(&p)), "trash", tx);
             }
             Event::Trash(v) => self.trash = v,
+            Event::Unlocked { path, text, secret } => {
+                self.gate = Default::default();
+                self.mount(&path, text.into(), Some(secret));
+                tx.focus_when_shown(format!("edit:{path}"), false);
+            }
+            Event::Refused(path) => self.gate.refuse(&path),
             Event::Versions(path, list) => {
                 if list.is_empty() {
                     self.say("No older versions yet. Mike keeps one every five minutes while you edit.", tx);
@@ -813,8 +831,14 @@ impl App {
         let ps: Vec<_> = self.docs.keys().cloned().collect();
         for p in ps {
             let Some(n) = self.ix.get(&p).cloned() else { continue };
-            let d = self.docs.get_mut(&p).unwrap();
-            if !d.dirty && !d.saving && *d.edit.text != *n.text {
+            let Some(d) = self.docs.get_mut(&p) else { continue };
+            let clean = !d.dirty && !d.saving;
+            if lock::sealed(&n.text) {
+                if clean && d.secret.as_ref().is_none_or(|s| !s.holds(&n.text)) {
+                    self.docs.remove(&p);
+                    continue;
+                }
+            } else if clean && *d.edit.text != *n.text {
                 let c = d.edit.focus.min(n.text.len());
                 let c = (0..=c).rev().find(|i| n.text.is_char_boundary(*i)).unwrap_or(0);
                 let focused = d.edit.focused;
@@ -921,17 +945,23 @@ impl App {
         if self.docs.contains_key(p) {
             return true;
         }
-        let Some(n) = self.ix.get(p).cloned() else { return false };
-        let mut edit = TextEdit::new(&*n.text).allow_marks([]);
-        let spot = self.vs().spots.get(p).copied().unwrap_or((0.0, n.body));
-        let c = (0..=spot.1.clamp(n.body, n.text.len())).rev().find(|i| n.text.is_char_boundary(*i)).unwrap_or(0);
+        let Some(n) = self.ix.get(p).filter(|n| !lock::sealed(&n.text)) else { return false };
+        self.mount(&n.path.clone(), n.text.clone(), None);
+        true
+    }
+
+    fn mount(&mut self, p: &Arc<str>, text: Arc<str>, secret: Option<Arc<Secret>>) {
+        let body = md::front(&text);
+        let mut edit = TextEdit::new(&*text).allow_marks([]);
+        let spot = self.vs().spots.get(&**p).copied().unwrap_or((0.0, body));
+        let c = (0..=spot.1.clamp(body, text.len())).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
         edit.set_caret(c);
-        let lock = n.prop("locked") == Some(&Val::Bool(true));
+        let lock = note::props(&text).iter().any(|x| x.0.eq_ignore_ascii_case("locked") && x.1 == Val::Bool(true));
         let d = Doc {
-            path: n.path.clone(),
+            path: p.clone(),
             edit,
             title: TextEdit::new(stem(p)),
-            saved: n.text.clone(),
+            saved: text,
             dirty: false,
             saving: false,
             mode: if lock { Mode::Read } else { Mode::Write },
@@ -941,10 +971,14 @@ impl App {
             head: None,
             focused: false,
             lock,
+            secret,
         };
-        self.docs.insert(n.path.clone(), d);
+        self.docs.insert(p.clone(), d);
         self.restyle(p);
-        true
+    }
+
+    pub fn is_sealed(&self, p: &str) -> bool {
+        self.ix.get(p).is_some_and(|n| lock::sealed(&n.text))
     }
 
     pub fn is_tmpl(&self, p: &str) -> bool {
@@ -978,6 +1012,7 @@ impl App {
         self.sug = None;
         self.cell = None;
         self.bar = None;
+        self.gate = Default::default();
         let v = self.view().clone();
         match &v {
             View::Note(p) | View::File(p) if crate::pad::is_pad(p) => crate::pad::show(self, p),
@@ -1252,7 +1287,11 @@ impl App {
         d.saving = true;
         d.dirty = false;
         let base = std::mem::replace(&mut d.saved, d.edit.text.as_str().into());
-        let c = Cmd::Save { path: d.path.clone(), text: d.edit.text.clone(), base };
+        let (path, text) = (d.path.clone(), d.edit.text.clone());
+        let c = match &d.secret {
+            Some(s) => Cmd::Seal { path, text, secret: s.clone(), plain: false },
+            None => Cmd::Save { path, text, base },
+        };
         self.send(c);
     }
 
@@ -1290,7 +1329,7 @@ impl App {
         let l = editor::line_of(&d.edit.text, at);
         let s = &d.edit.text[l];
         let new = md::plain(s.trim_start_matches('#').trim());
-        if s.starts_with('#') && new != old && !new.is_empty() && !old.is_empty() {
+        if s.starts_with('#') && new != old && !new.is_empty() && !old.is_empty() && d.secret.is_none() {
             self.flush();
             self.send(Cmd::Head { path: p, old, new });
         }
@@ -1636,7 +1675,7 @@ impl App {
         if q.is_empty() {
             return Vec::new();
         }
-        self.ix.notes.iter().filter(|n| n.prop("locked") != Some(&Val::Bool(true))).filter_map(|n| Some((n.clone(), find::all(&n.text, q).count())).filter(|x| x.1 > 0)).collect()
+        self.ix.notes.iter().filter(|n| n.prop("locked") != Some(&Val::Bool(true)) && !lock::sealed(&n.text)).filter_map(|n| Some((n.clone(), find::all(&n.text, q).count())).filter(|x| x.1 > 0)).collect()
     }
 
     pub fn run_search(&mut self) {
@@ -1989,7 +2028,7 @@ impl App {
             "lock" => {
                 if let Some(n) = self.ix.get(&me).cloned() {
                     self.settle();
-                    let on = n.prop("locked") != Some(&Val::Bool(true));
+                    let on = !self.docs.get(&n.path).map_or(n.prop("locked") == Some(&Val::Bool(true)), |d| d.lock);
                     self.set_prop(&n.path, "locked", on.then_some(Val::Bool(true)), tx);
                     if let Some(d) = self.docs.get_mut(&n.path) {
                         d.lock = on;
@@ -2014,7 +2053,7 @@ impl App {
             }
             "duplicate" => {
                 if let Some(n) = self.ix.get(&me) {
-                    let t = self.docs.get(me.as_str()).map_or(n.text.to_string(), |d| d.edit.text.clone());
+                    let t = self.docs.get(me.as_str()).filter(|d| d.secret.is_none()).map_or(n.text.to_string(), |d| d.edit.text.clone());
                     self.send(Cmd::Create { path: format!("{} copy.md", me.trim_end_matches(".md")), text: t, open: true });
                 }
             }
@@ -2024,6 +2063,9 @@ impl App {
                 }
             }
             "split-note" => {
+                if self.is_sealed(&me) {
+                    return self.say("Text from a locked note cannot be moved into a plain one", tx);
+                }
                 if let Some(d) = self.doc_mut() {
                     let s = d.edit.selected().to_string();
                     if s.trim().is_empty() {
@@ -2057,6 +2099,7 @@ impl App {
                 let Some((p, l)) = rest.rsplit_once(':') else { return };
                 self.change_text(p, |t| if t.get(x..y).is_some() { format!("{}{l}{}", &t[..x], &t[y..]) } else { t.into() }, tx);
             }
+            "versions" if self.is_sealed(&me) => self.say("Locked notes keep no older versions", tx),
             "versions" => {
                 if !me.is_empty() {
                     self.flush();
@@ -2118,12 +2161,14 @@ impl App {
                 self.open(View::Cards, false, tx);
             }
             "slides" => {
-                if self.ix.get(&me).is_some() {
+                if self.ix.get(&me).is_some() && (self.docs.contains_key(me.as_str()) || !self.is_sealed(&me)) {
                     self.settle();
                     self.slides = Some((me.into(), 0));
                     tx.blur();
                 }
             }
+            "encrypt" | "password" | "lock-now" | "decrypt" | "decrypt-now" => lock::act(self, id, &me, tx),
+            "export-html" if self.is_sealed(&me) => self.say("Remove the password before exporting this note", tx),
             "export-html" => crate::more::export(self, &me, tx),
             "graph" => self.open(View::Graph, false, tx),
             "starred" => self.open(View::Starred, false, tx),
@@ -2342,6 +2387,7 @@ impl App {
                 }
             }
             Some(Ask::Sure { act, .. }) => self.act(&act, tx),
+            Some(Ask::Password { path, change, one, two, .. }) => lock::answer(self, path, change, one, two, tx),
             Some(Ask::Move { from, edit }) => {
                 let q = edit.text.clone();
                 if let Some(d) = self.dirs_like(&q).first().cloned() {
@@ -2382,6 +2428,9 @@ impl App {
 
     pub fn change_text(&mut self, p: &str, f: impl FnOnce(&str) -> String, tx: &mut Tx) {
         if !self.ensure(p) {
+            if self.is_sealed(p) {
+                self.say("Unlock the note first", tx);
+            }
             return;
         }
         let Some(d) = self.docs.get_mut(p) else { return };

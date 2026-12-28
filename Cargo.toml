@@ -12,6 +12,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 trash = "5"
 memchr = "2.8.4"
+argon2 = "0.5.3"
+chacha20poly1305 = "0.10.1"
+getrandom = "0.3"
+zeroize = "1"
+base64 = "0.22"
 jiff = "1.1.1"
 ureq = "3.6.1"
 rune-font = { git = "https://github.com/anomalyco/rune", rev = "9e08a7bb949db6941c00d94c51700120253f0b54" }
@@ -22,3 +27,9 @@ rune-mermaid = { git = "https://github.com/anomalyco/rune", rev = "9e08a7bb949db
 [profile.release]
 lto = "thin"
 strip = true
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
