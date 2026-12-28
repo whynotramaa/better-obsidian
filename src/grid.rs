@@ -8,7 +8,7 @@ use crate::app::{App, Ask, Menu, MenuItem, View, cap, clean, mi, prop_icon, toda
 use crate::base::{self, At, Def, Y, map, num, rows, s as ys, total};
 use crate::block::{check, icon_btn, note_icon, seg};
 use crate::note::{Note, Val, date_in, dir, join, stem};
-use crate::theme::{SMALL, SMALL_M, UI, UI_R, ts};
+use crate::theme::{SMALL, SMALL_M, UI, UI_R, Wt, ts};
 use crate::vault::{Cmd, hash};
 
 const KINDS: [(&str, &str, &str); 7] = [("table", "Table", "table"), ("board", "Board", "board"), ("cards", "Gallery", "gallery"), ("list", "List", "bullets"), ("calendar", "Calendar", "date"), ("timeline", "Timeline", "line-down"), ("chart", "Chart", "chart")];
@@ -181,15 +181,8 @@ fn pretty(v: &Val) -> String {
 }
 
 pub fn pill(a: &App, s: &str) -> El {
-    let l = a.th.auto_label(s);
-    let (bg, fg) = a.th.label(l);
-    let icon = match l {
-        "green" => "pill-done",
-        "grey" => "pill-todo",
-        "red" => "pill-blocked",
-        _ => "pill-doing",
-    };
-    row().h(24.0).shrink().min_w(0.0).radius(12.0).pl(7.0).pr(10.0).gap(5.0).center_y().fill(bg).child(a.th.icm(icon, 13.0, fg)).child(text(s.to_string()).font(SMALL_M).color(fg).truncate())
+    let (icon, bg, ic, fg) = a.th.status(s);
+    row().h(28.0).shrink().min_w(0.0).radius(9.0).pl(8.0).pr(10.0).gap(6.0).center_y().fill(bg).child(a.th.icm(icon, 16.0, ic)).child(text(s.to_string()).font(SMALL_M.wt(600.0)).color(fg).truncate())
 }
 
 fn bars(a: &App, v: f64) -> El {
@@ -591,7 +584,7 @@ fn month(a: &App, m: &Me, g: &base::Groups) -> El {
             for id in v.iter().take(3) {
                 let n = &a.ix.notes[*id as usize];
                 let from: (String, String) = (n.path.to_string(), String::new());
-                let (bg, fg) = th.label(n.prop("status").map_or("grey", |s| th.auto_label(&s.show())));
+                let (bg, fg) = n.prop("status").map_or(th.label("grey"), |s| { let (_, bg, _, fg) = th.status(&s.show()); (bg, fg) });
                 b = b.child(open_on(row().key(format!("e{}{d}", n.path)).role("link").label(a.name_of(n)).w_full().h(24.0).px(6.0).gap(5.0).radius(7.0).center_y().fill(bg).child(note_icon(a, &a.icon_of(n), 14.0)).child(text(a.name_of(n)).font(SMALL).color(fg).truncate()), n.path.clone()).draggable(move |_: &App| Some(DragPayload::new(from.clone()))));
             }
             if v.len() > 3 {
@@ -636,7 +629,7 @@ fn line(a: &App, m: &Me, g: &base::Groups) -> El {
         k += 1;
         let note = &a.ix.notes[*id as usize];
         let (l, r) = (frac(s.max(f)), frac(e.min(end)) + 1.0 / n as f32);
-        let (bg, fg) = th.label(note.prop("status").map_or("blue", |s| th.auto_label(&s.show())));
+        let (bg, fg) = note.prop("status").map_or(th.label("blue"), |s| { let (_, bg, _, fg) = th.status(&s.show()); (bg, fg) });
         let bar = row().key(format!("t{}", note.path)).role("link").label(a.name_of(note)).left_frac(l).w_frac(r - l).h(26.0).px(8.0).radius(8.0).center_y().fill(bg).child(if r - l > 0.12 { text(a.name_of(note)).font(SMALL_M).color(fg).truncate() } else { el() });
         c = c.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(row().w(200.0).pl(12.0).child(name(a, note, 180.0))).child(row().grow(1.0).h(26.0).child(open_on(bar, note.path.clone()))));
     }

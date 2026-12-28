@@ -5,7 +5,7 @@ Read this before any screen work. Pictures are in `design/system/`. The values b
 ## Rules
 
 - A grey frame holds one rounded panel. The note goes in the panel.
-- A status pill is as wide as its text, 24 high, with a small icon in the text colour. In a column, pills line up on the left.
+- A status pill is as wide as its text, 28 high, corner 9, with 600 weight text. Each kind of status has its own solid icon (`pill-*`) and colour. The icon is vivid and the text is a deeper shade of it. In a column, pills line up on the left.
 - Tool icons on boards and drawings (`tool-*`) are 20 px outlines in the text colour, line weight 1.9, no second tone.
 - Color marks what the user picked, a status, progress, or a page icon. Nothing else gets color.
 - No shadows anywhere. Borders are 1 px.

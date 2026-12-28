@@ -418,9 +418,9 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
     let th = &a.th;
     let l = k.to_lowercase();
     let s = v.show();
-    let base = row().h(28.0).radius(14.0).px(11.0).gap(7.0).center_y();
+    let base = row().h(28.0).radius(9.0).px(10.0).gap(7.0).center_y();
     if l == "status" {
-        return crate::grid::pill(a, &s).h(28.0).radius(14.0).pl(9.0).pr(12.0);
+        return crate::grid::pill(a, &s);
     }
     let shown = if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
     base.border(1.0, th.line).max_w(320.0).child(th.ic(prop_icon(k, Some(v)), 15.0)).child(text(if matches!(l.as_str(), "tags" | "tag") || date_in(&s).is_some() || matches!(v, Val::Bool(_)) || s.starts_with("[[") { shown } else { format!("{}: {shown}", cap(k)) }).font(SMALL_M).color(th.text).truncate())

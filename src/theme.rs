@@ -91,6 +91,31 @@ const LAB: [[u32; 4]; 8] = [
     [0xe2f5e8, 0x1a6b3a, 0x274a31, 0x7ed69a],
 ];
 
+const PILL: [[u32; 3]; 9] = [
+    [0xefeeeb, 0x8a8a84, 0x5f5f59],
+    [0xf1e8fe, 0x8b2cf5, 0x7a22dd],
+    [0xe6f1ff, 0x1b84f5, 0x0b62c4],
+    [0xfef0e2, 0xf28a0c, 0xa85200],
+    [0xfdebec, 0xf0475c, 0xc4283f],
+    [0xe3f6f2, 0x12b5a0, 0x0a7364],
+    [0xfbeafe, 0xd946ef, 0xa01cb4],
+    [0xf8f1e0, 0xc88a04, 0x855b00],
+    [0xe2f5f8, 0x06a5c0, 0x076d7f],
+];
+
+const STATUS: [(&[&str], &str, usize); 10] = [
+    (&["want", "to read", "unread", "wish", "to do", "todo", "to-do", "not ", "inactive", "incomplete", "unfinished", "backlog", "later", "none"], "pill-todo", 0),
+    (&["pause", "hold", "parked"], "pill-paused", 7),
+    (&["waiting", "pending"], "pill-waiting", 6),
+    (&["blocked", "stuck", "late", "overdue", "cancel", "reject", "fail"], "pill-blocked", 4),
+    (&["reviewing", "in review", "to review", "for review", "testing"], "pill-review", 8),
+    (&["high", "urgent", "critical"], "pill-high", 4),
+    (&["done", "complete", "finished", "yes", "shipped", "ready", "approved", "reviewed", "published"], "pill-done", 5),
+    (&["progress", "doing", "started", "active", "reading"], "pill-doing", 3),
+    (&["schedule", "planned", "upcoming"], "pill-scheduled", 2),
+    (&["queue", "next", "soon"], "pill-queued", 1),
+];
+
 const VIVID: [[u32; 2]; 9] = [
     [0x3a7bdb, 0x7ab0ff],
     [0x7a59e0, 0xad97ff],
@@ -127,22 +152,12 @@ impl Theme {
         VIVID.get(i as usize).map_or(self.glyph, |v| c(v[self.dark as usize]))
     }
 
-    pub fn auto_label(&self, s: &str) -> &'static str {
+    pub fn status(&self, s: &str) -> (&'static str, Color, Color, Color) {
         let l = s.to_lowercase();
-        if l == "read" {
-            return "green";
-        }
-        for (keys, col) in [
-            (&["want", "to read", "wish", "to do", "todo", "not ", "incomplete", "unfinished", "backlog", "later", "none"][..], "grey"),
-            (&["done", "complete", "finished", "yes", "shipped"][..], "green"),
-            (&["progress", "doing", "started", "active", "reading", "waiting"][..], "amber"),
-            (&["blocked", "late", "overdue", "cancel", "urgent", "high"][..], "red"),
-        ] {
-            if keys.iter().any(|k| l.contains(k)) {
-                return col;
-            }
-        }
-        LABELS[1 + (l.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 7) as usize]
+        let (icon, i) = STATUS.iter().find(|x| x.0.iter().any(|k| l.contains(k))).map_or_else(|| ("pill-other", [1, 2, 6, 7, 8][l.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) as usize % 5]), |x| (x.1, x.2));
+        let k = if l == "read" { ("pill-done", 5) } else { (icon, i) };
+        let [bg, ic, fg] = PILL[k.1].map(c);
+        if self.dark { (k.0, ic.alpha(0.2), ic.mix(c(0xffffff), 0.25), ic.mix(c(0xffffff), 0.5)) } else { (k.0, bg, ic, fg) }
     }
 
     pub fn with_accent(mut self, i: usize) -> Self {
@@ -198,8 +213,15 @@ mod tests {
     #[test]
     fn statuses_get_the_right_colour() {
         let t = super::light();
-        for (s, c) in [("Not started", "grey"), ("Later", "grey"), ("Not done", "grey"), ("Late", "red"), ("In progress", "amber"), ("Started", "amber"), ("Done", "green"), ("Read", "green"), ("To read", "grey")] {
-            assert_eq!(t.auto_label(s), c, "{s}");
+        for (s, c) in [
+            ("Not started", "todo"), ("Later", "todo"), ("Not done", "todo"), ("Incomplete", "todo"), ("To read", "todo"),
+            ("Late", "blocked"), ("Blocked", "blocked"), ("High priority", "high"), ("Paused", "paused"), ("On hold", "paused"), ("Waiting for review", "waiting"),
+            ("In progress", "doing"), ("Started", "doing"), ("Reading", "doing"), ("Reviewing", "review"), ("Scheduled", "scheduled"), ("Queued", "queued"),
+            ("Done", "done"), ("Read", "done"), ("Reviewed", "done"), ("Ready", "done"), ("Triage", "other"),
+        ] {
+            let i = t.status(s).0;
+            assert_eq!(i, format!("pill-{c}"), "{s}");
+            assert!(crate::icons::has(i), "{i}");
         }
     }
 }

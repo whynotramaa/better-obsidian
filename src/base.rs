@@ -1073,12 +1073,13 @@ pub fn rows(a: &App, d: &Def, i: usize) -> Groups {
                     g.push((c.clone(), Vec::new()));
                 }
             }
-            let rank = |k: &str| match a.th.auto_label(k) {
+            let rank = |k: &str| match a.th.status(k).0 {
                 _ if k.is_empty() => 9,
-                "grey" => 0,
-                "amber" => 2,
-                "red" => 3,
-                "green" => 4,
+                "pill-todo" => 0,
+                "pill-doing" => 2,
+                "pill-review" => 3,
+                "pill-blocked" | "pill-waiting" | "pill-paused" | "pill-high" => 4,
+                "pill-done" => 5,
                 _ => 1,
             };
             g.sort_by(|x, y| x.0.is_empty().cmp(&y.0.is_empty()).then_with(|| if p == "note.status" { rank(&x.0).cmp(&rank(&y.0)) } else { Ordering::Equal }).then_with(|| cmp(&Val::parse(&x.0), &Val::parse(&y.0))));
