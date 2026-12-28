@@ -17,11 +17,12 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     cx.foreground(th.text);
     let (w, h) = cx.window_size();
     let narrow = w < 720.0;
+    a.narrow.set(narrow);
     let mut body = row().w_full().h_full().fill(th.frame).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]);
     if a.root.is_none() {
         return body.child(welcome(a)).child(toast(a));
     }
-    let side = a.sidebar && !a.focus_mode;
+    let side = if narrow { a.drawer } else { a.sidebar && !a.focus_mode };
     if side && !narrow {
         body = body.child(sidebar(a));
     }
@@ -36,7 +37,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     }
     body = body.child(main);
     if side && narrow {
-        body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.sidebar = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
+        body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
     body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a));
     if a.find.is_some() {
@@ -90,7 +91,7 @@ fn nav(a: &App, icon: &str, label: &str, v: View, note: String, hot: bool, last:
     }
     let r = r.on_press(move |s: &mut App, tx: &mut Tx| s.open(v.clone(), false, tx));
     let c = col().w_full().child(r);
-    if last { c } else { c.child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))) }
+    if last { c } else { c.child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line.alpha(0.45)))) }
 }
 
 fn sidebar(a: &App) -> El {
@@ -132,7 +133,7 @@ fn rail_btn(a: &App, icon: &str, label: &str, key: &str, on: bool) -> El {
 fn rail(a: &App) -> El {
     let go = |icon: &str, label: &str, act: &'static str, on: bool| rail_btn(a, icon, label, act, on).on_press(move |s: &mut App, tx: &mut Tx| s.act(act, tx));
     let v = a.view();
-    let line = || el().w(24.0).h(1.0).fill(a.th.line);
+    let line = || el().w(24.0).h(1.0).fill(a.th.line.alpha(0.45));
     let top = col().items_center().gap(4.0).child(go("sidebar", "Show sidebar", "sidebar", false)).child(go("newnote", "New note", "new-root", false)).child(go("find", "Find or create", "find", false)).child(line());
     let places = col().items_center().gap(4.0).child(go("inbox", "Inbox", "inbox", *v == View::Inbox)).child(go("today", "Today", "today", false)).child(go("tasks", "Tasks", "tasks", *v == View::Tasks)).child(go("graph", "Graph", "graph", *v == View::Graph)).child(go("star", "Starred", "starred", *v == View::Starred)).child(line());
     let here = if let View::Note(p) = v { p.split_once('/').map_or("", |x| x.0) } else { "" };
@@ -188,10 +189,18 @@ fn tree_row(a: &App, r: &Row) -> El {
         }
         e.label(stem(&path).to_string()).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("toggle-dir:{p1}"), tx)).on_secondary_press(move |s: &mut App, p, _| {
             let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
-            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("swap-icon", "Change icon", "icon"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
+            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("database", "Database of this folder", "new-base"), i("swap-icon", "Change icon", "icon"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
         })
     } else {
-        let Some(n) = r.note.and_then(|i| a.ix.notes.get(i as usize)) else { return el() };
+        let Some(n) = r.note.and_then(|i| a.ix.notes.get(i as usize)) else {
+            let on = matches!(a.view(), View::File(p) if **p == *r.path);
+            let name = stem(&path).trim_end_matches(".base").to_string();
+            let e = row().w_full().h(36.0).pl(pad + 18.0).pr(8.0).gap(11.0).radius(10.0).center_y().hover_fill(th.hover).child(th.ic("database", 18.0)).child(text(name.clone()).font(if on { UI.wt(600.0) } else { UI_R }).color(if on { th.text } else { th.mut_ }).truncate().grow(1.0));
+            return e.key(format!("tr:{path}")).role("treeitem").label(name).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| {
+                let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
+                s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 })
+            });
+        };
         let on = matches!(a.view(), View::Note(p) if **p == *r.path);
         let name = a.name_of(n);
         let mut e = row().w_full().h(36.0).pl(pad + 18.0).pr(8.0).gap(11.0).radius(10.0).center_y().hover_fill(th.hover).child(note_icon(a, &a.icon_of(n), 18.0)).child(text(name.clone()).font(if on { UI.wt(600.0) } else { UI_R }).color(if on { th.text } else { th.mut_ }).truncate().grow(1.0));
@@ -216,7 +225,7 @@ fn view_name(a: &App, v: &View) -> (String, String) {
     match v {
         View::Home => s("note", "New tab"),
         View::Note(p) => a.ix.get(p).map_or(("note".into(), stem(p).to_string()), |n| (a.icon_of(n), a.name_of(n))),
-        View::File(p) => s(block::file_icon(p), stem(p)),
+        View::File(p) => s(block::file_icon(p), stem(p).trim_end_matches(".base")),
         View::Inbox => s("inbox", "Inbox"),
         View::Tasks => s("tasks", "Tasks"),
         View::Graph => s("graph", "Graph"),
@@ -275,6 +284,8 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
     }
     p.child(match v {
         View::Note(path) => note_page(a, cx, path),
+        View::File(f) if f.ends_with(".base") => crate::grid::page(a, f),
+        View::File(f) if f.ends_with(".csv") || f.ends_with(".tsv") => crate::grid::sheet(a, f),
         View::File(f) => file_page(a, f),
         View::Graph => crate::ui::graph(a),
         View::Settings => page("settings-page", settings(a)),
@@ -313,13 +324,16 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
     let th = &a.th;
     let mut r = row().w_full().h(52.0).px(10.0).gap(2.0).center_y().window_drag();
     if main {
-        if !a.sidebar && narrow {
+        if narrow {
             r = r.child(icon_btn(a, "sidebar", "Show sidebar", "show").on_press(|s: &mut App, tx: &mut Tx| s.act("sidebar", tx)));
         }
         let t = &a.tabs[a.cur];
         r = r.child(icon_btn(a, "back", "Back", "back").opacity(if t.back.is_empty() { 0.35 } else { 1.0 }).on_press(|s: &mut App, tx: &mut Tx| s.act("back", tx))).child(icon_btn(a, "forward", "Forward", "forward").opacity(if t.fwd.is_empty() { 0.35 } else { 1.0 }).on_press(|s: &mut App, tx: &mut Tx| s.act("forward", tx)));
     }
     let View::Note(p) = v else {
+        if let View::File(f) = v {
+            r = r.child(text(if dir(f).is_empty() { "Vault".to_string() } else { dir(f).replace('/', " / ") }).font(UI_R).color(th.mut_).truncate().px(8.0));
+        }
         r = r.child(spacer());
         return if main { r } else { r.child(icon_btn(a, "close", "Close", "unsplit").on_press(|s: &mut App| s.side = None)) };
     };

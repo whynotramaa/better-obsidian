@@ -143,7 +143,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 115. Command menu for every action
 - [ ] 116. Keyboard shortcuts for main actions
 - [ ] 117. Change any shortcut
-- [ ] 118. Split view
+- [x] 118. Split view
 - [ ] 119. Open a note in a side panel without leaving the page
 - [ ] 120. Side panels that hide
 - [ ] 121. Save and switch window layouts
@@ -178,27 +178,27 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 ## Databases
 
-- [ ] 144. Table built from the properties of notes in a folder or tag
-- [ ] 145. Board view, with cards you drag between columns
-- [ ] 146. Calendar view
-- [ ] 147. Gallery view
+- [x] 144. Table built from the properties of notes in a folder or tag
+- [x] 145. Board view, with cards you drag between columns
+- [x] 146. Calendar view
+- [x] 147. Gallery view
 - [ ] 148. List view
-- [ ] 149. Timeline view
-- [ ] 150. Charts
+- [x] 149. Timeline view
+- [x] 150. Charts
 - [ ] 151. Filters, sorting and groups
-- [ ] 152. Totals and averages under columns
-- [ ] 153. Formulas
+- [x] 152. Totals and averages under columns
+- [x] 153. Formulas
 - [ ] 154. Relations between databases, and rollups across them
 - [ ] 155. Automatic created time, edited time and ID properties
 - [ ] 156. Templates for new rows
 - [ ] 157. Sub-items and dependencies
-- [ ] 158. Several saved views of one database
-- [ ] 159. Put a database inside a note, or show a view of it elsewhere
-- [ ] 160. Edit many rows at once
+- [x] 158. Several saved views of one database
+- [x] 159. Put a database inside a note, or show a view of it elsewhere
+- [x] 160. Edit many rows at once
 - [ ] 161. Forms that add a row
 - [ ] 162. Simple rules, such as set the date when the status changes
-- [ ] 163. Open Obsidian `.base` files
-- [ ] 164. Import and export CSV
+- [x] 163. Open Obsidian `.base` files
+- [x] 164. Import and export CSV
 
 ## Drawing and canvas
 

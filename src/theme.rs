@@ -129,8 +129,12 @@ impl Theme {
 
     pub fn auto_label(&self, s: &str) -> &'static str {
         let l = s.to_lowercase();
+        if l == "read" {
+            return "green";
+        }
         for (keys, col) in [
-            (&["done", "complete", "finished", "read", "yes", "shipped"][..], "green"),
+            (&["want", "to read", "wish"][..], "grey"),
+            (&["done", "complete", "finished", "yes", "shipped"][..], "green"),
             (&["progress", "doing", "started", "active", "reading", "waiting"][..], "amber"),
             (&["blocked", "late", "overdue", "cancel", "urgent", "high"][..], "red"),
             (&["to do", "todo", "not started", "backlog", "later", "none"][..], "grey"),

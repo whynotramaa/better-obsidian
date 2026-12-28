@@ -393,7 +393,7 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
         "query" => return query(a, &body, src),
         "card" | "bookmark" => return web_card(a, body.trim()),
         "math" | "latex" => return math(a, &body, k),
-        "base" => return crate::base::view(a, &body, src, k),
+        "base" => return crate::grid::inline(a, &body, &src.path),
         _ => {}
     }
     let inner = src.abs(b.at.start) + t[b.at.clone()].find('\n').map_or(0, |i| i + 1);
@@ -600,6 +600,9 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
             if is_image(&f) {
                 return a.image(&f).map_or(el(), |i| picture(a, &i, size, &cap, &f, src));
             }
+            if f.ends_with(".base") {
+                return crate::grid::embed(a, &f);
+            }
             file_row(a, &f)
         }
         Some(Hit::Note(i)) if src.depth < 3 && *a.ix.notes[i as usize].path != *src.path => {
@@ -648,6 +651,8 @@ pub fn file_icon(f: &str) -> &'static str {
     match f.rsplit('.').next().unwrap_or("").to_lowercase().as_str() {
         "mp3" | "wav" | "ogg" | "m4a" | "flac" | "opus" => "audio",
         "mp4" | "mov" | "webm" | "mkv" => "video",
+        "base" => "database",
+        "csv" | "tsv" => "table",
         _ if is_image(f) => "image",
         _ => "file",
     }
@@ -721,6 +726,9 @@ pub fn note_icon(a: &App, name: &str, size: f32) -> El {
     let (n, c) = name.split_once(' ').unwrap_or((name, ""));
     if crate::icons::has(n) {
         return a.th.icm(n, size, a.th.vivid(crate::theme::vivid_id(c)));
+    }
+    if name.is_ascii() {
+        return a.th.ic("note", size);
     }
     el().size(size, size).center().child(text(name.chars().take(2).collect::<String>()).font(ts(size * 0.86, size, 400.0)))
 }

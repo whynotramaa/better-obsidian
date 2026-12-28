@@ -6,6 +6,7 @@ mod block;
 mod editor;
 mod find;
 mod graph;
+mod grid;
 mod html;
 mod icons;
 mod md;

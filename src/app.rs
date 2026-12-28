@@ -268,6 +268,8 @@ pub struct App {
     pub auto_icons: HashMap<Arc<str>, &'static str>,
     pub dir_icons: HashMap<Arc<str>, &'static str>,
     pub sidebar: bool,
+    pub drawer: bool,
+    pub narrow: std::cell::Cell<bool>,
     pub focus_mode: bool,
     pub panel: Option<&'static str>,
     pub find: Option<Finder>,
@@ -282,6 +284,13 @@ pub struct App {
     pub copied: Option<u64>,
     pub trash: Vec<Gone>,
     pub images: Option<ImageCache>,
+    pub db_text: std::cell::RefCell<HashMap<String, String>>,
+    pub db_defs: std::cell::RefCell<HashMap<u64, Option<Rc<crate::base::Def>>>>,
+    pub db_rows: std::cell::RefCell<HashMap<(u64, usize), (u64, crate::base::Groups)>>,
+    pub db_cur: HashMap<String, usize>,
+    pub db_sel: std::collections::BTreeSet<Arc<str>>,
+    pub db_on: String,
+    pub db_month: i32,
     pub image_map: std::cell::RefCell<HashMap<String, Image>>,
     pub maths: std::cell::RefCell<HashMap<String, Option<Option<crate::tex::Pic>>>>,
     pub undo: Vec<(String, String)>,
@@ -305,6 +314,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("find", "Find or create a note", "find", "ctrl+o"),
     ("commands", "Show all actions", "commands", "ctrl+p"),
     ("new", "New note", "newnote", "ctrl+n"),
+    ("new-base", "New database", "database", ""),
     ("new-folder", "New folder", "newfolder", ""),
     ("today", "Open today's note", "today", "ctrl+shift+d"),
     ("search", "Search inside notes", "search", "ctrl+shift+f"),
@@ -380,6 +390,7 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("diagram", "Mermaid diagram", "```mermaid\nflowchart LR\n  A[Start@] --> B[End]\n```", "text"),
     ("ascii", "ASCII drawing", "```ascii\n@\n```", "text"),
     ("table", "Table", "| Name@ | Notes |\n| --- | --- |\n|  |  |\n", "text"),
+    ("database", "Database", "```base\nviews:\n  - type: table\n    name: Table\n@```\n", "text"),
     ("columns", "Columns", "> [!columns]\n> Left@\n> ---\n> Right\n", "text"),
     ("math", "Math", "$$\n@\n$$", "text"),
     ("image", "Image or file", "", "image"),
@@ -429,6 +440,8 @@ impl App {
             auto_icons: HashMap::new(),
             dir_icons: HashMap::new(),
             sidebar: !set.slim,
+            drawer: false,
+            narrow: Default::default(),
             focus_mode: false,
             panel: None,
             find: None,
@@ -443,6 +456,13 @@ impl App {
             copied: None,
             trash: Vec::new(),
             images: None,
+            db_text: Default::default(),
+            db_defs: Default::default(),
+            db_rows: Default::default(),
+            db_cur: HashMap::new(),
+            db_sel: Default::default(),
+            db_on: String::new(),
+            db_month: 0,
             image_map: Default::default(),
             maths: Default::default(),
             undo: Vec::new(),
@@ -785,6 +805,7 @@ impl App {
             if depth == 0 {
                 return;
             }
+            rows.extend(a.ix.files.iter().filter(|f| f.ends_with(".base") && dir(f) == at).map(|f| Row { path: f.clone(), depth, dir: false, count: 0, note: None }));
             rows.extend(ns.into_iter().map(|i| Row { path: x[i as usize].path.clone(), depth, dir: false, count: 0, note: Some(i) }));
         }
         go("", 0, &kids, self, &mut rows);
@@ -887,6 +908,10 @@ impl App {
     }
 
     pub fn shown(&mut self, tx: &mut Tx) {
+        self.drawer = false;
+        self.db_sel.clear();
+        self.prop_edit = None;
+        self.db_month = 0;
         self.hover = None;
         self.sug = None;
         self.cell = None;
@@ -1645,6 +1670,8 @@ impl App {
                 let d = if arg.is_empty() { self.new_dir(&me) } else { arg.trim_end_matches('/').to_string() };
                 self.create(&join(&d, "Untitled"), None, tx);
             }
+            "db" => crate::grid::act(self, arg, tx),
+            "new-base" => crate::grid::fresh(self, arg, tx),
             "new-root" => self.create("Untitled", None, tx),
             "new-folder" => self.input("New folder", "Name", "", &format!("mkdir:{arg}"), tx),
             "today" => self.daily(today(), tx),
@@ -1713,6 +1740,7 @@ impl App {
                 }
             }
             "save" => self.flush(),
+            "sidebar" if self.narrow.get() => self.drawer = !self.drawer,
             "sidebar" => {
                 self.sidebar = !self.sidebar;
                 self.set.slim = !self.sidebar;
@@ -2061,6 +2089,7 @@ impl App {
                     return;
                 }
                 match id {
+                    "db" => crate::grid::answer(self, arg, &v, tx),
                     "mkdir" => {
                         let p = join(arg, &clean(&v));
                         self.open_dirs.insert(p.clone());

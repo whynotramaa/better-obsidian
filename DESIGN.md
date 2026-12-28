@@ -14,6 +14,9 @@ Read this before any screen work. Pictures are in `design/system/`. The values b
 
 ## Sidebar
 
+- No logo or mark anywhere. The vault name stands alone at the top. The older pictures in `design/` still show one, so ignore it there.
+- Dividers between rows use the line colour at 45% opacity, in the full sidebar and in the strip.
+
 - Main places are 44 high with 15 px text and a 20 px icon. A thin line sits between them and runs to the panel edge.
 - Counts say what they count, such as "5 due". Only new items are orange.
 - The open folder is a raised pill, corner 12, with a chevron on the left and a round add button on the right.
@@ -151,6 +154,7 @@ Drawn for Mike, in `assets/icons`. The shapes and colors come from `design/syste
 | shelf | none |
 | heading | violet |
 | toggle | orange |
+| database | violet |
 | table | green |
 | board | blue |
 | gallery | violet |
