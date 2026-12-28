@@ -21,6 +21,7 @@ mod tex;
 mod theme;
 mod ui;
 mod vault;
+mod vim;
 mod web;
 
 use std::path::PathBuf;

@@ -10,6 +10,7 @@ use rune::tok::Family;
 use rune::{AppHandle, ClipboardContent, FileDialogOptions, Image, ImageCache, Key, KeyEvent, Mark, MarkRange, TextEdit, Tx};
 use serde::{Deserialize, Serialize};
 
+use crate::vim;
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::md::{self, Kind, R};
@@ -35,6 +36,7 @@ pub struct Settings {
     pub web: bool,
     pub spell: bool,
     pub typewriter: bool,
+    pub vim: bool,
     pub titles: bool,
     pub sort: String,
     pub slim: bool,
@@ -84,6 +86,7 @@ impl Default for Settings {
             web: true,
             spell: true,
             typewriter: false,
+            vim: false,
             titles: true,
             sort: "name".into(),
             slim: false,
@@ -310,6 +313,7 @@ pub struct App {
     pub code_view: HashSet<u64>,
     pub folds: HashSet<u64>,
     pub db_fold: HashSet<Arc<str>>,
+    pub vim: vim::Vim,
     pub form: HashMap<String, TextEdit>,
     pub form_tried: bool,
     pub save_due: bool,
@@ -504,6 +508,7 @@ impl App {
             code_view: HashSet::new(),
             folds: HashSet::new(),
             db_fold: HashSet::new(),
+            vim: vim::Vim::default(),
             form: HashMap::new(),
             form_tried: false,
             save_due: false,
@@ -982,6 +987,7 @@ impl App {
         self.drawer = false;
         self.db_sel.clear();
         self.form_tried = false;
+        self.vim.rest();
         self.prop_edit = None;
         self.db_month = 0;
         self.hover = None;
@@ -1328,15 +1334,21 @@ impl App {
     }
 
     pub fn centre(&mut self, p: &str, tx: &mut Tx) {
-        if !self.set.typewriter {
-            return;
+        if self.set.typewriter {
+            self.reveal(p, true, tx);
         }
+    }
+
+    fn reveal(&mut self, p: &str, always: bool, tx: &mut Tx) {
         let Some(d) = self.docs.get(p).filter(|d| d.edit.selected().is_empty()) else { return };
         let (at, k) = (d.edit.focus, p.to_string());
         tx.text_caret_geometry(format!("edit:{p}"), at, rune::text::Affinity::Downstream, move |s: &mut App, g, tx| {
             let Some(g) = g else { return };
             let y = s.vs().spots.get(&k).map_or(0.0, |v| v.0);
             let [_, top, _, h] = g.rect;
+            if !always && top >= 80.0 && top + h <= s.tall.get() - 40.0 {
+                return;
+            }
             let mid = s.tall.get() * 0.46;
             tx.scroll_to(format!("page:{k}"), 0.0, (y + top + h / 2.0 - mid).max(0.0));
         });
@@ -1663,6 +1675,56 @@ impl App {
                 }
             });
         });
+    }
+
+    pub fn vim_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        let insert = self.vim.mode == vim::Mode::Insert;
+        let chord = ev.mods.ctrl || ev.mods.cmd || ev.mods.alt;
+        let keys: Vec<vim::Key> = match &ev.key {
+            Key::Escape if self.sug.is_none() => vec![vim::Key::Esc],
+            _ if insert => return false,
+            Key::Command('r') => vec![vim::Key::Redo],
+            Key::Text(s) if ev.mods.ctrl && s.eq_ignore_ascii_case("r") => vec![vim::Key::Redo],
+            Key::Text(s) if !chord => s.chars().map(vim::Key::Ch).collect(),
+            Key::Enter if !chord => vec![vim::Key::Enter],
+            Key::Backspace if !chord => vec![vim::Key::Back],
+            _ => return false,
+        };
+        for k in keys {
+            self.vim_press(p, k, tx);
+        }
+        true
+    }
+
+    fn vim_press(&mut self, p: &str, key: vim::Key, tx: &mut Tx) {
+        let Some(d) = self.docs.get_mut(p) else { return };
+        let body = d.body();
+        let sel = (d.edit.anchor.saturating_sub(body), d.edit.focus.saturating_sub(body));
+        let old = d.edit.text.clone();
+        let out = vim::press(&mut self.vim, &old[body..], sel, key);
+        match out.act {
+            Some(vim::Act::Undo) => d.edit.undo(),
+            Some(vim::Act::Redo) => d.edit.redo(),
+            None => d.edit.undo_group(|e| {
+                let (was, new) = (&old[body..], out.text.as_str());
+                if was != new {
+                    let head: usize = was.chars().zip(new.chars()).take_while(|x| x.0 == x.1).map(|x| x.0.len_utf8()).sum();
+                    let tail: usize = was[head..].chars().rev().zip(new[head..].chars().rev()).take_while(|x| x.0 == x.1).map(|x| x.0.len_utf8()).sum();
+                    e.set_selection(body + head, old.len() - tail);
+                    e.insert(&new[head..new.len() - tail]);
+                }
+                e.set_selection(body + out.anchor, body + out.focus);
+            }),
+        }
+        if d.edit.text == old {
+            self.restyle(p);
+        } else {
+            self.changed(p, tx);
+        }
+        if self.vim.mode != vim::Mode::Insert {
+            self.sug = None;
+        }
+        self.reveal(p, self.set.typewriter, tx);
     }
 
     pub fn edit_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
