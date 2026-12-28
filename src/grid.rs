@@ -7,7 +7,7 @@ use rune::{Cursor, DragPayload, El, Key, KeyEvent, ScrollSpec, SurfaceFit, TextE
 use crate::app::{App, Ask, Menu, MenuItem, View, cap, clean, mi, prop_icon, today};
 use crate::base::{self, At, Def, Y, map, num, rows, s as ys, total};
 use crate::block::{check, icon_btn, note_icon, seg};
-use crate::note::{Note, Val, date_in, dir, join, stem};
+use crate::note::{Val, date_in, dir, join, stem};
 use crate::theme::{SMALL, SMALL_M, UI, UI_R, Wt, ts};
 use crate::vault::{Cmd, hash};
 
@@ -316,9 +316,43 @@ fn open_on(e: El, p: Arc<str>) -> El {
     e.cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.to_string()), false, tx)).on_middle_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(q.to_string()), true, tx))
 }
 
-fn name(a: &App, n: &Note, w: f32) -> El {
-    let b = row().key(format!("n{}", n.path)).role("link").label(a.name_of(n)).flex_basis(w).grow(w).min_w(0.0).h(43.0).gap(10.0).pr(14.0).center_y().child(note_icon(a, &a.icon_of(n), 18.0)).child(text(a.name_of(n)).font(UI).color(a.th.text).truncate());
+fn mark(a: &App, d: &Def, id: u32) -> Option<El> {
+    let on = crate::rel::waiting_on(a, d, id);
+    let names: Vec<String> = on.iter().map(|i| a.name_of(&a.ix.notes[*i as usize])).collect();
+    (!on.is_empty()).then(|| el().key(format!("wait{id}")).role("img").label("Blocked").help(format!("Blocked by {}", names.join(", "))).child(a.th.icm("blocked", 14.0, a.th.label("red").1)))
+}
+
+fn name(a: &App, d: &Def, id: u32, w: f32) -> El {
+    let n = &a.ix.notes[id as usize];
+    let mut b = row().key(format!("n{}", n.path)).role("link").label(a.name_of(n)).flex_basis(w).grow(w).min_w(0.0).h(43.0).gap(10.0).pr(14.0).center_y().child(note_icon(a, &a.icon_of(n), 18.0)).child(text(a.name_of(n)).font(UI).color(a.th.text).truncate());
+    if let Some(x) = mark(a, d, id) {
+        b = b.child(x);
+    }
     open_on(b, n.path.clone())
+}
+
+fn nest(a: &App, m: &Me, id: u32, depth: u16, kids: bool, w: f32) -> El {
+    let th = &a.th;
+    let p = a.ix.notes[id as usize].path.clone();
+    let mut r = row().flex_basis(w).grow(w).min_w(0.0).h(43.0).pr(8.0).gap(4.0).center_y().child(el().w(depth as f32 * 22.0));
+    r = r.child(if kids {
+        let open = !a.db_fold.contains(&p);
+        let q = p.clone();
+        el().key(format!("fold{p}")).role("button").label(if open { "Fold" } else { "Unfold" }).size(18.0, 18.0).radius(5.0).center().hover_fill(th.hover).cursor(Cursor::Pointer).child(th.icm(if open { "down" } else { "right" }, 11.0, th.mut_)).on_press(move |s: &mut App| {
+            if !s.db_fold.remove(&q) {
+                s.db_fold.insert(q.clone());
+            }
+        })
+    } else {
+        el().w(18.0)
+    });
+    let add = icon_btn(a, "add", "Add sub-item", &format!("sub{p}")).group_opacity(0.0, 1.0);
+    r.child(name(a, &m.def, id, w).flex_basis(0.0).grow(1.0).pr(4.0)).child(press(m, add, &format!("sub|{p}")))
+}
+
+fn parent_of(a: &App, d: &Def, id: u32) -> Option<u32> {
+    let x = At { ix: &a.ix, n: &a.ix.notes[id as usize], id, def: d, deep: 0 };
+    x.related(d.named("parent")).first().copied()
 }
 
 fn wide(d: &Def, p: &str) -> f32 {
@@ -350,20 +384,25 @@ fn table(a: &App, m: &Me, g: &base::Groups) -> El {
         head = head.child(press(m, e, &format!("col|{c}")));
     }
     head = head.child(row().w(40.0).child(press(m, icon_btn(a, "add", "Add a column", &format!("hc{:x}", hash(&m.key))), "cols|hc")));
-    let mut flat: Vec<Option<u32>> = Vec::new();
+    let nested = !m.def.named("parent").is_empty();
+    let mut flat: Vec<Option<(u32, u16, bool)>> = Vec::new();
     let mut tags: Vec<(usize, String, usize)> = Vec::new();
     for (k, v) in g.iter() {
         if l.group.is_some() {
             tags.push((flat.len(), k.clone(), v.len()));
             flat.push(None);
         }
-        flat.extend(v.iter().map(|x| Some(*x)));
+        if nested {
+            flat.extend(crate::rel::tree(v, |i| parent_of(a, &m.def, i), |i| a.db_fold.contains(&a.ix.notes[i as usize].path)).into_iter().map(Some));
+        } else {
+            flat.extend(v.iter().map(|x| Some((*x, 0, false))));
+        }
     }
     let total_n = flat.len();
     let (me, cs2) = (m.clone(), cs.clone());
     let draw = move |a: &App, i: usize| -> El {
         let th = &a.th;
-        let Some(Some(id)) = flat.get(i).copied() else {
+        let Some(Some((id, depth, kids))) = flat.get(i).copied() else {
             let Some(t) = tags.iter().find(|t| t.0 == i) else { return el() };
             let lab = if t.1.is_empty() { text("Empty").font(SMALL_M).color(th.mut_) } else { pill(a, &pretty(&Val::Text(t.1.clone()))) };
             return row().w_full().h(44.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(lab).child(text(t.2.to_string()).font(SMALL).color(th.faint));
@@ -373,13 +412,26 @@ fn table(a: &App, m: &Me, g: &base::Groups) -> El {
         let p = n.path.clone();
         let mut r = row().w_full().h(44.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line);
         r = if on { r.fill(th.sunk) } else { r.hover_fill(th.sunk.alpha(0.5)) };
+        if nested {
+            let (path, key) = (n.path.clone(), me.key.clone());
+            r = r.hover_group().on_secondary_press(move |s: &mut App, at, _| {
+                s.db_on = key.clone();
+                let items = vec![mi("open-tab", "Open", format!("open:{path}")), mi("add", "Add sub-item", format!("db:sub|{path}")), mi("moveto", "Choose parent", format!("db:parent|{path}"))];
+                s.menu = Some(Menu { key: None, at: [at.x, at.y, 1.0, 1.0], items, sel: 0 });
+            });
+        }
         r = r.child(row().w(40.0).pl(10.0).child(check(th, if on { b'x' } else { b' ' }).key(format!("s{p}")).role("checkbox").checked(on).label(format!("Select {}", a.name_of(n))).cursor(Cursor::Pointer).on_press(move |s: &mut App| {
             if !s.db_sel.remove(&p) {
                 s.db_sel.insert(p.clone());
             }
         })));
         for c in &cs2 {
-            r = r.child(if matches!(c.as_str(), "file.name" | "file.basename") { name(a, n, wide(&me.def, c)) } else { cell(a, &me, id, c, wide(&me.def, c)) });
+            let w = wide(&me.def, c);
+            r = r.child(match c.as_str() {
+                "file.name" | "file.basename" if nested => nest(a, &me, id, depth, kids, w),
+                "file.name" | "file.basename" => name(a, &me.def, id, w),
+                _ => cell(a, &me, id, c, w),
+            });
         }
         r.child(el().w(40.0))
     };
@@ -439,7 +491,11 @@ fn card(a: &App, m: &Me, id: u32, cs: &[String], group: &str) -> El {
         Some(p) => c.child(p),
         None => c.child(el().size(34.0, 34.0).radius(10.0).center().fill(th.sunk).child(note_icon(a, &ic, 20.0))),
     };
-    c = c.child(text(a.name_of(n)).font(ts(15.0, 22.0, 500.0)).color(th.text).max_lines(2));
+    let title = text(a.name_of(n)).font(ts(15.0, 22.0, 500.0)).color(th.text).max_lines(2);
+    c = c.child(match mark(a, &m.def, id) {
+        Some(x) => row().w_full().gap(8.0).center_y().child(title.grow(1.0).min_w(0.0)).child(x),
+        None => title,
+    });
     let mut b = col().w_full().px(12.0).py(8.0).gap(8.0).radius(9.0).fill(th.sunk.alpha(0.7));
     let mut some = false;
     let mut pc = None;
@@ -534,8 +590,7 @@ fn list(a: &App, m: &Me, g: &base::Groups) -> El {
             c = c.child(row().pt(12.0).pb(4.0).child(if k.is_empty() { text("Empty").font(SMALL_M).color(th.mut_) } else { pill(a, k) }));
         }
         for i in ids.iter().take(500) {
-            let n = &a.ix.notes[*i as usize];
-            let mut r = row().w_full().h(44.0).px(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).hover_fill(th.sunk.alpha(0.5)).child(row().w(300.0).shrink().min_w(120.0).child(name(a, n, 280.0)));
+            let mut r = row().w_full().h(44.0).px(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).hover_fill(th.sunk.alpha(0.5)).child(row().w(300.0).shrink().min_w(120.0).child(name(a, &m.def, *i, 280.0)));
             for p in &cs {
                 r = r.child(row().w(wide(&m.def, p) + 20.0).shrink().min_w(0.0).pr(14.0).center_y().child(value(a, p, &m.def.dress(p, at(a, m, *i).prop(p)))));
             }
@@ -635,7 +690,8 @@ fn line(a: &App, m: &Me, g: &base::Groups) -> El {
         row().flex_basis(0.0).grow(1.0).h(32.0).center().fill(if now { th.sunk } else { th.sunk.alpha(0.0) }).child(text(if d % 2 == 1 { d.to_string() } else { String::new() }).font(SMALL).color(if now { th.text } else { th.faint }))
     }));
     c = c.child(row().w_full().h(32.0).border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(el().w(200.0)).child(days));
-    let mut k = 0;
+    let mut body = col().w_full();
+    let mut spans: Vec<(u32, f32, f32)> = Vec::new();
     for id in g.iter().flat_map(|x| &x.1).take(300) {
         let x = at(a, m, *id);
         let Some(s) = day(&x.prop(&p)) else { continue };
@@ -643,17 +699,37 @@ fn line(a: &App, m: &Me, g: &base::Groups) -> El {
         if e < f || s > end {
             continue;
         }
-        k += 1;
         let note = &a.ix.notes[*id as usize];
         let (l, r) = (frac(s.max(f)), frac(e.min(end)) + 1.0 / n as f32);
+        spans.push((*id, l, r));
         let (bg, fg) = note.prop("status").map_or(th.label("blue"), |s| { let (_, bg, _, fg) = th.status(&s.show()); (bg, fg) });
         let bar = row().key(format!("t{}", note.path)).role("link").label(a.name_of(note)).left_frac(l).w_frac(r - l).h(26.0).px(8.0).radius(8.0).center_y().fill(bg).child(if r - l > 0.12 { text(a.name_of(note)).font(SMALL_M).color(fg).truncate() } else { el() });
-        c = c.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(row().w(200.0).pl(12.0).child(name(a, note, 180.0))).child(row().grow(1.0).h(26.0).child(open_on(bar, note.path.clone()))));
+        body = body.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(row().w(200.0).pl(12.0).child(name(a, &m.def, *id, 180.0))).child(row().grow(1.0).h(26.0).child(open_on(bar, note.path.clone()))));
     }
-    if k == 0 {
+    if spans.is_empty() {
         c = c.child(row().w_full().h(64.0).center().child(text("Nothing falls in this month").font(UI_R).color(th.faint)));
+    } else {
+        c = c.child(body.child(arrows(a, &m.def, &spans)));
     }
     scroll(m, col().w_full().gap(8.0).child(nav(a, f.strftime("%B %Y").to_string())).child(c))
+}
+
+fn arrows(a: &App, d: &Def, spans: &[(u32, f32, f32)]) -> El {
+    let mut area = el().grow(1.0).h_full();
+    let mid = |row: usize| row as f32 * 42.0 + 20.0;
+    for (to, (id, start, _)) in spans.iter().enumerate() {
+        for on in crate::rel::blockers(a, d, *id) {
+            let Some((from, (_, _, end))) = spans.iter().enumerate().find(|x| x.1.0 == on) else { continue };
+            let late = *end > *start + 0.001;
+            let c = if late { a.th.label("red").1 } else { a.th.icon };
+            let (x, y, z) = (end.min(*start), mid(from), mid(to));
+            let across = el().absolute(0.0, if late { z } else { y }).left_frac(x).w_frac((end - start).abs()).h(1.5).fill(c);
+            let down = el().absolute(0.0, y.min(z)).left_frac(if late { *end } else { *start }).w(1.5).h((z - y).abs()).fill(c);
+            let dot = el().absolute(-3.0, z - 2.5).left_frac(*start).size(6.0, 6.0).radius(3.0).fill(c);
+            area = area.child(across).child(down).child(dot);
+        }
+    }
+    row().absolute(0.0, 0.0).w_full().h_full().child(el().w(200.0)).child(area)
 }
 
 fn chart(a: &App, m: &Me, g: &base::Groups) -> El {
@@ -840,6 +916,9 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
                 v.push(mi("date", "Date to use", "db:dates"));
             }
             v.push(mi("math", "New formula", "db:form"));
+            let tick = |k: &str, icon: &'static str| if m.def.named(k).is_empty() { icon } else { "tick" };
+            v.push(mi(tick("parent", "toggle"), "Sub-items", "db:subitems"));
+            v.push(mi(tick("blocked", "blocked"), "Dependencies", "db:deps"));
             v.push(mi("duplicate", "Duplicate view", "db:copy"));
             v.push(mi("export", "Save as CSV", "db:csv"));
             if m.def.looks.len() > 1 {
@@ -1054,9 +1133,21 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
             s.input("New row", "Name", "", &act, tx);
         }
         "newt" => s.input("New row", "Name", "", &format!("db:newt|{x}"), tx),
+        "subitems" => crate::rel::switch_link(s, tx, "parent", "parent"),
+        "deps" => {
+            let on = m.def.named("blocked").is_empty();
+            crate::rel::switch_link(s, tx, "blocked", "Blocked by");
+            let mut c = cols(s, &m);
+            if on && !c.iter().any(|p| p == "note.Blocked by") {
+                c.push("note.Blocked by".into());
+                change(s, tx, |v| v.put("order", Some(Y::L(c.into_iter().map(ys).collect()))));
+            }
+        }
+        "sub" => s.input("New sub-item", "Name", "", &format!("db:sub|{x}"), tx),
+        "parent" => crate::rel::pick(s, &x, m.def.named("parent"), "self", tx),
         "tmenu" | "tadd" | "tdef" | "tdrop" => template_menu(s, &m, id),
         "tput" | "tset" | "tdel" => {
-            let (mut l, mut def) = (templates(&m.def), template(&m.def));
+            let (mut l, mut def) = (templates(&m.def), m.def.named("default").to_string());
             match id {
                 "tput" => l.push(x),
                 "tset" => def = x,
@@ -1140,10 +1231,6 @@ fn wants(f: &Y, out: &mut Vec<(String, Val)>, folder: &mut Option<String>) {
     }
 }
 
-fn template(d: &Def) -> String {
-    d.mike("default").map_or(String::new(), |v| if let Y::S(t) = v { t.clone() } else { String::new() })
-}
-
 fn templates(d: &Def) -> Vec<String> {
     let Some(Y::L(l)) = d.mike("templates") else { return Vec::new() };
     l.iter().filter_map(|x| if let Y::S(t) = x { Some(t.clone()) } else { None }).collect()
@@ -1180,7 +1267,7 @@ fn with_props(body: String, ps: Vec<(String, Val)>) -> String {
 
 fn template_menu(s: &mut App, m: &Me, op: &str) {
     let have = templates(&m.def);
-    let def = template(&m.def);
+    let def = m.def.named("default").to_string();
     let item = |p: &str, act: &str| mi(if *p == def && matches!(act, "newt" | "tset") { "tick" } else { "template" }, if p.is_empty() { "Blank page" } else { stem(p) }, format!("db:{act}|{p}"));
     let v: Vec<MenuItem> = match op {
         "tadd" => s.templates().iter().filter(|n| !have.iter().any(|h| **h == *n.path)).map(|n| item(&n.path, "tput")).collect(),
@@ -1272,8 +1359,13 @@ pub fn answer(s: &mut App, op: &str, v: &str, tx: &mut Tx) {
                 put(s, &p, &x, Some(val.clone()), tx);
             }
         }
-        "new" => add(s, tx, &m, v, x.strip_prefix("note.").map(|k| (k.to_string(), Val::parse(&y))), &template(&m.def)),
+        "new" => add(s, tx, &m, v, x.strip_prefix("note.").map(|k| (k.to_string(), Val::parse(&y))), &m.def.named("default")),
         "newt" => add(s, tx, &m, v, None, &x),
+        "sub" => {
+            s.db_fold.remove(x.as_str());
+            let up = (m.def.named("parent").to_string(), crate::rel::link_to(s, &x));
+            add(s, tx, &m, v, Some(up), m.def.named("default"));
+        }
         _ => {}
     }
 }

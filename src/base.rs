@@ -630,6 +630,13 @@ impl Def {
         self.y.get("mike")?.get(k)
     }
 
+    pub fn named(&self, k: &str) -> &str {
+        match self.mike(k) {
+            Some(Y::S(t)) => t,
+            _ => "",
+        }
+    }
+
     pub fn col(&self, p: &str) -> Option<&Y> {
         self.mike("columns")?.get(p.strip_prefix("note.").unwrap_or(p))
     }

@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{Cursor, El, TextEdit, Tx, row, text};
@@ -6,7 +7,7 @@ use crate::app::{App, Ask};
 use crate::base::{self, Def, Y, map, s as ys};
 use crate::block::note_icon;
 use crate::grid::{Me, amend, cols, def_of, file_text, load, store};
-use crate::note::{Hit, Val, dir, set_prop, stem};
+use crate::note::{Hit, Note, Val, dir, set_prop, stem};
 use crate::theme::SMALL_M;
 
 fn id_cols(d: &Def) -> Vec<(String, u64)> {
@@ -98,7 +99,8 @@ pub fn target(a: &App, from: &str, link: &str) -> Option<Arc<str>> {
 pub fn toggle(s: &mut App, path: &str, key: &str, to: &str, tx: &mut Tx) {
     let old = links(s, path, key);
     let had = old.iter().any(|l| l.1.as_deref() == Some(to));
-    let mut v: Vec<String> = old.into_iter().filter(|l| l.1.as_deref() != Some(to)).map(|l| l.0).collect();
+    let one = def_of(s).is_some_and(|m| m.def.named("parent") == key);
+    let mut v: Vec<String> = old.into_iter().filter(|l| !one && l.1.as_deref() != Some(to)).map(|l| l.0).collect();
     if !had {
         v.push(format!("[[{}]]", s.ix.link_name(to)));
     }
@@ -152,9 +154,90 @@ pub fn other_side(s: &mut App, key: &str, tx: &mut Tx) {
     s.say(format!("{} now shows these links in \"{name}\"", stem(&to).trim_end_matches(".base")), tx);
 }
 
+pub fn tree(ids: &[u32], parent: impl Fn(u32) -> Option<u32>, folded: impl Fn(u32) -> bool) -> Vec<(u32, u16, bool)> {
+    let here: HashSet<u32> = ids.iter().copied().collect();
+    let mut kids: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut roots = Vec::new();
+    for id in ids {
+        match parent(*id).filter(|p| p != id && here.contains(p)) {
+            Some(p) => kids.entry(p).or_default().push(*id),
+            None => roots.push(*id),
+        }
+    }
+    let (mut out, mut seen) = (Vec::new(), HashSet::new());
+    for root in roots.iter().chain(ids) {
+        let mut stack = vec![(*root, 0u16, true)];
+        while let Some((id, depth, open)) = stack.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let under = kids.get(&id).map(Vec::as_slice).unwrap_or_default();
+            if open {
+                out.push((id, depth, !under.is_empty()));
+            }
+            let show = open && !folded(id);
+            stack.extend(under.iter().rev().map(|k| (*k, depth + 1, show)));
+        }
+    }
+    out
+}
+
+fn finished(n: &Note) -> bool {
+    ["status", "done"].iter().any(|k| n.prop(k).is_some_and(base::done))
+}
+
+pub fn blockers(a: &App, d: &Def, id: u32) -> Vec<u32> {
+    let k = d.named("blocked");
+    if k.is_empty() {
+        return Vec::new();
+    }
+    let mut v = base::At { ix: &a.ix, n: &a.ix.notes[id as usize], id, def: d, deep: 0 }.related(k);
+    v.retain(|i| *i != id);
+    v
+}
+
+pub fn waiting_on(a: &App, d: &Def, id: u32) -> Vec<u32> {
+    let mut v = blockers(a, d, id);
+    v.retain(|i| !finished(&a.ix.notes[*i as usize]));
+    v
+}
+
+pub fn link_to(a: &App, path: &str) -> Val {
+    Val::List(vec![format!("[[{}]]", a.ix.link_name(path))])
+}
+
+pub fn switch_link(s: &mut App, tx: &mut Tx, what: &str, key: &str) {
+    amend(s, tx, |y, _| {
+        let m = y.at("mike", Y::M(Vec::new()));
+        if m.get(what).is_some() {
+            return m.put(what, None);
+        }
+        m.put(what, Some(ys(key)));
+        let c = m.at("columns", Y::M(Vec::new()));
+        if c.get(key).is_none() {
+            c.put(key, Some(map(&[("type", "relation"), ("from", "self")])));
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sub_items_nest_fold_and_survive_loops() {
+        let up = |i: u32| match i {
+            2 => Some(1),
+            3 => Some(2),
+            4 => Some(9),
+            5 => Some(6),
+            6 => Some(5),
+            _ => None,
+        };
+        let ids = [1, 2, 3, 4, 5, 6];
+        assert_eq!(tree(&ids, up, |_| false), [(1, 0, true), (2, 1, true), (3, 2, false), (4, 0, false), (5, 0, true), (6, 1, true)]);
+        assert_eq!(tree(&ids, up, |i| i == 1), [(1, 0, true), (4, 0, false), (5, 0, true), (6, 1, true)]);
+    }
 
     #[test]
     fn ids_are_never_reused() {
