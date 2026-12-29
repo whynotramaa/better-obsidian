@@ -204,7 +204,13 @@ pub fn handle(a: &App, path: &Arc<str>, at: usize) -> El {
     let e = row().key(format!("grab{at}")).role("button").label("Move block").size(18.0, 18.0).radius(5.0).center().hover_fill(a.th.sunk).cursor(Cursor::Grab).child(a.th.icm("drag", 13.0, a.th.faint)).on_layout(move |s: &mut App, r| {
         s.tops.insert(at, r[1]);
     }).on_drag(move |s: &mut App, d, tx| s.drag_block(&p, at, d, tx));
-    if a.grab.is_some_and(|g| g.0 == at) { e } else { e.group_opacity(0.0, 1.0) }
+    if a.grab.is_some_and(|g| g.0 == at) {
+        e
+    } else if a.tops.get(&at).is_some_and(|y| (a.mouse[1] - y - 9.0).abs() < 15.0) {
+        e.group_opacity(0.0, 1.0)
+    } else {
+        e.opacity(0.0)
+    }
 }
 
 pub fn landing(a: &App) -> El {
