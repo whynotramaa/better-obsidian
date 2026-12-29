@@ -4,7 +4,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use serde_json::{Value, json};
 
-use crate::api;
+use crate::api::{self, How};
+use crate::server;
 use crate::bits::{self, Desk};
 use crate::mcp;
 use crate::note::{Hit, Index};
@@ -22,6 +23,7 @@ mike append NOTE TEXT         Add text to the end of a note
 mike write NOTE TEXT          Replace the text of a note
 mike export NOTE FILE         Save a note as .pdf, .docx or .html
 mike mcp [--write]            Let AI tools read the vault over MCP, and change it with --write
+mike serve [--port NUMBER]    Run the local API for other apps
 mike help                     Show this text
 
 --vault FOLDER sets the vault. Without it, Mike uses the folder you are in.
@@ -68,8 +70,11 @@ impl Store {
         self.refresh()?;
         let (mut value, write) = api::call(&self.ix, op, args)?;
         let Some(w) = write else { return Ok(value) };
-        let cmd = match self.ix.get(&w.path).filter(|_| !w.new) {
-            Some(n) => Cmd::Save { path: n.path.clone(), text: w.text, base: n.text.clone() },
+        let cmd = match self.ix.get(&w.path).filter(|_| w.how != How::New) {
+            Some(n) => {
+                let text = if w.how == How::Append { api::appended(&n.text, &w.text) } else { w.text };
+                Cmd::Save { path: n.path.clone(), text, base: n.text.clone() }
+            }
             None => Cmd::Create { path: w.path, text: w.text, open: true },
         };
         self.cmd.send(cmd).map_err(|e| e.to_string())?;
@@ -124,7 +129,15 @@ fn command(name: &str, rest: &[String], root: PathBuf) -> Result<(), String> {
     Ok(())
 }
 
-pub fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
+fn serve(root: PathBuf, port: u16) -> Result<(), String> {
+    let mut store = Store::open(root)?;
+    let (l, key) = (server::listen(port)?, server::key()?);
+    println!("Listening on http://127.0.0.1:{port}\nKey: {key}");
+    server::serve(l, key, Arc::default(), move |op: &str, args: &Value| store.run(op, args));
+    Ok(())
+}
+
+fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
     let i = args.iter().position(|a| a == name).filter(|i| i + 1 < args.len())?;
     args.remove(i);
     Some(args.remove(i))
@@ -134,12 +147,14 @@ pub fn run(args: &[String]) -> Option<i32> {
     let mut args = args.to_vec();
     let root = flag(&mut args, "--vault").map_or_else(|| ".".into(), PathBuf::from);
     let writes = args.iter().position(|a| a == "--write").map(|i| args.remove(i)).is_some();
+    let port = flag(&mut args, "--port").and_then(|p| p.parse().ok()).unwrap_or(server::PORT);
     let (name, rest) = args.split_first()?;
     let done = match name.as_str() {
         "help" | "--help" | "-h" => {
             println!("{HELP}");
             Ok(())
         }
+        "serve" => serve(root, port),
         "mcp" => Store::open(root).and_then(|mut s| mcp::serve(writes, |op, args| s.run(op, args))),
         n if n == "export" || api::OPS.iter().any(|o| o.name == n) => command(n, rest, root),
         _ => return None,

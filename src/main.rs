@@ -25,6 +25,7 @@ mod pad;
 mod pdf;
 mod rel;
 mod rules;
+mod server;
 mod tex;
 mod theme;
 mod ui;
@@ -63,6 +64,7 @@ fn setup(a: &mut App, w: Waker) {
         a.loading = true;
         a.send(vault::Cmd::Open(p));
     }
+    a.api_sync();
 }
 
 fn poll(a: &mut App, now: f64, tx: &mut Tx) -> bool {

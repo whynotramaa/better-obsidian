@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use rune::{AppHandle, ClipboardContent, FileDialogOptions, Image, ImageCache, Ke
 use serde::{Deserialize, Serialize};
 
 use crate::vim;
+use crate::{api, server};
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::lock::{self, Secret};
@@ -38,6 +40,7 @@ pub struct Settings {
     pub spell: bool,
     pub typewriter: bool,
     pub vim: bool,
+    pub api: bool,
     pub titles: bool,
     pub sort: String,
     pub slim: bool,
@@ -88,6 +91,7 @@ impl Default for Settings {
             spell: true,
             typewriter: false,
             vim: false,
+            api: false,
             titles: true,
             sort: "name".into(),
             slim: false,
@@ -317,6 +321,8 @@ pub struct App {
     pub folds: HashSet<u64>,
     pub db_fold: HashSet<Arc<str>>,
     pub vim: vim::Vim,
+    api: Option<(u16, Arc<AtomicBool>)>,
+    pub api_error: Option<String>,
     pub form: HashMap<String, TextEdit>,
     pub form_tried: bool,
     pub save_due: bool,
@@ -522,6 +528,8 @@ impl App {
             folds: HashSet::new(),
             db_fold: HashSet::new(),
             vim: vim::Vim::default(),
+            api: None,
+            api_error: None,
             form: HashMap::new(),
             form_tried: false,
             save_due: false,
@@ -2513,6 +2521,50 @@ impl App {
             self.undo.push((from.into(), to.into()));
             self.send(Cmd::Move { from: from.into(), to: to.into() });
         }
+    }
+
+    pub fn api_sync(&mut self) {
+        if !self.set.api {
+            if let Some((port, stop)) = self.api.take() {
+                stop.store(true, Ordering::Relaxed);
+                let _ = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port));
+            }
+            return;
+        }
+        self.api_error = None;
+        let Some(me) = self.me.clone().filter(|_| self.api.is_none()) else { return };
+        let port = std::env::var("MIKE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(server::PORT);
+        match server::listen(port).and_then(|l| Ok((l, server::key()?))) {
+            Ok((l, key)) => {
+                let stop = Arc::new(AtomicBool::new(false));
+                self.api = Some((port, stop.clone()));
+                std::thread::spawn(move || {
+                    server::serve(l, key, stop, move |op: &str, args: &serde_json::Value| {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let (op, args) = (op.to_string(), args.clone());
+                        me.update(move |a: &mut App, ui| drop(tx.send(a.api_run(&op, &args, ui))));
+                        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "Mike did not answer in time.".to_string())?
+                    });
+                });
+            }
+            Err(e) => {
+                self.set.api = false;
+                self.api_error = Some(e);
+            }
+        }
+    }
+
+    pub fn api_run(&mut self, op: &str, args: &serde_json::Value, tx: &mut Tx) -> Result<serde_json::Value, String> {
+        if self.root.is_none() {
+            return Err("Open a folder of notes in Mike first.".into());
+        }
+        let (value, write) = api::call(&self.ix, op, args)?;
+        match write {
+            Some(w) if w.how == api::How::New => self.send(Cmd::Create { path: w.path, text: w.text, open: false }),
+            Some(w) => self.change_text(&w.path, |old| if w.how == api::How::Append { api::appended(old, &w.text) } else { w.text.clone() }, tx),
+            None => {}
+        }
+        Ok(value)
     }
 
     pub fn open_vault(&mut self, p: PathBuf) {

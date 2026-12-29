@@ -6,7 +6,7 @@ use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyE
 use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, Row, SugKind, View, cap, mi, prop_icon, today};
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
-use crate::vim;
+use crate::{server, vim};
 use crate::note::{Hit, Note, Task, Val, date_in, dir, join, stem};
 use crate::theme::{Wt, ACCENTS, NAV, SMALL, SMALL_M, UI, UI_R, mono, ts};
 use crate::vault;
@@ -1286,6 +1286,18 @@ fn settings(a: &App) -> El {
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;
             s.cards.clear();
+        })))
+        .child(sect("Other apps"))
+        .child(setting(a, "Local API", a.api_error.as_deref().unwrap_or("Programs on this computer that have the key can read and change your notes."), switch(a, "Local API", s.api, |s| {
+            s.set.api = !s.set.api;
+            s.api_sync();
+        })))
+        .child(setting(a, "Key", "Give it only to programs you trust.", button(a, "apikey", "Copy key", false).on_press(|s: &mut App, tx: &mut Tx| match server::key() {
+            Ok(k) => {
+                tx.copy(k);
+                s.say("Key copied", tx);
+            }
+            Err(e) => s.say(e, tx),
         })))
         .child(sect("Shortcuts"));
     for (id, name, ..) in ACTIONS {

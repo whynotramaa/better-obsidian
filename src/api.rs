@@ -22,10 +22,17 @@ pub const OPS: [Op; 7] = [
     Op { name: "append", about: "Add text to the end of a note", args: &[("note", "Name or path of the note"), ("text", "Markdown")], writes: true },
 ];
 
+#[derive(Debug, PartialEq)]
+pub enum How {
+    New,
+    Replace,
+    Append,
+}
+
 pub struct Write {
     pub path: String,
     pub text: String,
-    pub new: bool,
+    pub how: How,
 }
 
 pub fn free(ix: &Index, name: &str) -> String {
@@ -46,7 +53,7 @@ fn open<'a>(ix: &'a Index, name: &str) -> Result<&'a Note, String> {
     if lock::sealed(&n.text) { Err(format!("\"{name}\" is locked.")) } else { Ok(n) }
 }
 
-fn appended(old: &str, more: &str) -> String {
+pub fn appended(old: &str, more: &str) -> String {
     let gap = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
     format!("{old}{gap}{}\n", more.trim_end_matches('\n'))
 }
@@ -54,7 +61,7 @@ fn appended(old: &str, more: &str) -> String {
 pub fn call(ix: &Index, op: &str, args: &Value) -> Result<(Value, Option<Write>), String> {
     let arg = |k: &str| args[k].as_str().unwrap_or("");
     let need = |k: &str| args[k].as_str().filter(|v| !v.is_empty()).ok_or_else(|| format!("\"{k}\" is needed."));
-    let write = |path: String, text: String, new: bool| Ok((json!({ "path": path }), Some(Write { path, text, new })));
+    let write = |path: String, text: String, how: How| Ok((json!({ "path": path }), Some(Write { path, text, how })));
     let value = match op {
         "list" => {
             let folder = join(arg("folder").trim_matches('/'), "");
@@ -80,14 +87,14 @@ pub fn call(ix: &Index, op: &str, args: &Value) -> Result<(Value, Option<Write>)
                 .flat_map(|n| n.tasks.iter().filter(|t| !t.done()).map(move |t| json!({ "path": &*n.path, "text": &*t.text, "due": &*t.due })))
                 .collect::<Vec<_>>()
         ),
-        "new" => return write(free(ix, need("name")?), arg("text").to_string(), true),
+        "new" => return write(free(ix, need("name")?), arg("text").to_string(), How::New),
         "write" => {
             let n = open(ix, need("note")?)?;
-            return write(n.path.to_string(), need("text")?.to_string(), false);
+            return write(n.path.to_string(), need("text")?.to_string(), How::Replace);
         }
         "append" => {
             let n = open(ix, need("note")?)?;
-            return write(n.path.to_string(), appended(&n.text, need("text")?), false);
+            return write(n.path.to_string(), need("text")?.to_string(), How::Append);
         }
         _ => return Err(format!("There is nothing called \"{op}\".")),
     };
@@ -122,7 +129,7 @@ mod tests {
     #[test]
     fn writes_are_planned_without_losing_text() {
         let w = run("append", json!({ "note": "Work/Plan", "text": "more\n\n" })).unwrap().1.unwrap();
-        assert_eq!((w.path.as_str(), w.text.as_str(), w.new), ("Work/Plan.md", "plan the trip\nmore\n", false));
+        assert_eq!((w.path.as_str(), appended("plan the trip", &w.text).as_str(), w.how), ("Work/Plan.md", "plan the trip\nmore\n", How::Append));
         assert_eq!(run("new", json!({ "name": "trip" })).unwrap().1.unwrap().path, "trip 2.md");
         assert_eq!(run("new", json!({ "name": "../a:b/.hidden" })).unwrap().1.unwrap().path, "a b/hidden.md");
         assert!(run("write", json!({ "note": "Nope", "text": "x" })).is_err());
