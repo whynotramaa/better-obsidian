@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +25,8 @@ use crate::vault::{self, Cmd, Event, Gone, Version};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(skip)]
+    pub damaged: bool,
     pub mode: u8,
     pub accent: usize,
     pub ui_font: String,
@@ -86,6 +88,7 @@ pub struct SavedTab {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            damaged: false,
             mode: 0,
             accent: 0,
             ui_font: "Matter VF".into(),
@@ -536,7 +539,12 @@ pub fn settings_file() -> PathBuf {
 }
 
 pub fn load_settings() -> Settings {
-    std::fs::read(settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    read_settings(&settings_file())
+}
+
+fn read_settings(f: &Path) -> Settings {
+    let Ok(b) = std::fs::read(f) else { return Settings::default() };
+    serde_json::from_slice(&b).unwrap_or_else(|_| Settings { damaged: std::fs::rename(f, f.with_extension("json.damaged")).is_ok(), ..Default::default() })
 }
 
 fn families(s: &str) -> Family {
@@ -3336,5 +3344,19 @@ impl App {
             None => l.remove(p),
         };
         self.store();
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    #[test]
+    fn a_damaged_settings_file_is_kept_aside() {
+        let d = std::env::temp_dir().join(format!("mike-set-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("settings.json");
+        std::fs::write(&f, "{oops").unwrap();
+        assert!(super::read_settings(&f).damaged && !f.exists());
+        assert_eq!(std::fs::read_to_string(d.join("settings.json.damaged")).unwrap(), "{oops");
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

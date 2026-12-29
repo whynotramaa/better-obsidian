@@ -71,6 +71,15 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/SourceSerif.ttf"),
 ];
 
+fn first_vault(set: &app::Settings) -> Option<PathBuf> {
+    let arg = std::env::args().skip(1).take_while(|x| !x.starts_with("--")).map(PathBuf::from).find(|p| p.is_dir());
+    arg.or_else(|| set.recents.iter().find(|p| p.is_dir()).cloned())
+}
+
+fn instance(vault: Option<PathBuf>) -> String {
+    vault.and_then(|p| p.canonicalize().ok()).map_or_else(|| "app.mike".into(), |p| format!("app.mike.{:x}", vault::hash(&p.to_string_lossy())))
+}
+
 fn setup(a: &mut App, w: Waker) {
     a.me = HANDLE.get().cloned();
     a.media.waker = Some(w.clone());
@@ -78,13 +87,14 @@ fn setup(a: &mut App, w: Waker) {
     if let Some(h) = a.me.clone() {
         remind::listen(h);
     }
-    let arg = std::env::args().skip(1).take_while(|x| !x.starts_with("--")).map(PathBuf::from).find(|p| p.is_dir());
-    let last = a.set.recents.iter().find(|p| p.is_dir()).cloned();
-    if let Some(p) = arg.or(last) {
+    if let Some(p) = first_vault(&a.set) {
         a.loading = true;
         a.send(vault::Cmd::Open(p));
     }
     a.api_sync();
+    if let Some(h) = a.me.as_ref().filter(|_| a.set.damaged) {
+        h.update(|s, tx| s.say("Your settings file was damaged. It is kept as settings.json.damaged", tx));
+    }
     a.add_fonts(None);
 }
 
@@ -115,9 +125,10 @@ fn main() {
     if let Some(code) = cli::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         std::process::exit(code);
     }
+    let set = app::load_settings();
     if !rune::is_headless() {
         rune::url_schemes([links::SCHEME]);
-        if !rune::single_instance("app.mike") {
+        if !rune::single_instance(&instance(first_vault(&set))) {
             return;
         }
     }
@@ -136,7 +147,7 @@ fn main() {
                 h.update(move |a: &mut App, tx| a.event(e, tx));
             }
         }));
-        App::new(tx, app::load_settings())
+        App::new(tx, set)
     })
     .app_id("mike")
     .on_open_url(|a, url, tx| a.open_link(url, tx))
