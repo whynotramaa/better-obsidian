@@ -165,6 +165,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("star", "Star or unstar", "star"),
         i("swap-icon", "Change icon", "icon"),
         i("image", "Cover picture", "cover"),
+        i("text", "Font, width and size", "face"),
         i("rename", "Rename", "rename"),
         i("moveto", "Move to folder", "move"),
         i("duplicate", "Duplicate", "duplicate"),
@@ -466,7 +467,7 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
 fn chips(a: &App, n: &Note, lock: bool) -> El {
     let th = &a.th;
     let mut r = row().w_full().flex_wrap().gap(8.0).center_y();
-    for (k, v) in n.props.iter().filter(|p| !crate::cover::KEYS.contains(&p.0.as_str()) && !matches!(p.0.as_str(), "icon" | "locked" | "title" | "order" | "position" | "cssclasses") && p.1 != Val::Null) {
+    for (k, v) in n.props.iter().filter(|p| !crate::cover::KEYS.contains(&p.0.as_str()) && !crate::face::KEYS.contains(&p.0.as_str()) && !matches!(p.0.as_str(), "icon" | "locked" | "title" | "order" | "position" | "cssclasses") && p.1 != Val::Null) {
         if let Some((_, _, e)) = a.prop_edit.as_ref().filter(|e| *e.0 == *n.path && e.1 == *k) {
             r = r.child(prop_field(a, k, e));
             continue;
@@ -571,13 +572,14 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
             go
         })
     };
+    a.face.set(crate::face::of(n));
     let mut head = col().w_full().gap(12.0).pb(18.0);
     if let Some(c) = crate::cover::view(a, n) {
         head = head.child(c);
     }
     let head = head.child(tile).child(title).child(chips(a, n, d.lock));
     let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { editor(a, cx, p) };
-    let wide = a.set.width + 64.0;
+    let wide = a.width() + 64.0;
     let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).child(body);
     c = c.child(el().key(format!("tail:{p}")).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
         if let Some(d) = s.docs.get_mut(&k4).filter(|d| d.mode != Mode::Read) {
@@ -603,6 +605,7 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     if !a.focus_mode {
         wrap = wrap.child(outline(a, p)).child(status(a, d));
     }
+    a.face.set(Default::default());
     wrap
 }
 
@@ -1731,6 +1734,24 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(inner.padding(24.0));
             let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
             overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
+        }
+        Ask::Face { path } => {
+            let now = a.ix.get(path).map(|n| crate::face::of(n)).unwrap_or_default();
+            let set = |p: &Arc<str>, k: &'static str, v: Option<Val>| {
+                let p = p.clone();
+                move |s: &mut App, tx: &mut Tx| s.set_prop(&p, k, v.clone(), tx)
+            };
+            let mut fonts = row().w_full().gap(8.0).flex_wrap().child(button(a, "font-default", "Default", now.family.is_none()).on_press(set(path, "font", None)));
+            for name in crate::app::BUILT_IN {
+                fonts = fonts.child(button(a, &format!("font-{name}"), name, now.family == Some(rune::tok::Family::intern(name))).on_press(set(path, "font", Some(Val::Text(name.into())))));
+            }
+            let choose = |key: &'static str, all: &'static [(&'static str, Option<f32>)], now: Option<f32>| {
+                let p = path.clone();
+                let items: Vec<(&str, bool)> = all.iter().map(|x| (x.0, x.1 == now)).collect();
+                seg(a, &items, move |s, i, tx| s.set_prop(&p, key, all[i].1.map(|v| Val::parse(&v.to_string())), tx), key)
+            };
+            let label = |t: &str| text(t.to_string()).font(SMALL_M).color(th.mut_);
+            overlay(a, w, h, 520.0, top, pad(col()).child(title("This note")).child(label("Font")).child(fonts).child(label("Size")).child(row().child(choose("size", &crate::face::SIZES, now.size))).child(label("Width")).child(row().child(choose("width", &crate::face::WIDTHS, now.width))), close)
         }
         Ask::Colour { key } => {
             let now = a.set.vaults.get(&a.vkey()).and_then(|v| v.colours.get(key)).cloned();

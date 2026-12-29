@@ -12,6 +12,7 @@ mod cover;
 mod comment;
 mod docx;
 mod editor;
+mod face;
 mod find;
 mod form;
 mod graph;

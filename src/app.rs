@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::vim;
 use crate::{api, import, plugin, server};
+use crate::face::Face;
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::lock::{self, Secret};
@@ -222,6 +223,7 @@ pub enum Ask {
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
     Colour { key: String },
+    Face { path: Arc<str> },
     Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
@@ -292,6 +294,7 @@ pub struct App {
     pub sidebar: bool,
     pub drawer: bool,
     pub resize: Option<(u64, f32, f32)>,
+    pub face: std::cell::Cell<Face>,
     pub cover_width: Rc<std::cell::Cell<f32>>,
     pub narrow: std::cell::Cell<bool>,
     pub tall: std::cell::Cell<f32>,
@@ -393,6 +396,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
     ("cover", "Cover picture", "image", ""),
+    ("face", "Font, width and size of this note", "text", ""),
     ("lock", "Lock or unlock editing", "lock", ""),
     ("encrypt", "Lock note with a password", "lock", ""),
     ("lock-now", "Lock now", "lock", ""),
@@ -478,7 +482,7 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("template", "Template", "", "template"),
 ];
 
-const BUILT_IN: [&str; 10] = ["Atkinson Hyperlegible Next", "Geist", "Geist Mono", "Hanken Grotesk", "Inter", "JetBrains Mono", "Literata", "Newsreader", "Schibsted Grotesk", "Source Serif 4"];
+pub const BUILT_IN: [&str; 10] = ["Atkinson Hyperlegible Next", "Geist", "Geist Mono", "Hanken Grotesk", "Inter", "JetBrains Mono", "Literata", "Newsreader", "Schibsted Grotesk", "Source Serif 4"];
 
 pub fn settings_file() -> PathBuf {
     vault::data_dir().join("settings.json")
@@ -519,6 +523,7 @@ impl App {
             sidebar: !set.slim,
             drawer: false,
             resize: None,
+            face: Default::default(),
             cover_width: Rc::new(std::cell::Cell::new(700.0)),
             narrow: Default::default(),
             tall: Default::default(),
@@ -603,7 +608,11 @@ impl App {
     }
 
     pub fn note_family(&self) -> Family {
-        families(&self.set.note_font)
+        self.face.get().family.unwrap_or_else(|| families(&self.set.note_font))
+    }
+
+    pub fn width(&self) -> f32 {
+        self.face.get().width.unwrap_or(self.set.width)
     }
 
     pub fn vkey(&self) -> String {
@@ -721,7 +730,7 @@ impl App {
     }
 
     pub fn px(&self) -> f32 {
-        self.set.size * self.big.get()
+        self.face.get().size.unwrap_or(self.set.size) * self.big.get()
     }
 
     pub fn name_of(&self, n: &Note) -> String {
@@ -1057,7 +1066,10 @@ impl App {
     }
 
     pub fn restyle(&mut self, p: &str) {
-        let (th, fonts, ix, key) = (self.th, self.fonts.clone(), self.ix.clone(), self.vkey());
+        let (th, mut fonts, ix, key) = (self.th, self.fonts.clone(), self.ix.clone(), self.vkey());
+        if let Some(size) = self.ix.get(p).and_then(|n| crate::face::of(n).size) {
+            fonts.size = size;
+        }
         let Some(d) = self.docs.get_mut(p) else { return };
         let mut sel = d.edit.range();
         let body = d.body();
@@ -2307,6 +2319,7 @@ impl App {
                 }
             }
             "cover" => crate::cover::choose(self, &me),
+            "face" => self.ask = Some(Ask::Face { path: me.into() }),
             "cover-pick" => crate::cover::pick(me, tx),
             "cover-off" => crate::cover::set(self, &me, None, tx),
             "cover-is" | "cover-move" => {

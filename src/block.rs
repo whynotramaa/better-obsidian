@@ -340,18 +340,18 @@ pub fn diagram_style(th: &Theme, wide: f32) -> rune_mermaid::DiagramStyle {
 }
 
 pub fn svg(a: &App, src: &str) -> Option<String> {
-    rune_mermaid::try_render_svg(src, &diagram_style(&a.th, a.set.width)).ok()
+    rune_mermaid::try_render_svg(src, &diagram_style(&a.th, a.width())).ok()
 }
 
 pub fn drawing(a: &App, src: &str) -> Option<(El, [f32; 2])> {
-    let mut st = diagram_style(&a.th, a.set.width);
+    let mut st = diagram_style(&a.th, a.width());
     st.max_width = 1e5;
     rune_mermaid::render_drawing(&decide(src, &a.th), &st, rune_mermaid::Hover::Off, a.th.text).map(|d| (d.el, d.size))
 }
 
 pub fn diagram(a: &App, src: &str, k: u64) -> Result<El, String> {
     use rune_mermaid::MermaidError as E;
-    let st = diagram_style(&a.th, a.set.width);
+    let st = diagram_style(&a.th, a.width());
     if let Err(e) = rune_mermaid::try_render(src, &st) {
         return Err(match e {
             E::Empty => "Write some Mermaid code to see a diagram.".into(),
@@ -365,7 +365,7 @@ pub fn diagram(a: &App, src: &str, k: u64) -> Result<El, String> {
         });
     }
     let (s, th) = (decide(src, &a.th), a.th);
-    Ok(memo(format!("mm{k}"), hash(src) ^ th.dark as u64 ^ a.set.width.to_bits() as u64, move || rune_mermaid::render(&s, &st).unwrap_or_else(el)))
+    Ok(memo(format!("mm{k}"), hash(src) ^ th.dark as u64 ^ a.width().to_bits() as u64, move || rune_mermaid::render(&s, &st).unwrap_or_else(el)))
 }
 
 fn decide(src: &str, th: &Theme) -> String {
@@ -489,7 +489,7 @@ fn math(a: &App, s: &str, _k: u64) -> El {
         return row().w_full().center().py(8.0).child(text(s.to_string()).font(mono(14.0, 22.0)).color(a.th.mut_).wrap());
     };
     let h = p.up + p.down;
-    let k = (a.set.width / p.w).min(1.0);
+    let k = (a.width() / p.w).min(1.0);
     row().w_full().center().py(6.0).child(el().role("img").label(s.to_string()).size(p.w * k, h * k).pixels_fit(&p.px, SurfaceFit::Fit))
 }
 
@@ -588,7 +588,7 @@ fn table(a: &App, t: &str, b: &Block, src: &Src) -> El {
 
 pub fn image_el(a: &App, img: &Image, w: Option<f32>, key: &str) -> El {
     let [iw, ih] = img.size().map_or([640.0, 360.0], |s| [s[0] as f32, s[1] as f32]);
-    let width = w.unwrap_or(iw).min(a.set.width);
+    let width = w.unwrap_or(iw).min(a.width());
     el().key(key.to_string()).w(width).max_w_full().aspect_ratio(iw / ih.max(1.0)).radius(12.0).fill(if img.is_ready() { a.th.panel } else { a.th.sunk }).pixels_fit(img.pixels(), SurfaceFit::Fit)
 }
 
@@ -675,14 +675,14 @@ fn picture(a: &App, img: &Image, size: Option<f32>, cap: &str, f: &str, src: &Sr
     let fs = f.to_string();
     let k = hash(f) ^ src.key;
     let natural = img.size().map_or(640.0, |s| s[0] as f32);
-    let width = a.resize.filter(|r| r.0 == k).map_or_else(|| size.unwrap_or(natural), |r| r.1).min(a.set.width);
+    let width = a.resize.filter(|r| r.0 == k).map_or_else(|| size.unwrap_or(natural), |r| r.1).min(a.width());
     let pic = image_el(a, img, Some(width), &format!("img{k}")).w_full().role("button").label(if cap.is_empty() { stem(f).to_string() } else { cap.to_string() }).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| {
         if fs.starts_with("http") { s.web(&fs, tx) } else { s.open(View::File(fs.clone()), true, tx) }
     });
     let (path, old) = (src.path.clone(), embed.to_string());
     let grip = el().key(format!("grip{k}")).role("slider").label("Resize picture").w(12.0).h_full().center().cursor(Cursor::ResizeEw).child(el().w(4.0).h(40.0).radius(2.0).fill(a.th.icon).group_opacity(0.0, 1.0)).on_drag(move |s: &mut App, d, tx| {
         let from = s.resize.filter(|r| r.0 == k).map_or(width, |r| r.2);
-        let now = (from + d.dx).clamp(60.0, s.set.width);
+        let now = (from + d.dx).clamp(60.0, s.width());
         s.resize = Some((k, now, from));
         if d.phase == rune::Phase::Up {
             s.resize = None;
