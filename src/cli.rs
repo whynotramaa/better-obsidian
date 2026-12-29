@@ -23,7 +23,7 @@ mike tasks                    List the tasks that are not done
 mike new NAME [TEXT]          Make a note
 mike append NOTE TEXT         Add text to the end of a note
 mike write NOTE TEXT          Replace the text of a note
-mike import PATH              Bring in notes from Notion, Evernote, Keep, Bear or files
+mike import PATH              Bring in notes from Notion, Evernote, Keep, Bear, Word or files
 mike export NOTE FILE         Save a note as .pdf, .docx or .html
 mike publish FOLDER [VAULT]   Make a website from notes with publish: true
                               --only DIR takes a folder of notes, --domain NAME writes CNAME

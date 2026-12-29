@@ -1517,6 +1517,7 @@ impl App {
         d.dirty = true;
         let (a, b) = d.edit.range();
         if a == b
+            && !d.edit.has_extra_carets()
             && d.edit.text[..a].ends_with('=')
             && let Some(v) = editor::sum_before(&d.edit.text, a)
         {
@@ -2061,6 +2062,14 @@ impl App {
             return true;
         }
         let Some(d) = self.docs.get_mut(p) else { return false };
+        if d.edit.has_extra_carets() && !ev.mods.alt {
+            if ev.key == Key::Escape {
+                d.edit.clear_extra_carets();
+                self.restyle(p);
+                return true;
+            }
+            return false;
+        }
         let plain = !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
         if plain && d.mode != Mode::Read && !self.set.vim && self.bar.is_none() && !self.focus_mode {
             let (a, b) = d.edit.range();
@@ -2738,6 +2747,27 @@ impl App {
                 if let (Some(p), Some((k, v))) = (self.note_path(), arg.split_once('=')) {
                     let v = (!v.is_empty()).then(|| Val::parse(v));
                     self.set_prop(&p, k, v, tx);
+                }
+            }
+            "flip-prop" => {
+                if let (Some(p), Some((k, v))) = (self.note_path(), arg.split_once('=')) {
+                    let mut now = self.ix.get(&p).and_then(|n| n.prop(k)).map(Val::items).unwrap_or_default();
+                    match now.iter().position(|x| x == v) {
+                        Some(i) => {
+                            now.remove(i);
+                        }
+                        None => now.push(v.trim().into()),
+                    }
+                    self.set_prop(&p, k, Some(Val::List(now)).filter(|v| !v.items().is_empty()), tx);
+                }
+            }
+            "add-item" => {
+                if let Some(p) = self.note_path() {
+                    let now = self.ix.get(&p).and_then(|n| n.prop(arg)).map(Val::items).unwrap_or_default();
+                    let mut e = TextEdit::new(if now.is_empty() { String::new() } else { format!("{}, ", now.join(", ")) });
+                    e.set_caret(e.text.len());
+                    self.prop_edit = Some((p, arg.into(), e));
+                    tx.focus_when_shown("prop", false);
                 }
             }
             "tag-rename" => {

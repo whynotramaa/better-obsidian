@@ -95,7 +95,7 @@ It was moved or deleted outside Mike.	Se movió o borró fuera de Mike.	Elle a �
 Broken links, notes with no links, and files no note uses.	Enlaces rotos, notas sin enlaces y archivos sin usar.	Liens cassés, notes sans liens et fichiers inutilisés.	Defekte Links, Notizen ohne Links und ungenutzte Dateien.	टूटे लिंक, बिना लिंक वाले नोट और बेकार फ़ाइलें।
 Boards and databases	Tableros y bases de datos	Tableaux et bases	Boards und Datenbanken	बोर्ड और डेटाबेस
 Inside notes	Dentro de las notas	Dans les notes	In Notizen	नोट के अंदर
-Inside PDFs	Dentro de los PDF	Dans les PDF	In PDFs	PDF के अंदर
+Inside PDFs and pictures	Dentro de los PDF y las imágenes	Dans les PDF et les images	In PDFs und Bildern	PDF और चित्रों के अंदर
 Actions	Acciones	Actions	Aktionen	क्रियाएँ
 Recent	Recientes	Récentes	Zuletzt	हाल के
 Nothing found	No se encontró nada	Aucun résultat	Nichts gefunden	कुछ नहीं मिला
@@ -806,7 +806,7 @@ Search your fonts	Buscar en tus fuentes	Chercher dans vos polices	Deine Schrifte
 Vim keys	Teclas Vim	Touches Vim	Vim-Tasten	Vim कुंजियाँ
 Normal, insert and visual modes in the note editor.	Modos normal, de inserción y visual en el editor de notas.	Modes normal, insertion et visuel dans l’éditeur de notes.	Normal-, Einfüge- und Visualmodus im Notizeditor.	नोट संपादक में सामान्य, प्रविष्टि और विज़ुअल मोड।
 Import notes	Importar notas	Importer des notes	Notizen importieren	नोट आयात करें
-Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages.	Notion, Evernote, Google Keep, Bear o una carpeta con archivos Markdown, de texto y páginas web.	Notion, Evernote, Google Keep, Bear, ou un dossier de fichiers Markdown, texte et pages web.	Notion, Evernote, Google Keep, Bear oder ein Ordner mit Markdown-, Text- und Webdateien.	Notion, Evernote, Google Keep, Bear, या Markdown, पाठ और वेब पेज का फ़ोल्डर।
+Notion, Evernote, Google Keep, Bear, Word files from OneNote, or a folder of Markdown, text and web pages.	Notion, Evernote, Google Keep, Bear, archivos Word de OneNote o una carpeta con archivos Markdown, de texto y páginas web.	Notion, Evernote, Google Keep, Bear, fichiers Word de OneNote, ou un dossier de fichiers Markdown, texte et pages web.	Notion, Evernote, Google Keep, Bear, Word-Dateien aus OneNote oder ein Ordner mit Markdown-, Text- und Webdateien.	Notion, Evernote, Google Keep, Bear, OneNote की Word फ़ाइलें, या Markdown, पाठ और वेब पेज का फ़ोल्डर।
 File	Archivo	Fichier	Datei	फ़ाइल
 Other apps	Otras aplicaciones	Autres applications	Andere Apps	दूसरे ऐप
 Local API	API local	API locale	Lokale API	स्थानीय API

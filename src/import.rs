@@ -180,6 +180,142 @@ fn evernote(xml: &str, under: &str, out: &mut Vec<Item>) -> Result<(), String> {
     Ok(())
 }
 
+fn word(bytes: &[u8], title: &str, under: &str, out: &mut Vec<Item>) -> Result<(), String> {
+    use roxmltree::{Document, Node};
+    let fail = |e: &dyn std::fmt::Display| trf("{} could not be read. {}", &[&title, &e]);
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| fail(&e))?;
+    let mut part = |n: &str| {
+        let mut b = Vec::new();
+        z.by_name(n).ok()?.take(ONE).read_to_end(&mut b).ok()?;
+        Some(b)
+    };
+    let mut xml = |n: &str| part(n).map(|b| String::from_utf8_lossy(&b).into_owned());
+    let (body, rels, nums) = (xml("word/document.xml").unwrap_or_default(), xml("word/_rels/document.xml.rels"), xml("word/numbering.xml"));
+    let empty = "<x/>".to_string();
+    let (rels, nums) = (rels.unwrap_or_else(|| empty.clone()), nums.unwrap_or(empty));
+    let doc = Document::parse(&body).map_err(|e| fail(&e))?;
+    let rels = Document::parse(&rels).map_err(|e| fail(&e))?;
+    let nums = Document::parse(&nums).map_err(|e| fail(&e))?;
+
+    fn attr<'a>(n: Node<'a, '_>, k: &str) -> Option<&'a str> {
+        n.attributes().find(|a| a.name() == k).map(|a| a.value())
+    }
+    fn tag<'a, 'i>(n: Node<'a, 'i>, k: &str) -> Option<Node<'a, 'i>> {
+        n.children().find(|c| c.tag_name().name() == k)
+    }
+    fn all<'a, 'i>(n: Node<'a, 'i>, k: &'static str) -> impl Iterator<Item = Node<'a, 'i>> {
+        n.descendants().filter(move |c| c.tag_name().name() == k)
+    }
+    fn over<'a, 'i>(n: Node<'a, 'i>, k: &str) -> Option<Node<'a, 'i>> {
+        n.ancestors().skip(1).find(|c| c.tag_name().name() == k)
+    }
+    let target = |id: &str| all(rels.root(), "Relationship").find(|r| attr(*r, "Id") == Some(id)).and_then(|r| attr(r, "Target"));
+    let bulleted = |num: &str, level: &str| {
+        let of = all(nums.root(), "num").find(|n| attr(*n, "numId") == Some(num)).and_then(|n| attr(tag(n, "abstractNumId")?, "val"));
+        let list = all(nums.root(), "abstractNum").find(|n| attr(*n, "abstractNumId") == of);
+        let step = list.and_then(|l| all(l, "lvl").find(|n| attr(*n, "ilvl") == Some(level)));
+        step.and_then(|l| attr(tag(l, "numFmt")?, "val")).is_none_or(|f| f == "bullet")
+    };
+    let mut pictures: Vec<(String, String)> = Vec::new();
+    let mut inline = |p: Node| {
+        let mut runs: Vec<(String, [bool; 3], Option<&str>)> = Vec::new();
+        for r in all(p, "r").filter(|r| over(*r, "p") == Some(p) && over(*r, "Fallback").is_none()) {
+            let on = |k: &str| tag(r, "rPr").and_then(|x| tag(x, k)).is_some_and(|x| !matches!(attr(x, "val"), Some("0" | "false")));
+            let look = [on("b"), on("i"), on("strike")];
+            let url = over(r, "hyperlink").and_then(|h| attr(h, "id")).and_then(target);
+            let mut t = String::new();
+            for c in r.descendants().filter(|c| over(*c, "r") == Some(r)) {
+                match c.tag_name().name() {
+                    "t" => t.push_str(c.text().unwrap_or("")),
+                    "tab" => t.push(' '),
+                    "br" | "cr" => t.push('\n'),
+                    "blip" => {
+                        if let Some(from) = attr(c, "embed").and_then(target) {
+                            let path = join(under, &format!("Attachments/{title} {}.{}", pictures.len() + 1, ext(from)));
+                            t.push_str(&format!("![[{path}]]"));
+                            pictures.push((from.trim_start_matches('/').trim_start_matches("word/").to_string(), path));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            match runs.last_mut().filter(|l| l.1 == look && l.2 == url) {
+                Some(l) => l.0.push_str(&t),
+                None => runs.push((t, look, url)),
+            }
+        }
+        let mut o = String::new();
+        for (t, look, url) in runs {
+            let core = t.trim();
+            if core.is_empty() {
+                o.push_str(&t);
+                continue;
+            }
+            let start = t.len() - t.trim_start().len();
+            let mut s = core.to_string();
+            for (on, m) in look.into_iter().zip(["**", "*", "~~"]) {
+                if on && !core.contains(['\n', '[']) {
+                    s = format!("{m}{s}{m}");
+                }
+            }
+            if let Some(u) = url {
+                s = format!("[{s}]({u})");
+            }
+            o.push_str(&format!("{}{s}{}", &t[..start], &t[start + core.len()..]));
+        }
+        o
+    };
+    let mut text = String::new();
+    let mut listed = false;
+    let mut counts: std::collections::HashMap<(&str, usize), usize> = std::collections::HashMap::new();
+    for n in doc.descendants().filter(|n| matches!(n.tag_name().name(), "p" | "tbl") && over(*n, "tbl").is_none() && over(*n, "Fallback").is_none()) {
+        if n.tag_name().name() == "tbl" {
+            for (i, r) in all(n, "tr").filter(|r| over(*r, "tbl") == Some(n)).enumerate() {
+                let cells: Vec<String> = r.children().filter(|c| c.tag_name().name() == "tc").map(|c| all(c, "p").map(&mut inline).filter(|t| !t.trim().is_empty()).collect::<Vec<_>>().join("<br>").replace('|', "\\|").replace('\n', "<br>")).collect();
+                text.push_str(&format!("{}| {} |\n", if i == 0 { "\n" } else { "" }, cells.join(" | ")));
+                if i == 0 {
+                    text.push_str(&format!("|{}\n", " --- |".repeat(cells.len())));
+                }
+            }
+            listed = false;
+            continue;
+        }
+        let line = inline(n);
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let look = tag(n, "pPr");
+        let style = look.and_then(|x| attr(tag(x, "pStyle")?, "val")).unwrap_or("").to_lowercase();
+        let level = if style == "title" { Some(1) } else { style.strip_prefix("heading").and_then(|x| x.trim().parse::<usize>().ok()).map(|x| x.clamp(1, 6)) };
+        let item = look.and_then(|x| tag(x, "numPr")).and_then(|x| Some((attr(tag(x, "numId")?, "val")?, tag(x, "ilvl").and_then(|l| attr(l, "val")).unwrap_or("0")))).filter(|x| x.0 != "0" && level.is_none());
+        if !(listed && item.is_some()) && !text.is_empty() {
+            text.push('\n');
+        }
+        listed = item.is_some();
+        match (level, item) {
+            (Some(l), _) => text.push_str(&format!("{} {}\n", "#".repeat(l), line.replace('\n', " "))),
+            (_, Some((num, at))) => {
+                let deep = at.parse().unwrap_or(0).min(8);
+                let pad = "    ".repeat(deep);
+                counts.retain(|k, _| k.0 != num || k.1 <= deep);
+                let n = counts.entry((num, deep)).or_default();
+                *n += 1;
+                let mark = if bulleted(num, at) { "-".to_string() } else { format!("{n}.") };
+                text.push_str(&format!("{pad}{mark} {}\n", line.replace('\n', &format!("\n{pad}  "))));
+            }
+            _ => text.push_str(&format!("{line}\n")),
+        }
+    }
+    for (from, path) in pictures {
+        if let Some(bytes) = part(&format!("word/{from}")) {
+            out.push(Item { path, bytes });
+        }
+    }
+    out.push(Item { path: join(under, &format!("{title}.md")), bytes: text.into_bytes() });
+    Ok(())
+}
+
 fn unused(path: String, taken: &mut HashSet<String>) -> String {
     let e = ext(&path);
     let (base, e) = if e.is_empty() { (path.as_str(), e) } else { (bare(&path), format!(".{e}")) };
@@ -194,6 +330,7 @@ fn unused(path: String, taken: &mut HashSet<String>) -> String {
 
 pub fn convert(items: Vec<Item>) -> Result<Vec<Item>, String> {
     let kept: HashSet<String> = items.iter().filter(|i| ext(&i.path) == "json").map(|i| bare(&i.path).to_string()).collect();
+    let words = !items.iter().any(|i| matches!(ext(&i.path).as_str(), "md" | "markdown" | "html" | "htm" | "enex" | "json"));
     let mut made = Vec::new();
     for i in items {
         let (kind, under) = (ext(&i.path), tidy(dir(&i.path)));
@@ -201,6 +338,7 @@ pub fn convert(items: Vec<Item>) -> Result<Vec<Item>, String> {
         let bundle = dir(&i.path).ends_with(".textbundle");
         match kind.as_str() {
             "enex" => evernote(&String::from_utf8_lossy(&i.bytes), &under, &mut made)?,
+            "docx" if words => word(&i.bytes, &clean(name), &under, &mut made)?,
             "json" if bundle => {}
             "json" => match serde_json::from_slice::<Value>(&i.bytes).ok().and_then(|v| keep(&v, name)) {
                 Some((title, text)) => made.push(Item { path: join(&under, &format!("{}.md", clean(&title))), bytes: text.into_bytes() }),

@@ -15,7 +15,7 @@ use rune::{Cursor, Drag, El, Image, Phase, ScrollPos, ScrollSource, ScrollSpec, 
 
 use crate::lang::{tr, trf};
 use crate::app::App;
-use crate::block::icon_btn;
+use crate::block::{icon_btn, is_image};
 use crate::theme::{SMALL, SMALL_M};
 use crate::ui::button;
 
@@ -118,6 +118,15 @@ pub fn page_texts(path: &Path) -> Vec<String> {
     pdf.pages().iter().map(|p| letters(p, &cache).s).collect()
 }
 
+fn has_text(f: &str) -> bool {
+    f.to_ascii_lowercase().ends_with(".pdf") || (is_image(f) && !f.to_ascii_lowercase().ends_with(".svg"))
+}
+
+fn image_text(path: &Path) -> Option<Vec<String>> {
+    let out = std::process::Command::new("tesseract").arg(path).arg("stdout").env("OMP_THREAD_LIMIT", "1").output().ok()?;
+    out.status.success().then(|| vec![String::from_utf8_lossy(&out.stdout).trim().to_string()])
+}
+
 fn stamp(path: &Path) -> Option<Stamp> {
     let m = std::fs::metadata(path).ok()?;
     Some((m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64, m.len()))
@@ -128,7 +137,8 @@ fn texts(path: &Path, cache: &Path, stamp: Stamp) -> Arc<Vec<String>> {
     if let Some(old) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<(Stamp, Vec<String>)>(&b).ok()).filter(|o| o.0 == stamp) {
         return Arc::new(old.1);
     }
-    let pages = page_texts(path);
+    let pages = if is_image(&path.to_string_lossy()) { image_text(path) } else { Some(page_texts(path)) };
+    let Some(pages) = pages else { return Arc::default() };
     if std::fs::create_dir_all(cache).is_ok()
         && let Ok(b) = serde_json::to_vec(&(stamp, &pages))
         && let Err(e) = crate::vault::write_atomic(&file, &b, true)
@@ -207,6 +217,9 @@ impl Reader {
     }
 
     pub fn jump(&self, file: &str, page: usize) {
+        if is_image(file) {
+            return;
+        }
         self.jumps.borrow_mut().push((view_key(0, file), file.to_string(), page));
     }
 
@@ -303,7 +316,8 @@ pub fn link(file: &str, page: usize, map: Affine, lines: &[[f32; 4]]) -> String 
 impl App {
     pub fn pdf_index(&mut self) {
         let Some(root) = self.root.clone() else { return };
-        let files: Vec<Arc<str>> = self.ix.files.iter().filter(|f| f.to_ascii_lowercase().ends_with(".pdf")).cloned().collect();
+        let mut files: Vec<Arc<str>> = self.ix.files.iter().filter(|f| has_text(f)).cloned().collect();
+        files.sort_by_key(|f| is_image(f));
         if self.reader.indexer.is_none() {
             self.reader.indexer = self.me.clone().map(|me| {
                 let (tx, rx) = channel::<(PathBuf, Vec<Arc<str>>)>();
@@ -317,6 +331,10 @@ impl App {
                         let (root, files) = job;
                         let mut all = PdfText::new();
                         for f in files {
+                            if is_image(&f) && !all.is_empty() && all.last().is_some_and(|x| !is_image(&x.0)) {
+                                let ready = all.clone();
+                                me.update(move |a, _| a.reader.text = Arc::new(ready));
+                            }
                             let path = root.join(&*f);
                             let Some(now) = stamp(&path) else { continue };
                             let t = known.get(&path).filter(|k| k.0 == now).map_or_else(|| texts(&path, &cache, now), |k| k.1.clone());

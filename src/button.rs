@@ -3,7 +3,7 @@ use rune::{El, Tx, row};
 use crate::lang::{tr, trf};
 use crate::app::{ACTIONS, App};
 use crate::block::Src;
-use crate::note::Val;
+use crate::note::{Val, stem};
 use crate::ui;
 
 #[derive(Debug, PartialEq)]
@@ -18,14 +18,14 @@ fn parse(body: &str) -> Spec<'_> {
     Spec { name: get("name"), kind: get("type"), action: get("action") }
 }
 
-pub fn block(a: &App, body: &str, src: &Src, k: u64) -> El {
+pub fn block(a: &App, body: &str, src: &Src, end: usize, k: u64) -> El {
     let spec = parse(body);
     let name = if spec.name.is_empty() { tr("Button") } else { spec.name };
     let (path, kind, action) = (src.path.clone(), spec.kind.to_lowercase(), spec.action.to_string());
-    row().w_full().child(ui::button(a, &format!("run{k}"), name, false).on_press(move |s: &mut App, tx: &mut Tx| run(s, &path, &kind, &action, tx)))
+    row().w_full().child(ui::button(a, &format!("run{k}"), name, false).on_press(move |s: &mut App, tx: &mut Tx| run(s, &path, end, &kind, &action, tx)))
 }
 
-fn run(a: &mut App, path: &str, kind: &str, action: &str, tx: &mut Tx) {
+fn run(a: &mut App, path: &str, end: usize, kind: &str, action: &str, tx: &mut Tx) {
     match kind {
         "link" if action.starts_with("[[") => a.follow(path, &format!("n:{}", action.trim_matches(['[', ']'])), false, tx),
         "link" => a.web(action, tx),
@@ -34,7 +34,10 @@ fn run(a: &mut App, path: &str, kind: &str, action: &str, tx: &mut Tx) {
             None => a.say(trf("Mike has no command called \"{}\"", &[&action]), tx),
         },
         "template" => match a.templates().iter().find(|n| a.name_of(n).eq_ignore_ascii_case(action)) {
-            Some(n) => a.act(&format!("use-template:{}", n.path), tx),
+            Some(n) => {
+                let new = a.fill(&n.text, stem(path));
+                a.change_text(path, |t| if t.is_char_boundary(end) { format!("{}\n\n{}\n\n{}", t[..end].trim_end(), new.trim(), t[end..].trim_start()) } else { t.into() }, tx);
+            }
             None => a.say(trf("There is no template called \"{}\"", &[&action]), tx),
         },
         "property" | "set property" => match action.split_once([':', '=']) {

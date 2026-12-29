@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
+use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, MultiCaretClick, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
 use crate::lang::{date, tr, trf, trn};
 use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, PALETTE, Row, SugKind, VaultSet, View, cap, mi, prop_icon, today};
@@ -484,6 +484,17 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
     if l == "status" || a.colour_of(&s).is_some() {
         return crate::grid::pill(a, &s);
     }
+    if let Val::List(items) = v
+        && !matches!(l.as_str(), "tags" | "tag" | "aliases")
+        && !s.contains("[[")
+    {
+        let labels = items.iter().enumerate().map(|(i, x)| {
+            let (bg, fg) = a.colour_of(x).unwrap_or((th.sunk, th.text));
+            let x1 = x.clone();
+            row().key(format!("item{k}{i}")).h(20.0).px(7.0).radius(6.0).center_y().fill(bg).child(text(x.clone()).font(SMALL_M).color(fg).truncate()).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("highlight", tr("Label colour"), format!("colour:{x1}"))], sel: 0 }))
+        });
+        return base.border(1.0, th.line).max_w(420.0).child(th.ic(prop_icon(k, Some(v)), 15.0)).child(text(format!("{}:", cap(k))).font(SMALL_M).color(th.text)).children(labels);
+    }
     let shown = if let Some(at) = crate::remind::stamp(&s).filter(|_| l == "reminder") { trf("Reminder: {}", &[&crate::remind::label(at)]) } else if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { tr("Yes") } else { tr("No") }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
     base.border(1.0, th.line).max_w(320.0).child(th.ic(prop_icon(k, Some(v)), 15.0)).child(text(if matches!(l.as_str(), "tags" | "tag") || date_in(&s).is_some() || matches!(v, Val::Bool(_)) || s.starts_with("[[") { shown } else { format!("{}: {shown}", cap(k)) }).font(SMALL_M).color(th.text).truncate())
 }
@@ -504,15 +515,22 @@ fn chips(a: &App, n: &Note, lock: bool) -> El {
             if let Val::Bool(b) = v1 {
                 return s.set_prop(&p, &k1, Some(Val::Bool(!b)), tx);
             }
-            if k1.eq_ignore_ascii_case("status") {
-                let mut seen: Vec<String> = Vec::new();
-                for n in &s.ix.notes {
-                    if let Some(v) = n.prop("status").map(Val::show).filter(|v| !v.is_empty() && !seen.contains(v)) {
-                        seen.push(v);
-                    }
+            let many = matches!(v1, Val::List(_));
+            let mut seen: Vec<String> = Vec::new();
+            let mut again = false;
+            for v in s.ix.notes.iter().filter_map(|n| n.prop(&k1)).flat_map(Val::items).filter(|v| !v.is_empty()) {
+                if seen.contains(&v) {
+                    again = true;
+                } else {
+                    seen.push(v);
                 }
-                let mut items: Vec<_> = seen.iter().take(12).map(|v| mi("", v, format!("set-prop:{k1}={v}"))).collect();
-                items.push(mi("edit-value", tr("Type another"), format!("new-prop:{k1}")));
+            }
+            let plain = matches!(v1, Val::Text(_) | Val::List(_)) && !matches!(k1.to_lowercase().as_str(), "tags" | "tag" | "aliases" | "reminder") && !seen.iter().any(|v| v.contains("[[") || v.chars().count() > 40 || date_in(v).is_some());
+            if k1.eq_ignore_ascii_case("status") || (plain && seen.len() <= 12 && (many || again)) {
+                let now = v1.items();
+                let act = if many { "flip-prop" } else { "set-prop" };
+                let mut items: Vec<_> = seen.iter().take(12).map(|v| mi(if now.contains(v) { "tick" } else { "" }, v, format!("{act}:{k1}={v}"))).collect();
+                items.push(mi("edit-value", tr("Type another"), if many { format!("add-item:{k1}") } else { format!("new-prop:{k1}") }));
                 items.push(mi("remove", tr("Remove"), format!("set-prop:{k1}=")));
                 s.menu = Some(Menu { key: Some(format!("chip{k1}")), at: [0.0; 4], items, sel: 0 });
                 return;
@@ -655,7 +673,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
     let sh = &d.sheet;
     let st = if d.mode == Mode::Source { mono(15.0, 25.0) } else { block::style(a) };
     let k: Arc<str> = d.path.clone();
-    let mut e = text_input(&d.edit, st).key(format!("edit:{p}")).label(tr("Note text")).return_inserts_newline(true).color(th.text).w_full().spans(sh.spans.to_vec()).spellcheck(a.set.spell).spellcheck_skip(sh.blocks.iter().filter(|b| matches!(b.kind, Kind::Code | Kind::Math)).map(|b| b.at.clone()));
+    let mut e = text_input(&d.edit, st).key(format!("edit:{p}")).label(tr("Note text")).return_inserts_newline(true).multi_caret_click(MultiCaretClick::Alt).color(th.text).w_full().spans(sh.spans.to_vec()).spellcheck(a.set.spell).spellcheck_skip(sh.blocks.iter().filter(|b| matches!(b.kind, Kind::Code | Kind::Math)).map(|b| b.at.clone()));
     if !sh.paint.hide.is_empty() {
         e = e.conceal(sh.paint.hide.iter().cloned());
     }
@@ -787,6 +805,9 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
 }
 
 fn press(s: &mut App, p: &str, ev: &rune::InputPress, tx: &mut Tx) -> bool {
+    if ev.mods().alt {
+        return false;
+    }
     let Some(d) = s.docs.get_mut(p) else { return false };
     let Some(g) = ev.glyph_offset() else { return false };
     d.placed = true;
@@ -1126,7 +1147,7 @@ fn search(a: &App) -> El {
         let name = f.rsplit('/').next().unwrap_or(f);
         let x = col().grow(1.0).min_w(0.0).child(marked(a, name, word, UI)).child(marked(a, found, word, SMALL).color(th.mut_).truncate());
         let (f1, page) = (f.clone(), *page);
-        c = c.child(row().key(format!("sp{f}:{page}")).role("link").label(trf("{}, page {}", &[&name, &page])).w_full().min_h(52.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(x).child(text(trf("Page {}", &[&page])).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| {
+        c = c.child(row().key(format!("sp{f}:{page}")).role("link").label(if block::is_image(f) { name.to_string() } else { trf("{}, page {}", &[&name, &page]) }).w_full().min_h(52.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(x).child(text(if block::is_image(f) { String::new() } else { trf("Page {}", &[&page]) }).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| {
             s.open(View::File(f1.to_string()), false, tx);
             s.reader.jump(&f1, page);
         }));
@@ -1430,7 +1451,7 @@ fn settings(a: &App) -> El {
         .child(setting(a, tr("New notes go in"), "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
         .child(setting(a, tr("Attachments go in"), tr("Pictures and files you add to a note are copied here."), choice("dir-files", if s.attach_dir.is_empty() { tr("Top of the vault").into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
         .child(setting(a, tr("Template for new notes"), tr("A folder can have its own. Right click the folder to set it."), choice("pick-template", if s.template.is_empty() { tr("None").into() } else { stem(&s.template).to_string() }, "pick-template")))
-        .child(setting(a, tr("Import notes"), tr("Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages."), row().gap(8.0).child(button(a, "impfile", tr("File"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", tr("Folder"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
+        .child(setting(a, tr("Import notes"), tr("Notion, Evernote, Google Keep, Bear, Word files from OneNote, or a folder of Markdown, text and web pages."), row().gap(8.0).child(button(a, "impfile", tr("File"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", tr("Folder"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
         .child(sect(tr("Sync")))
         .child(setting(a, tr("Keep devices in step"), tr("Through a shared folder or your own Git repository."), choice("sync-open", [tr("Off"), tr("Shared folder"), "Git"][a.sync_config().mode as usize].into(), "sync-page")))
         .child(sect("AI"))
@@ -1549,11 +1570,11 @@ fn finder(a: &App, w: f32, h: f32) -> El {
         }
     }
     if !f.pdfs.is_empty() {
-        l = l.child(sect(tr("Inside PDFs")));
+        l = l.child(sect(tr("Inside PDFs and pictures")));
     }
     for (p, page, found) in &f.pdfs {
         let name = p.rsplit('/').next().unwrap_or(p);
-        l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(text(name.to_string()).font(UI).color(th.text).truncate()).child(marked(a, found, word, SMALL).color(th.mut_).truncate()), text(trf("Page {}", &[&page])).font(SMALL).color(th.faint)));
+        l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(text(name.to_string()).font(UI).color(th.text).truncate()).child(marked(a, found, word, SMALL).color(th.mut_).truncate()), text(if block::is_image(p) { String::new() } else { trf("Page {}", &[&page]) }).font(SMALL).color(th.faint)));
         i += 1;
     }
     if !f.acts.is_empty() && !f.commands {

@@ -218,7 +218,10 @@ fn value(a: &App, p: &str, v: &Val) -> El {
     }
     match v {
         Val::Bool(b) => check(th, if *b { b'x' } else { b' ' }),
-        Val::List(l) => row().gap(5.0).min_w(0.0).children(l.iter().take(4).map(|x| row().h(24.0).px(8.0).radius(7.0).center_y().fill(th.sunk).child(text(pretty(&Val::Text(x.clone()))).font(SMALL_M).color(th.mut_).truncate()))),
+        Val::List(l) => row().gap(5.0).min_w(0.0).children(l.iter().take(4).map(|x| {
+            let (bg, fg) = a.colour_of(x).unwrap_or((th.sunk, th.mut_));
+            row().h(24.0).px(8.0).radius(7.0).center_y().fill(bg).child(text(pretty(&Val::Text(x.clone()))).font(SMALL_M).color(fg).truncate())
+        })),
         _ => text(pretty(v)).font(UI_R).color(th.mut_).truncate(),
     }
 }

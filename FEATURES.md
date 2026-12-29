@@ -4,7 +4,7 @@ Mike is a working name for a notes app that opens your Obsidian vault and keeps 
 
 **The intention:** almost everything Obsidian and Notion do, in one fast app, with your notes still in your own files.
 
-A ticked box works today. An empty box is still to build. Items marked "server" need an online service that someone has to run and pay for.
+A ticked box works today. An empty box is still to build.
 
 ## Vault and files
 
@@ -46,12 +46,12 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 33. Paste a link over selected text to turn it into a link
 - [x] 34. Copy a note or selection as Markdown, rich text or plain text
 - [x] 35. Fold headings and lists
-- [ ] 36. Several cursors, and find and replace in a note
+- [x] 36. Several cursors, and find and replace in a note
 - [x] 37. Slash menu for inserting any block
 - [x] 38. Drag a block by its handle to move it
 - [x] 39. Drag list items to reorder them, with everything under them
 - [x] 40. Turn one kind of block into another
-- [ ] 41. Select several blocks and move, copy or delete them together
+- [x] 41. Select several blocks and move, copy or delete them together
 - [x] 42. Spell check
 - [x] 43. Vim keys
 - [x] 44. Word count and reading time
@@ -74,19 +74,19 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 58. Mermaid code drawn as a diagram, updated as you type
 - [x] 59. Paste Mermaid code and get the diagram, with no extra step
 - [x] 60. Clear message when Mermaid code has a mistake
-- [ ] 61. Open a diagram full size, copy it as a picture, or save it as SVG
+- [x] 61. Open a diagram full size, copy it as a picture, or save it as SVG
 - [x] 62. Footnotes
 - [x] 63. Comments that only show while editing
-- [ ] 64. Images from the vault, with captions and sizes
-- [ ] 65. Resize an image by dragging, and click it to see it full size
+- [x] 64. Images from the vault, with captions and sizes
+- [x] 65. Resize an image by dragging, and click it to see it full size
 - [x] 66. Paste or drop an image straight into a note
 - [x] 67. Audio, video and PDF embeds
 - [x] 68. Record audio into a note
-- [ ] 69. Web links shown as a card with title and picture
+- [x] 69. Web links shown as a card with title and picture
 - [x] 70. Sums that work themselves out as you type, such as `120 * 4 =`
 - [x] 71. Table of contents block
-- [ ] 72. Buttons that insert a template or change a property
-- [ ] 73. Icon and cover picture for a note
+- [x] 72. Buttons that insert a template or change a property
+- [x] 73. Icon and cover picture for a note
 - [x] 74. Icon picker with emoji, and your own pictures as icons
 - [x] 75. Show a note as slides
 
@@ -94,7 +94,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 - [x] 76. Properties at the top of a note, shown as a clean list
 - [x] 77. Edit properties with proper fields for text, numbers, dates, lists and checkboxes
-- [ ] 78. Status, select and multi-select properties with colors
+- [x] 78. Status, select and multi-select properties with colors
 - [x] 79. Link, email, phone and file properties
 - [x] 80. Rename or change the type of a property across the vault
 - [x] 81. Page listing every property in use
@@ -107,18 +107,18 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 85. Click a link to a missing note to create it
 - [x] 86. Choose whether links open in the same tab or a new one
 - [x] 87. Backlinks at the end of a note, with the sentence around each link
-- [ ] 88. Mentions of a note's name that are not links yet
+- [x] 88. Mentions of a note's name that are not links yet
 - [x] 89. Outgoing links, and a list of broken ones
 - [x] 90. Show another note, or part of it, inside a note, and edit it there
 - [x] 91. Links to a single block
 - [x] 92. Preview a note by hovering over its link
-- [ ] 93. Hover card for web links, with title, text and picture
+- [x] 93. Hover card for web links, with title, text and picture
 - [x] 94. Hover over a footnote or tag to see what is behind it
 - [x] 95. Notes inside notes, with the path shown at the top
 - [x] 96. Outline of the current note
 - [x] 97. Focus on one heading or list item and hide the rest
 - [x] 98. Graph of the whole vault
-- [ ] 99. Graph around the current note
+- [x] 99. Graph around the current note
 
 ## Find
 
@@ -130,7 +130,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 105. Pick an icon and color for a tag, and pin it to the sidebar
 - [x] 106. Rename a tag everywhere
 - [x] 107. Search and replace across the vault
-- [ ] 108. Search text inside PDFs and images
+- [x] 108. Search text inside PDFs and images (images need `tesseract` installed)
 - [x] 109. Highlight a PDF and link to the highlight from a note
 - [x] 110. Search by meaning, running on your computer
 
@@ -153,12 +153,12 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 ## Look
 
 - [x] 124. Light and dark mode that follow the system
-- [ ] 125. Separate fonts for the interface, headings, note text and code
+- [x] 125. Separate fonts for the interface, headings, note text and code
 - [x] 126. Ten fonts built in
-- [ ] 127. Use any font on your computer, or add a font file
+- [x] 127. Use any font on your computer, or add a font file
 - [x] 128. Text size, line spacing and line width
-- [ ] 129. Accent color and eight label colors
-- [ ] 130. Different font, width and size for a single note
+- [x] 129. Accent color and eight label colors
+- [x] 130. Different font, width and size for a single note
 - [x] 131. Themes you can save and share
 - [x] 132. Obsidian CSS snippets, for the colors and fonts they set
 
@@ -219,9 +219,6 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 ## Working with other people
 
 - [x] 175. Comments on a line or a whole note
-- [ ] 176. Share a note or folder, and choose who can view, comment or edit (server)
-- [ ] 177. Edit a note together, live (server)
-- [ ] 178. Notifications for mentions and comments (server)
 
 ## AI, off by default
 
@@ -235,7 +232,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 ## Import, export and publish
 
-- [ ] 186. Import from Notion, Evernote, Apple Notes, OneNote, Google Keep and Bear
+- [x] 186. Import from Notion, Evernote, Apple Notes, OneNote (saved as Word files), Google Keep and Bear
 - [x] 187. Export to PDF, HTML and Word
 - [x] 188. Publish chosen notes as a website, with search and your own domain
 
@@ -244,22 +241,22 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 189. Plugins that run in a sandbox and ask before reading files
 - [x] 190. Command-line tool
 - [x] 191. Local API for other apps
-- [ ] 192. Links that open a note from other apps
+- [x] 192. Links that open a note from other apps
 
 ## Platforms and trust
 
 - [x] 193. Linux
-- [ ] 194. macOS and Windows
-- [ ] 195. iPhone and Android
 - [x] 196. Update checks, off by default, with a link to the download
-- [ ] 197. Works fully offline, with no account and no tracking
-- [ ] 198. Notes cannot run scripts, and the app cannot read outside the vault
+- [x] 197. Works fully offline, with no account and no tracking
+- [x] 198. Notes cannot run scripts, and the app cannot read outside the vault
 - [ ] 199. Full keyboard and screen reader use
 - [x] 200. Smooth with 50,000 notes
 - [x] 201. One executable file that runs the whole app, with nothing else to install
 
 ## What is left out
 
+- Sharing notes, editing together and mention notifications, because they need an online server.
+- macOS, Windows, iPhone and Android. Mike is for Linux.
 - Obsidian's community plugins will not run in Mike, because they depend on Obsidian's private code. The list above covers what the popular ones do.
 - Notion's company features: single sign-on, admin controls and audit logs.
 - Notion Mail, Notion Calendar and the template marketplace.
