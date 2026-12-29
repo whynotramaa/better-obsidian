@@ -51,7 +51,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 38. Drag a block by its handle to move it
 - [x] 39. Drag list items to reorder them, with everything under them
 - [x] 40. Turn one kind of block into another
-- [x] 41. Select several blocks and move, copy or delete them together
+- [ ] 41. Select several blocks and move, copy or delete them together
 - [x] 42. Spell check
 - [x] 43. Vim keys
 - [x] 44. Word count and reading time
