@@ -336,6 +336,12 @@ pub fn svg(a: &App, src: &str) -> Option<String> {
     rune_mermaid::try_render_svg(src, &diagram_style(&a.th, a.set.width)).ok()
 }
 
+pub fn drawing(a: &App, src: &str) -> Option<(El, [f32; 2])> {
+    let mut st = diagram_style(&a.th, a.set.width);
+    st.max_width = 1e5;
+    rune_mermaid::render_drawing(&decide(src, &a.th), &st, rune_mermaid::Hover::Off, a.th.text).map(|d| (d.el, d.size))
+}
+
 pub fn diagram(a: &App, src: &str, k: u64) -> Result<El, String> {
     use rune_mermaid::MermaidError as E;
     let st = diagram_style(&a.th, a.set.width);
@@ -418,7 +424,7 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
                 head.child(seg(a, &[("Diagram", !as_code), ("Code", as_code)], move |s: &mut App, i, _| {
                     if i == 1 { s.code_view.insert(k); } else { s.code_view.remove(&k); }
                 }, &format!("dv{k}")))
-                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone() })))
+                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone(), k: 1.0, pan: [0.0; 2], last: [0.0; 2] })))
             }
             Err(_) => head,
         }

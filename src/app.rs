@@ -218,7 +218,7 @@ pub enum Ask {
     Text { title: String, label: String, edit: TextEdit, act: String },
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
-    Zoom { src: String },
+    Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
     Keys { id: String },

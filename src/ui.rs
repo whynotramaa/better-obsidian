@@ -1337,6 +1337,12 @@ pub fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl
     )
 }
 
+fn zoom_diagram(s: &mut App, by: f32) {
+    if let Some(Ask::Zoom { k, .. }) = &mut s.ask {
+        *k = (*k * by).clamp(0.25, 8.0);
+    }
+}
+
 fn palette_top(h: f32) -> f32 {
     (h * 0.1).max(16.0)
 }
@@ -1702,10 +1708,27 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
             overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
         }
-        Ask::Zoom { src } => {
+        Ask::Zoom { src, k, pan, .. } => {
             let (s, s2) = (src.clone(), src.clone());
-            let d = block::diagram(a, src, vault::hash(src) ^ 99).unwrap_or_else(|e| text(e).font(UI_R));
-            overlay(a, w, h, w - 80.0, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(el().key("zoomed").w_full().h(h - 150.0).scroll(ScrollSpec::default()).child(row().w_full().padding(30.0).center().child(d))), close)
+            let (width, height) = ((w - 80.0).min(w - 24.0), h - 150.0);
+            let shown = block::drawing(a, src).map_or_else(
+                || text("This diagram cannot be shown").font(UI_R),
+                |(d, [dw, dh])| {
+                    let fit = ((width - 60.0) / dw).min((height - 60.0) / dh);
+                    el().absolute((width - dw) / 2.0 + pan[0], (height - dh) / 2.0 + pan[1]).size(dw, dh).child(d).scale(fit * k)
+                },
+            );
+            let view = el().key("zoomed").w_full().h(height).clip_rounded(0.0).cursor(Cursor::Grab).child(shown).on_wheel(|s: &mut App, w, _| {
+                zoom_diagram(s, (w.dy * 0.0025).exp());
+                true
+            }).on_drag(|s: &mut App, d, _| {
+                if let Some(Ask::Zoom { pan, last, .. }) = &mut s.ask {
+                    *pan = [pan[0] + d.dx - last[0], pan[1] + d.dy - last[1]];
+                    *last = if d.phase == rune::Phase::Up { [0.0; 2] } else { [d.dx, d.dy] };
+                }
+            });
+            let step = |icon: &str, label: &str, by: f32| icon_btn(a, icon, label, label).on_press(move |s: &mut App| zoom_diagram(s, by));
+            overlay(a, w, h, width, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(step("minus", "Zoom out", 0.8)).child(row().w(44.0).justify_center().child(text(format!("{:.0}%", k * 100.0)).font(SMALL).color(th.mut_))).child(step("add", "Zoom in", 1.25)).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(view), close)
         }
     }
 }
