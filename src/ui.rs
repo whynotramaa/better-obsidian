@@ -212,7 +212,7 @@ fn tree_row(a: &App, r: &Row) -> El {
         }
         e.label(stem(&path).to_string()).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("toggle-dir:{p1}"), tx)).on_secondary_press(move |s: &mut App, p, _| {
             let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
-            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", tr("New note here"), "new"), i("newfolder", tr("New folder inside"), "new-folder"), i("database", tr("Database of this folder"), "new-base"), i("canvas", tr("New canvas here"), "new-canvas"), i("drawing", tr("New drawing here"), "new-drawing"), i("swap-icon", tr("Change icon"), "icon"), i("template", tr("Template for new notes"), "pick-template"), i("rename", tr("Rename"), "rename"), i("moveto", tr("Move to folder"), "move"), i("reveal", tr("Show in file manager"), "reveal"), i("to-trash", tr("Move to trash"), "delete")], sel: 0 });
+            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", tr("New note here"), "new"), i("newfolder", tr("New folder inside"), "new-folder"), i("database", tr("Database of this folder"), "new-base"), i("canvas", tr("New canvas here"), "new-canvas"), i("drawing", tr("New drawing here"), "new-drawing"), i("swap-icon", tr("Change icon"), "icon"), i("template", tr("Template for new notes"), "pick-template"), i("export-html", tr("Publish as a website"), "publish"), i("rename", tr("Rename"), "rename"), i("moveto", tr("Move to folder"), "move"), i("reveal", tr("Show in file manager"), "reveal"), i("to-trash", tr("Move to trash"), "delete")], sel: 0 });
         })
     } else {
         let Some(n) = r.note.and_then(|i| a.ix.notes.get(i as usize)) else {

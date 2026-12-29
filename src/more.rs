@@ -346,7 +346,7 @@ fn btn(a: &App, key: &str, t: &str, sub: &str, main: bool) -> El {
     if sub.is_empty() { b } else { b.child(text(sub.to_string()).font(SMALL).color(if main { th.onacc.alpha(0.7) } else { th.mut_ })) }
 }
 
-const CSS: &str = "body{max-width:720px;margin:48px auto;padding:0 24px;font:17px/1.65 system-ui,sans-serif;color:#232220;background:#fbfaf9}h1,h2,h3{line-height:1.25;letter-spacing:-.01em}pre{background:#f1f0ee;padding:14px 16px;border-radius:12px;overflow:auto}code{font-size:.9em}blockquote{margin:1em 0;padding:2px 18px;border-left:3px solid #d9d7d3}table{border-collapse:collapse}td,th{border:1px solid #e3e1dd;padding:6px 12px;text-align:left}img{max-width:100%}a{color:inherit}@media(prefers-color-scheme:dark){body{color:#ececee;background:#2b2c30}pre{background:#232428}blockquote,td,th{border-color:#44464c}}@media print{body{margin:0 auto;background:none;color:#000}}";
+pub const CSS: &str = "body{max-width:720px;margin:48px auto;padding:0 24px;font:17px/1.65 system-ui,sans-serif;color:#232220;background:#fbfaf9}h1,h2,h3{line-height:1.25;letter-spacing:-.01em}pre{background:#f1f0ee;padding:14px 16px;border-radius:12px;overflow:auto}code{font-size:.9em}blockquote{margin:1em 0;padding:2px 18px;border-left:3px solid #d9d7d3}table{border-collapse:collapse}td,th{border:1px solid #e3e1dd;padding:6px 12px;text-align:left}img{max-width:100%}a{color:inherit}@media(prefers-color-scheme:dark){body{color:#ececee;background:#2b2c30}pre{background:#232428}blockquote,td,th{border-color:#44464c}}@media print{body{margin:0 auto;background:none;color:#000}}";
 
 fn pictures(a: &Desk, from: &str, t: &str) -> String {
     let mut o = String::new();

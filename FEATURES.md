@@ -237,7 +237,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 - [ ] 186. Import from Notion, Evernote, Apple Notes, OneNote, Google Keep and Bear
 - [x] 187. Export to PDF, HTML and Word
-- [ ] 188. Publish chosen notes as a website, with search and your own domain (server)
+- [x] 188. Publish chosen notes as a website, with search and your own domain
 
 ## Extending it
 

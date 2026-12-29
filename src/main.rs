@@ -35,6 +35,7 @@ mod pad;
 mod pdf;
 mod plugin;
 mod reader;
+mod publish;
 mod rel;
 mod remind;
 mod rules;

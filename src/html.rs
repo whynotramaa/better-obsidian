@@ -262,7 +262,14 @@ pub fn inline(s: &str) -> String {
             Ink::Mark => ("<mark>".into(), "</mark>"),
             Ink::Code => ("<code>".into(), "</code>"),
             Ink::Under => ("<u>".into(), "</u>"),
-            Ink::Link | Ink::Url => (format!("<a href=\"{}\">", escape(&s[t.dest.clone()])), "</a>"),
+            Ink::Link | Ink::Url => {
+                let to = &s[t.dest.clone()];
+                let scheme = to.trim_start_matches(['<', ' ']).split(['/', '?', '#']).next().and_then(|x| x.split_once(':')).map(|x| x.0.to_ascii_lowercase());
+                if scheme.is_some_and(|x| !["http", "https", "mailto", "tel"].contains(&x.as_str())) {
+                    continue;
+                }
+                (format!("<a href=\"{}\">", escape(to)), "</a>")
+            }
             Ink::Wiki => (format!("<a class=\"note\" href=\"{}.html\">", escape(s[t.dest.clone()].split('#').next().unwrap_or(""))), "</a>"),
             Ink::Color => (format!("<span style=\"color:{}\">", escape(&s[t.dest.clone()])), "</span>"),
             Ink::Back => (format!("<mark style=\"background:{}\">", escape(&s[t.dest.clone()])), "</mark>"),

@@ -472,6 +472,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("export-pdf", "Save note as PDF", "file", ""),
     ("export-docx", "Save note as a Word document", "note", ""),
     ("export-html", "Save note as a web page", "export-html", ""),
+    ("publish", "Publish as a website", "export-html", ""),
     ("graph", "Open Graph", "graph", "ctrl+g"),
     ("starred", "Open Starred", "star", ""),
     ("tags", "Open Tags", "tags", ""),
@@ -2162,6 +2163,7 @@ impl App {
             "new-base" => crate::grid::fresh(self, arg, tx),
             "new-root" => self.create("Untitled", None, tx),
             "new-folder" => self.input(tr("New folder"), tr("Name"), "", &format!("mkdir:{arg}"), tx),
+            "publish" => self.input(tr("Publish as a website"), tr("Your domain (optional)"), "", &format!("publish-to:{arg}"), tx),
             "today" => self.daily(today(), tx),
             "search" => self.open(View::Search(arg.into()), false, tx),
             "replace-all" => {
@@ -2702,11 +2704,12 @@ impl App {
             Some(Ask::Text { edit, act, .. }) => {
                 let v = edit.text.trim().to_string();
                 let (id, arg) = act.split_once(':').unwrap_or((&act, ""));
-                if v.is_empty() && !arg.starts_with("prefix|") && !arg.starts_with("formhelp|") {
+                if v.is_empty() && id != "publish-to" && !arg.starts_with("prefix|") && !arg.starts_with("formhelp|") {
                     return;
                 }
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
+                    "publish-to" => crate::publish::choose(self, arg.to_string(), v, tx),
                     "remind-at" => crate::remind::set(self, arg, &v, tx),
                     "layout-name" => self.act(&format!("layout-save:{v}"), tx),
                     "theme-name" => self.act(&format!("theme-save:{v}"), tx),
