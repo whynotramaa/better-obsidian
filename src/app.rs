@@ -154,6 +154,7 @@ pub struct Doc {
     pub finds: Vec<R>,
     pub head: Option<(usize, String)>,
     pub focused: bool,
+    pub placed: bool,
     pub lock: bool,
     pub secret: Option<Arc<Secret>>,
 }
@@ -1015,6 +1016,7 @@ impl App {
             finds: Vec::new(),
             head: None,
             focused: false,
+            placed: false,
             lock,
             secret,
         };
@@ -1154,7 +1156,7 @@ impl App {
         match k {
             "u" => self.web(v, tx),
             "t" => self.open(View::Tag(v.into()), new, tx),
-            "k" => self.remarks = Some(self.remarks.take().unwrap_or_default()),
+            "k" => crate::comment::show(self, from, v, tx),
             "f" => {
                 if let Some(d) = self.docs.get_mut(from)
                     && let Some(i) = d.edit.text.find(&format!("[^{v}]:"))
@@ -1389,6 +1391,7 @@ impl App {
 
     pub fn moved(&mut self, p: &str, tx: &mut Tx) {
         let Some(d) = self.docs.get_mut(p) else { return };
+        d.placed |= d.edit.focus > d.body();
         let l = editor::line_of(&d.edit.text, d.edit.focus);
         let same = d.head.as_ref().is_some_and(|h| h.0 == l.start);
         if !same {

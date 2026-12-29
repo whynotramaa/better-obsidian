@@ -703,8 +703,9 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
 }
 
 fn press(s: &mut App, p: &str, ev: &rune::InputPress, tx: &mut Tx) -> bool {
-    let Some(d) = s.docs.get(p) else { return false };
+    let Some(d) = s.docs.get_mut(p) else { return false };
     let Some(g) = ev.glyph_offset() else { return false };
+    d.placed = true;
     if ev.clicks() > 1 || ev.mods().shift {
         return false;
     }

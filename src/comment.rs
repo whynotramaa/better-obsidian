@@ -22,6 +22,7 @@ pub struct Side {
     target: Option<usize>,
     reply: Option<(usize, TextEdit)>,
     done: bool,
+    shown: Option<String>,
 }
 
 pub fn threads(t: &str) -> Vec<Thread> {
@@ -137,8 +138,19 @@ fn send_reply(a: &mut App, path: &str, tx: &mut Tx) {
     }
 }
 
+pub fn show(a: &mut App, path: &str, id: &str, tx: &mut Tx) {
+    let done = a.docs.get(path).is_some_and(|d| threads(&d.edit.text).iter().any(|x| x.done && x.id.as_deref() == Some(id)));
+    let s = a.remarks.get_or_insert_default();
+    s.done |= done;
+    s.shown = Some(id.into());
+    tx.scroll_into_view(format!("said-{id}"));
+}
+
 pub fn on_line(a: &mut App, tx: &mut Tx) {
     let Some(d) = a.doc() else { return };
+    if !d.placed {
+        return a.say("Click the line you want to comment on first", tx);
+    }
     let at = d.edit.focus.max(d.body());
     let s = a.remarks.get_or_insert_default();
     s.target = Some(at);
@@ -173,7 +185,11 @@ fn input_with(a: &App, e: &TextEdit, key: &str, hint: &str, pick: fn(&mut App) -
 
 fn card(a: &App, s: &Side, path: &str, t: &str, n: usize, x: &Thread) -> El {
     let th = &a.th;
-    let mut c = col().w_full().padding(12.0).gap(8.0).radius(12.0).border(1.0, th.line).fill(if x.done { th.panel } else { th.raise });
+    let shown = x.id.is_some() && x.id == s.shown;
+    let mut c = col().w_full().padding(12.0).gap(8.0).radius(12.0).border(1.0, if shown { th.acc } else { th.line }).fill(if x.done { th.panel } else { th.raise });
+    if let Some(id) = &x.id {
+        c = c.key(format!("said-{id}"));
+    }
     let place = x.id.as_deref().map(|id| anchor(t, id).map_or_else(|| "Line removed".to_string(), |r| quoted(t, r)));
     let (p, id) = (path.to_string(), x.id.clone());
     let head = row().w_full().h(20.0).gap(8.0).center_y().child(th.ic(if x.id.is_some() { "comment" } else { "note" }, 14.0)).child(text(place.unwrap_or_else(|| "Whole note".into())).font(SMALL_M).color(th.mut_).truncate().grow(1.0));
