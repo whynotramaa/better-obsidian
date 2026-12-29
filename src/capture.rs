@@ -1,5 +1,6 @@
 use rune::{El, Key, SharedWindowSpec, Tx, col, row, text};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, today};
 use crate::theme::SMALL;
 use crate::ui::{button, field};
@@ -14,7 +15,7 @@ pub fn append(old: &str, line: &str) -> String {
 }
 
 pub fn open(_: &mut App, tx: &mut Tx) {
-    let spec = SharedWindowSpec::new(WINDOW, "Quick capture", (520.0, 132.0), view)
+    let spec = SharedWindowSpec::new(WINDOW, tr("Quick capture"), (520.0, 132.0), view)
         .min_size((380.0, 132.0))
         .on_focus(|_, on, tx| {
             if on {
@@ -28,8 +29,8 @@ pub fn open(_: &mut App, tx: &mut Tx) {
 
 fn view(a: &App, _: &mut rune::Cx<App>) -> El {
     let th = &a.th;
-    let target = if a.set.capture_inbox { "Inbox note" } else { "today's note" };
-    let input = field(a, &a.capture, WINDOW, "Type a thought, then press Enter")
+    let target = if a.set.capture_inbox { tr("Inbox note") } else { tr("today's note") };
+    let input = field(a, &a.capture, WINDOW, tr("Type a thought, then press Enter"))
         .grow(1.0)
         .on_edit_opt(|s: &mut App| Some(&mut s.capture))
         .on_submit(save)
@@ -47,7 +48,7 @@ fn view(a: &App, _: &mut rune::Cx<App>) -> El {
         .gap(12.0)
         .fill(th.float)
         .child(row().w_full().h(40.0).px(12.0).radius(10.0).fill(th.sunk).border(1.0, th.line).center_y().child(input))
-        .child(row().w_full().h(36.0).gap(8.0).center_y().child(text(format!("Adds to {target}. Esc closes.")).font(SMALL).color(th.mut_).truncate().grow(1.0)).child(button(a, "capture-save", "Save", true).on_press(save)))
+        .child(row().w_full().h(36.0).gap(8.0).center_y().child(text(trf("Adds to {}. Esc closes.", &[&target])).font(SMALL).color(th.mut_).truncate().grow(1.0)).child(button(a, "capture-save", tr("Save"), true).on_press(save)))
 }
 
 fn save(a: &mut App, tx: &mut Tx) {
@@ -56,11 +57,11 @@ fn save(a: &mut App, tx: &mut Tx) {
         return tx.close_window();
     }
     if a.root.is_none() {
-        return a.say("Open a folder first", tx);
+        return a.say(tr("Open a folder first"), tx);
     }
     let path = if a.set.capture_inbox { INBOX.to_string() } else { a.daily_path(today()) };
     if a.is_sealed(&path) {
-        return a.say("Unlock that note first", tx);
+        return a.say(tr("Unlock that note first"), tx);
     }
     if a.docs.contains_key(&*path) {
         a.change_text(&path, |t| append(t, &line), tx);

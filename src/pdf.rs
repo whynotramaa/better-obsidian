@@ -15,6 +15,7 @@ use krilla::surface::Surface;
 use krilla::text::{Font, GlyphId, KrillaGlyph, Tag};
 use resvg::usvg::fontdb;
 
+use crate::lang::{tr};
 use crate::bits::{Bit, Body, Look, Pic, Run, Shape};
 
 const PAGE: (f32, f32) = (595.28, 841.89);
@@ -535,7 +536,7 @@ fn draw(s: &mut Surface, o: &Op) {
 }
 
 pub fn make(title: &str, font: &str, bits: &[Bit]) -> Result<Vec<u8>, String> {
-    let set = Set::new(font).ok_or("The fonts could not be read.")?;
+    let set = Set::new(font).ok_or(tr("The fonts could not be read."))?;
     let mut p = Paper { set, pages: vec![Sheet::default()], y: M, heads: vec![] };
     if !matches!(bits.first(), Some(Bit { body: Body::Text(Shape::Head(1), _), .. })) {
         p.text(&[Run::Text(title.into(), Look::default())], 24.0, true, M, PAGE.0 - 2.0 * M, 32.0, INK, &[]);

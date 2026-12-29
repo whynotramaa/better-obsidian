@@ -7,6 +7,7 @@ use std::process::Command;
 use rune::{El, FileDialogOptions, Tx, col, row, text};
 use serde::{Deserialize, Serialize};
 
+use crate::lang::{tr, trf, trn};
 use crate::app::{App, View};
 use crate::block::seg;
 use crate::merge;
@@ -144,7 +145,7 @@ pub fn clashes(root: &Path, state: &Path) -> io::Result<Vec<Clash>> {
 pub fn folder(root: &Path, other: &Path, state: &Path, before: Before) -> io::Result<Report> {
     let (here, there) = (fs::canonicalize(root)?, fs::canonicalize(other)?);
     if here.starts_with(&there) || there.starts_with(&here) {
-        return Err(io::Error::other("Pick a folder outside your notes"));
+        return Err(io::Error::other(tr("Pick a folder outside your notes")));
     }
     let base_dir = state.join("base");
     let clash_dir = state.join("clash");
@@ -155,7 +156,7 @@ pub fn folder(root: &Path, other: &Path, state: &Path, before: Before) -> io::Re
     walk(root, "", &mut sides[0])?;
     walk(other, "", &mut sides[1])?;
     if base_dir.exists() && sides.iter().any(BTreeSet::is_empty) {
-        return Err(io::Error::other("One side is empty, so nothing was changed. Is the drive connected?"));
+        return Err(io::Error::other(tr("One side is empty, so nothing was changed. Is the drive connected?")));
     }
     let mut names: BTreeSet<String> = sides.into_iter().flatten().collect();
     if base_dir.exists() {
@@ -217,12 +218,12 @@ pub fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("Git could not be started. {e}"))?;
+        .map_err(|e| trf("Git could not be started. {}", &[&e]))?;
     if out.status.success() {
         return Ok(out.stdout);
     }
     let why = String::from_utf8_lossy(if out.stderr.is_empty() { &out.stdout } else { &out.stderr });
-    Err(why.lines().rfind(|l| !l.trim().is_empty() && !l.starts_with("hint:")).unwrap_or("Git failed").trim().to_string())
+    Err(why.lines().rfind(|l| !l.trim().is_empty() && !l.starts_with("hint:")).unwrap_or(tr("Git failed")).trim().to_string())
 }
 
 fn line(root: &Path, args: &[&str]) -> Option<String> {
@@ -242,10 +243,10 @@ fn upstream(root: &Path) -> Option<String> {
 pub fn git_join(root: &Path, state: &Path, before: Before) -> Result<Report, String> {
     let io = |e: io::Error| e.to_string();
     if line(root, &["rev-parse", "--show-toplevel"]).and_then(|t| fs::canonicalize(t).ok()) != fs::canonicalize(root).ok() {
-        return Err("This folder is not a Git repository yet".into());
+        return Err(tr("This folder is not a Git repository yet").into());
     }
     if git(root, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_ok() {
-        return Err("A merge is already under way. Finish it in Git first".into());
+        return Err(tr("A merge is already under way. Finish it in Git first").into());
     }
     git(root, &["add", "-A"])?;
     if git(root, &["diff", "--cached", "--quiet"]).is_err() {
@@ -335,7 +336,7 @@ impl App {
         }
         self.flush();
         self.sync.busy = true;
-        self.sync.status = "Syncing".into();
+        self.sync.status = tr("Syncing").into();
         if cfg.mode == Mode::Folder {
             return self.send(Cmd::Sync { folder: Some(cfg.folder) });
         }
@@ -353,7 +354,7 @@ impl App {
             Ok(r) => r,
             Err(why) => {
                 self.sync.busy = false;
-                self.sync.status = format!("Could not sync. {why}");
+                self.sync.status = trf("Could not sync. {}", &[&why]);
                 return;
             }
         };
@@ -361,12 +362,12 @@ impl App {
         self.sync.clashes = report.clashes;
         let n = self.sync.clashes.len();
         if fresh {
-            self.say_with(format!("{n} {} changed on both sides", if n == 1 { "file was" } else { "files were" }), "sync-page", tx);
+            self.say_with(trn(n, "{} file was changed on both sides", "{} files were changed on both sides"), "sync-page", tx);
         }
         let git = self.sync_config().mode == Mode::Git;
-        let mut done = format!("Synced at {}. {} received", jiff::ZonedDateTime::now().strftime("%H:%M"), report.got);
+        let mut done = trf("Synced at {}. {} received", &[&jiff::ZonedDateTime::now().strftime("%H:%M"), &report.got]);
         if !git {
-            done += &format!(", {} sent", report.sent);
+            done += &trf(", {} sent", &[&report.sent]);
         }
         let (Some(root), Some(me)) = (self.root.clone(), self.me.clone()) else { return };
         if !git || n > 0 {
@@ -378,7 +379,7 @@ impl App {
             let pushed = push(&root);
             me.update(move |a, _| {
                 a.sync.busy = false;
-                a.sync.status = pushed.map_or_else(|why| format!("Could not send. {why}"), |()| done);
+                a.sync.status = pushed.map_or_else(|why| trf("Could not send. {}", &[&why]), |()| done);
             });
         });
     }
@@ -407,7 +408,7 @@ impl App {
 }
 
 fn pick_folder(tx: &mut Tx) {
-    tx.open_folder(FileDialogOptions { title: "Choose the shared folder".into(), ..Default::default() }, |a: &mut App, r, _| {
+    tx.open_folder(FileDialogOptions { title: tr("Choose the shared folder").into(), ..Default::default() }, |a: &mut App, r, _| {
         if let Ok(Some(p)) = r {
             a.sync_set(|c| *c = Config { mode: Mode::Folder, folder: p });
             a.sync_now();
@@ -419,8 +420,8 @@ pub fn page(a: &App) -> El {
     use crate::ui::{button, heading, setting};
     let th = &a.th;
     let cfg = a.sync_config();
-    let mut c = col().w_full().child(heading(a, "Sync", "Keep these notes the same on another device, through a folder both can see or your own Git repository."));
-    c = c.child(setting(a, "Sync with", "", seg(a, &[("Off", cfg.mode == Mode::Off), ("Shared folder", cfg.mode == Mode::Folder), ("Git", cfg.mode == Mode::Git)], |a, i, tx| {
+    let mut c = col().w_full().child(heading(a, tr("Sync"), tr("Keep these notes the same on another device, through a folder both can see or your own Git repository.")));
+    c = c.child(setting(a, tr("Sync with"), "", seg(a, &[(tr("Off"), cfg.mode == Mode::Off), (tr("Shared folder"), cfg.mode == Mode::Folder), ("Git", cfg.mode == Mode::Git)], |a, i, tx| {
         let mode = [Mode::Off, Mode::Folder, Mode::Git][i];
         if a.sync_config().mode == mode {
             return;
@@ -435,16 +436,16 @@ pub fn page(a: &App) -> El {
         return c;
     }
     if cfg.mode == Mode::Folder {
-        let at = if cfg.folder.as_os_str().is_empty() { "No folder chosen".into() } else { cfg.folder.to_string_lossy().into_owned() };
-        c = c.child(setting(a, "Folder", &at, button(a, "sync-folder", "Choose folder", false).on_press(|_: &mut App, tx: &mut Tx| pick_folder(tx))));
+        let at = if cfg.folder.as_os_str().is_empty() { tr("No folder chosen").into() } else { cfg.folder.to_string_lossy().into_owned() };
+        c = c.child(setting(a, tr("Folder"), &at, button(a, "sync-folder", tr("Choose folder"), false).on_press(|_: &mut App, tx: &mut Tx| pick_folder(tx))));
     }
-    let how = if cfg.mode == Mode::Git { "Uses the repository already set up in this vault. It is never force pushed." } else { "Runs every few minutes." };
+    let how = if cfg.mode == Mode::Git { tr("Uses the repository already set up in this vault. It is never force pushed.") } else { tr("Runs every few minutes.") };
     let status = if a.sync.status.is_empty() { how } else { &a.sync.status };
-    c = c.child(setting(a, "Status", status, button(a, "sync-now", "Sync now", true).on_press(|a: &mut App, _: &mut Tx| a.sync_now())));
+    c = c.child(setting(a, tr("Status"), status, button(a, "sync-now", tr("Sync now"), true).on_press(|a: &mut App, _: &mut Tx| a.sync_now())));
     if a.sync.clashes.is_empty() {
         return c;
     }
-    c = c.child(text("Changed on both sides").font(UI.wt(600.0)).color(th.text).pt(26.0).pb(4.0));
+    c = c.child(text(tr("Changed on both sides")).font(UI.wt(600.0)).color(th.text).pt(26.0).pb(4.0));
     for x in &a.sync.clashes {
         let pick = |id: &str, label: &str, how: Pick| {
             let path = x.path.clone();
@@ -455,11 +456,11 @@ pub fn page(a: &App) -> El {
         };
         let mut lines = col().w_full().padding(10.0).radius(10.0).fill(th.sunk);
         for (mark, l) in &x.diff {
-            let (who, ink) = if *mark == '-' { ("This", th.text) } else { ("Other", th.mut_) };
+            let (who, ink) = if *mark == '-' { (tr("This"), th.text) } else { (tr("Other"), th.mut_) };
             lines = lines.child(row().w_full().gap(10.0).child(text(who).font(SMALL).color(th.faint).w(40.0)).child(text(l.clone()).font(SMALL).color(ink).truncate().grow(1.0).min_w(0.0)));
         }
         let name = row().w_full().gap(10.0).center_y().child(th.ic("file", 18.0)).child(text(x.path.clone()).font(UI).color(th.text).truncate().grow(1.0).min_w(0.0));
-        let picks = row().w_full().gap(8.0).child(pick("mine", "Keep this one", Pick::Mine)).child(pick("theirs", "Keep the other", Pick::Theirs)).child(pick("both", "Keep both", Pick::Both));
+        let picks = row().w_full().gap(8.0).child(pick("mine", tr("Keep this one"), Pick::Mine)).child(pick("theirs", tr("Keep the other"), Pick::Theirs)).child(pick("both", tr("Keep both"), Pick::Both));
         let mut card = col().key(format!("clash:{}", x.path)).w_full().py(12.0).gap(10.0).border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(name);
         if !x.diff.is_empty() {
             card = card.child(lines);

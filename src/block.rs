@@ -5,6 +5,7 @@ use rune::{Align, Cursor, El, Image, Link, Span, SurfaceFit, TextStyle, Tx, col,
 use rune_kit::Kit;
 use rune_kit::syntax::{Highlighter, SyntaxTheme};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask, Cell, Mode, View};
 use crate::editor::{self, Paint};
 use crate::html::unquote;
@@ -203,7 +204,7 @@ pub fn widget(a: &App, t: &str, b: &Block, src: &Src) -> El {
         Kind::Html => {
             let open = s.find('>').map_or(0, |i| i + 1);
             let sum = s.find("<summary>").zip(s.find("</summary>"));
-            let title = sum.map_or("Details", |(x, y)| &s[x + 9..y]);
+            let title = sum.map_or(tr("Details"), |(x, y)| &s[x + 9..y]);
             let from = sum.map_or(open, |x| x.1 + 10);
             let body = &s[from..s.rfind("</details>").unwrap_or(s.len())];
             toggle(a, title, body, src, k, true)
@@ -256,7 +257,7 @@ fn callout(a: &App, s: &str, src: &Src, at: usize, k: u64) -> El {
     let title = rest.trim_start_matches(['-', '+']).trim();
     let bq = q.shift((h.len() + 1).min(inner.len()));
     if kind == "toggle" {
-        return toggle(a, if title.is_empty() { "Toggle" } else { title }, body, &bq, k, rest.starts_with('-'));
+        return toggle(a, if title.is_empty() { tr("Toggle") } else { title }, body, &bq, k, rest.starts_with('-'));
     }
     if kind == "columns" || kind == "multi-column" {
         let mut r = row().w_full().gap(28.0);
@@ -296,7 +297,7 @@ pub fn copy_btn(a: &App, k: u64, what: String) -> El {
     row()
         .key(format!("copy{k}"))
         .role("button")
-        .label("Copy")
+        .label(tr("Copy"))
         .h(30.0)
         .radius(9.0)
         .pl(8.0)
@@ -308,7 +309,7 @@ pub fn copy_btn(a: &App, k: u64, what: String) -> El {
         .hover_fill(th.sel)
         .cursor(Cursor::Pointer)
         .child(if done { th.icm("check", 16.0, th.vivid(6)) } else { th.ic("copy", 16.0) })
-        .child(text(if done { "Copied" } else { "Copy" }).font(SMALL_M).color(th.text))
+        .child(text(if done { tr("Copied") } else { tr("Copy") }).font(SMALL_M).color(th.text))
         .on_press(move |s: &mut App, tx: &mut Tx| {
             tx.copy(what.clone());
             s.copied = Some(k);
@@ -354,13 +355,13 @@ pub fn diagram(a: &App, src: &str, k: u64) -> Result<El, String> {
     let st = diagram_style(&a.th, a.set.width);
     if let Err(e) = rune_mermaid::try_render(src, &st) {
         return Err(match e {
-            E::Empty => "Write some Mermaid code to see a diagram.".into(),
-            E::UnsupportedDiagram { header } => format!("Mike cannot draw \"{header}\" diagrams yet."),
-            E::ItemLimitExceeded { limit, .. } => format!("This diagram has more than {limit} parts."),
+            E::Empty => tr("Write some Mermaid code to see a diagram.").into(),
+            E::UnsupportedDiagram { header } => trf("Mike cannot draw \"{}\" diagrams yet.", &[&header]),
+            E::ItemLimitExceeded { limit, .. } => trf("This diagram has more than {} parts.", &[&limit]),
             _ => {
                 let n = |c: char| src.matches(c).count();
                 let miss = [('[', ']'), ('(', ')'), ('{', '}')].iter().find(|x| n(x.0) != n(x.1)).map(|x| if n(x.0) > n(x.1) { x.1 } else { x.0 });
-                miss.map_or("This diagram has a mistake.".into(), |m| format!("This diagram has a mistake. Check for a missing \"{m}\"."))
+                miss.map_or(tr("This diagram has a mistake.").into(), |m| trf("This diagram has a mistake. Check for a missing \"{}\".", &[&m]))
             }
         });
     }
@@ -429,10 +430,10 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
         let head = match &r {
             Ok(_) => {
                 let z = body.clone();
-                head.child(seg(a, &[("Diagram", !as_code), ("Code", as_code)], move |s: &mut App, i, _| {
+                head.child(seg(a, &[(tr("Diagram"), !as_code), (tr("Code"), as_code)], move |s: &mut App, i, _| {
                     if i == 1 { s.code_view.insert(k); } else { s.code_view.remove(&k); }
                 }, &format!("dv{k}")))
-                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone(), k: 1.0, pan: [0.0; 2], last: [0.0; 2] })))
+                .child(icon_btn(a, "expand", tr("Open full size"), &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone(), k: 1.0, pan: [0.0; 2], last: [0.0; 2] })))
             }
             Err(_) => head,
         }
@@ -448,12 +449,12 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
     }
     let (name, icon) = match lang.as_str() {
         "ascii" => ("ASCII".to_string(), "ascii"),
-        "" => ("Text".into(), "code"),
+        "" => (tr("Text").into(), "code"),
         l => (lang_name(l), "code"),
     };
     let (p2, r) = (src.path.clone(), src.abs(b.lang.start)..src.abs(b.lang.end));
-    let pick = row().key(format!("lang{k}")).role("button").label("Language").gap(8.0).center_y().h(30.0).radius(8.0).cursor(Cursor::Pointer).child(th.ic(icon, 18.0)).child(text(name).font(SMALL_M).color(th.mut_)).child(th.icm("down", 11.0, th.mut_)).on_press(move |s: &mut App| {
-        let items = LANGS.iter().map(|l| crate::app::mi("", if *l == "ascii" { "ASCII drawing" } else if l.is_empty() { "Text" } else { l }, format!("lang:{}:{}:{}:{l}", r.start, r.end, p2))).collect();
+    let pick = row().key(format!("lang{k}")).role("button").label(tr("Language")).gap(8.0).center_y().h(30.0).radius(8.0).cursor(Cursor::Pointer).child(th.ic(icon, 18.0)).child(text(name).font(SMALL_M).color(th.mut_)).child(th.icm("down", 11.0, th.mut_)).on_press(move |s: &mut App| {
+        let items = LANGS.iter().map(|l| crate::app::mi("", if *l == "ascii" { tr("ASCII drawing") } else if l.is_empty() { tr("Text") } else { l }, format!("lang:{}:{}:{}:{l}", r.start, r.end, p2))).collect();
         s.menu = Some(crate::app::Menu { key: Some(format!("lang{k}")), at: [0.0; 4], items, sel: 0 });
     });
     col()
@@ -497,7 +498,7 @@ pub fn seg(a: &App, items: &[(&str, bool)], f: impl Fn(&mut App, usize, &mut Tx)
     let th = &a.th;
     let mut r = row().fill(th.sunk).radius(10.0).padding(3.0);
     for (i, (n, on)) in items.iter().enumerate() {
-        let (f, n) = (f.clone(), crate::lang::t(n));
+        let f = f.clone();
         let mut b = row().key(format!("{key}:{i}")).role("tab").checked(*on).label(n.to_string()).h(28.0).px(13.0).radius(7.0).center().cursor(Cursor::Pointer).child(text(n.to_string()).font(UI).color(if *on { th.text } else { th.mut_ })).on_press(move |s: &mut App, tx: &mut Tx| f(s, i, tx));
         if *on {
             b = b.fill(th.raise).border(1.0, th.line);
@@ -508,7 +509,6 @@ pub fn seg(a: &App, items: &[(&str, bool)], f: impl Fn(&mut App, usize, &mut Tx)
 }
 
 pub fn icon_btn(a: &App, icon: &str, label: &str, key: &str) -> El {
-    let label = crate::lang::t(label);
     el().key(key.to_string()).role("button").label(label.to_string()).help(label.to_string()).size(32.0, 32.0).radius(9.0).center().hover_fill(a.th.hover).cursor(Cursor::Pointer).child(a.th.ic(icon, 18.0))
 }
 
@@ -544,7 +544,7 @@ fn table(a: &App, t: &str, b: &Block, src: &Src) -> El {
                 let tick = txt.strip_prefix('[').and_then(|z| z.get(1..2).filter(|z| *z == "]")).map(|_| txt.as_bytes()[1]);
                 if let Some(st) = tick {
                     let (p, at) = (src.path.clone(), ab.start + 1);
-                    c = c.gap(9.0).child(check(th, st).key(format!("tc{at}")).role("checkbox").checked(st == b'x').label("Done").cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.toggle_task(&p, at, tx)));
+                    c = c.gap(9.0).child(check(th, st).key(format!("tc{at}")).role("checkbox").checked(st == b'x').label(tr("Done")).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.toggle_task(&p, at, tx)));
                 }
                 let show = if tick.is_some() { txt.get(3..).unwrap_or("").trim_start() } else { txt };
                 let st = if y == 0 { SMALL_M } else { UI_R.lh(22.0) };
@@ -573,7 +573,7 @@ fn table(a: &App, t: &str, b: &Block, src: &Src) -> El {
         let (p2, st) = (p.clone(), src.abs(b.at.start));
         let ed = e;
         let mini = |k: &str, l: &str| row().key(format!("{k}{e}")).role("button").label(l.to_string()).h(28.0).gap(6.0).px(8.0).radius(8.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.icm("add", 13.0, th.faint)).child(text(l.to_string()).font(SMALL).color(th.faint));
-        g = g.child(row().gap(4.0).pt(4.0).child(mini("tr", "Row").on_press(move |s: &mut App, tx: &mut Tx| s.change_text(&p, |t| format!("{}\n|{}{}", &t[..e], "  |".repeat(n), &t[e..]), tx))).child(mini("tcol", "Column").on_press(move |s: &mut App, tx: &mut Tx| {
+        g = g.child(row().gap(4.0).pt(4.0).child(mini("tr", tr("Row")).on_press(move |s: &mut App, tx: &mut Tx| s.change_text(&p, |t| format!("{}\n|{}{}", &t[..e], "  |".repeat(n), &t[e..]), tx))).child(mini("tcol", tr("Column")).on_press(move |s: &mut App, tx: &mut Tx| {
             s.change_text(
                 &p2,
                 |t| {
@@ -651,13 +651,13 @@ fn embed(a: &App, s: &str, src: &Src, at: usize) -> El {
                 .pt(10.0)
                 .pb(16.0)
                 .gap(4.0)
-                .child(row().key(format!("em{}{}", src.key, hash(s))).role("button").label(format!("Open {}", a.name_of(n))).gap(8.0).h(28.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(format!("{}{}", a.name_of(n), if sub.is_empty() { String::new() } else { format!(", {}", sub.trim_start_matches('^')) })).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx)))
+                .child(row().key(format!("em{}{}", src.key, hash(s))).role("button").label(trf("Open {}", &[&a.name_of(n)])).gap(8.0).h(28.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(format!("{}{}", a.name_of(n), if sub.is_empty() { String::new() } else { format!(", {}", sub.trim_start_matches('^')) })).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx)))
                 .child(blocks(a, body, &inner, &[]))
         }
-        Some(Hit::Note(_)) => text("This note is already shown above.").font(SMALL).color(th.faint),
+        Some(Hit::Note(_)) => text(tr("This note is already shown above.")).font(SMALL).color(th.faint),
         None => {
             let (p, id) = (src.path.clone(), format!("n:{target}"));
-            row().key(format!("miss{}", hash(s))).role("button").label("Missing").h(38.0).px(12.0).gap(8.0).radius(10.0).fill(th.sunk).center_y().cursor(Cursor::Pointer).child(th.ic("warning", 16.0)).child(text(format!("\"{target}\" does not exist yet")).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.follow(&p, &id, false, tx))
+            row().key(format!("miss{}", hash(s))).role("button").label(tr("Missing")).h(38.0).px(12.0).gap(8.0).radius(10.0).fill(th.sunk).center_y().cursor(Cursor::Pointer).child(th.ic("warning", 16.0)).child(text(trf("\"{}\" does not exist yet", &[&target])).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.follow(&p, &id, false, tx))
         }
     }
 }
@@ -687,7 +687,7 @@ fn picture(a: &App, img: &Image, size: Option<f32>, cap: &str, f: &str, src: &Sr
         if fs.starts_with("http") { s.web(&fs, tx) } else { s.open(View::File(fs.clone()), true, tx) }
     });
     let (path, old) = (src.path.clone(), embed.to_string());
-    let grip = el().key(format!("grip{k}")).role("slider").label("Resize picture").w(12.0).h_full().center().cursor(Cursor::ResizeEw).child(el().w(4.0).h(40.0).radius(2.0).fill(a.th.icon).group_opacity(0.0, 1.0)).on_drag(move |s: &mut App, d, tx| {
+    let grip = el().key(format!("grip{k}")).role("slider").label(tr("Resize picture")).w(12.0).h_full().center().cursor(Cursor::ResizeEw).child(el().w(4.0).h(40.0).radius(2.0).fill(a.th.icon).group_opacity(0.0, 1.0)).on_drag(move |s: &mut App, d, tx| {
         let from = s.resize.filter(|r| r.0 == k).map_or(width, |r| r.2);
         let now = (from + d.dx).clamp(60.0, s.set.width);
         s.resize = Some((k, now, from));
@@ -731,14 +731,14 @@ pub fn file_row(a: &App, f: &str) -> El {
     let th = &a.th;
     let p = f.to_string();
     let d = dir(f);
-    row().key(format!("file{}", hash(f))).role("button").label(stem(f).to_string()).w_full().h(52.0).px(14.0).gap(12.0).radius(12.0).border(1.0, th.line).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(file_icon(f), 22.0)).child(col().grow(1.0).min_w(0.0).child(text(stem(f).to_string()).font(UI).color(th.text).truncate()).child(text(if d.is_empty() { "Vault".to_string() } else { d.to_string() }).font(SMALL).color(th.faint).truncate())).child(text("Open").font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| if opens(&p) { s.open(View::File(p.clone()), false, tx) } else { s.act(&format!("open-file:{p}"), tx) })
+    row().key(format!("file{}", hash(f))).role("button").label(stem(f).to_string()).w_full().h(52.0).px(14.0).gap(12.0).radius(12.0).border(1.0, th.line).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(file_icon(f), 22.0)).child(col().grow(1.0).min_w(0.0).child(text(stem(f).to_string()).font(UI).color(th.text).truncate()).child(text(if d.is_empty() { tr("Vault").to_string() } else { d.to_string() }).font(SMALL).color(th.faint).truncate())).child(text(tr("Open")).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| if opens(&p) { s.open(View::File(p.clone()), false, tx) } else { s.act(&format!("open-file:{p}"), tx) })
 }
 
 pub fn web_card(a: &App, u: &str) -> El {
     let th = &a.th;
     let url = u.lines().next().unwrap_or("").trim().to_string();
     if !url.starts_with("http") {
-        return text("Paste a web address to make a card").font(SMALL).color(th.faint);
+        return text(tr("Paste a web address to make a card")).font(SMALL).color(th.faint);
     }
     let c = a.cards.get(&url).cloned().flatten();
     let (u1, u2) = (url.clone(), url.clone());
@@ -768,14 +768,14 @@ fn toc(a: &App, src: &Src) -> El {
             c = c.child(row().key(format!("toc{at}")).role("link").label(name.clone()).h(28.0).pl((n - 1) as f32 * 16.0).center_y().cursor(Cursor::Pointer).child(text(name).font(UI_R).color(if n < 3 { th.text } else { th.mut_ }).truncate()).on_press(move |s: &mut App, tx: &mut Tx| s.jump_to(&p, at, tx)));
         }
     }
-    if any { c } else { c.child(text("Add headings to fill this list").font(SMALL).color(th.faint)) }
+    if any { c } else { c.child(text(tr("Add headings to fill this list")).font(SMALL).color(th.faint)) }
 }
 
 fn query(a: &App, q: &str, _src: &Src) -> El {
     let th = &a.th;
     let q = q.trim();
     let hits = crate::find::search(&a.ix, q, 20);
-    let mut c = col().w_full().radius(14.0).border(1.0, th.line).padding(6.0).child(row().h(32.0).px(10.0).gap(8.0).center_y().child(th.ic("results", 16.0)).child(text(if q.is_empty() { "Type a search inside this block".to_string() } else { q.to_string() }).font(SMALL_M).color(th.mut_).truncate().grow(1.0)).child(text(hits.len().to_string()).font(SMALL).color(th.faint)));
+    let mut c = col().w_full().radius(14.0).border(1.0, th.line).padding(6.0).child(row().h(32.0).px(10.0).gap(8.0).center_y().child(th.ic("results", 16.0)).child(text(if q.is_empty() { tr("Type a search inside this block").to_string() } else { q.to_string() }).font(SMALL_M).color(th.mut_).truncate().grow(1.0)).child(text(hits.len().to_string()).font(SMALL).color(th.faint)));
     for h in hits {
         c = c.child(note_row(a, h.id, "", &format!("q{}", hash(q))));
     }

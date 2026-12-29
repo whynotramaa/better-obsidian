@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use rune::Tx;
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask, View};
 use crate::note::{Hit, unesc};
 
@@ -48,7 +49,7 @@ fn vault_name(a: &App) -> String {
 impl App {
     pub fn copy_app_link(&mut self, path: &str, tx: &mut Tx) {
         tx.copy(to_note(&vault_name(self), path));
-        self.say("Link for other apps copied", tx);
+        self.say(tr("Link for other apps copied"), tx);
     }
 
     pub fn open_link(&mut self, url: &str, tx: &mut Tx) {
@@ -64,26 +65,26 @@ impl App {
                     self.pending_link = Some(url.to_string());
                     self.open_vault(p);
                 }
-                None => self.say(format!("There is no folder called \"{vault}\" among the ones you have opened"), tx),
+                None => self.say(trf("There is no folder called \"{}\" among the ones you have opened", &[&vault]), tx),
             }
             return;
         }
         match link.action.as_str() {
             "open" => match self.ix.find("", link.get("note"), false).filter(|_| !link.get("note").is_empty()) {
                 Some(Hit::Note(i)) => self.open(View::Note(self.ix.notes[i as usize].path.to_string()), false, tx),
-                _ => self.say(format!("There is no note called \"{}\"", link.get("note")), tx),
+                _ => self.say(trf("There is no note called \"{}\"", &[&link.get("note")]), tx),
             },
             "search" => self.open(View::Search(link.get("query").into()), false, tx),
             "new" => {
                 let name = crate::api::free(&self.ix, link.get("name"));
-                let body = format!("Another app or a web page wants to add \"{name}\" to your notes.");
-                self.ask = Some(Ask::Sure { title: "Make this note?".into(), body, yes: "Make".into(), act: format!("link-new:{url}") });
+                let body = trf("Another app or a web page wants to add \"{}\" to your notes.", &[&name]);
+                self.ask = Some(Ask::Sure { title: tr("Make this note?").into(), body, yes: tr("Make").into(), act: format!("link-new:{url}") });
             }
             "clip" => {
                 let url = link.get("url").to_string();
-                self.ask = Some(Ask::Sure { title: "Clip this page?".into(), body: url.clone(), yes: "Clip".into(), act: format!("clip-now:{url}") });
+                self.ask = Some(Ask::Sure { title: tr("Clip this page?").into(), body: url.clone(), yes: tr("Clip").into(), act: format!("clip-now:{url}") });
             }
-            a => self.say(format!("Mike does not know the link \"{a}\""), tx),
+            a => self.say(trf("Mike does not know the link \"{}\"", &[&a]), tx),
         }
     }
 
@@ -107,7 +108,7 @@ impl App {
             };
             me.update(move |a: &mut App, tx| match done {
                 Ok(()) => a.say("Links that start with mike:// now open here", tx),
-                Err(e) => a.say(format!("Links could not be set up. {e:?}"), tx),
+                Err(e) => a.say(trf("Links could not be set up. {}", &[&format!("{e:?}")]), tx),
             });
         });
     }

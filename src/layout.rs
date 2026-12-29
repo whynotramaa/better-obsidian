@@ -1,6 +1,7 @@
 use rune::{Cx, El, SharedWindowSpec, TextEdit, Tx, col};
 use serde::{Deserialize, Serialize};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask, Menu, SavedTab, Tab, View, mi};
 use crate::note::stem;
 
@@ -32,7 +33,7 @@ impl App {
         all.retain(|x| x.name != name);
         all.push(l);
         self.store();
-        self.say(format!("Layout \"{name}\" saved"), tx);
+        self.say(trf("Layout \"{}\" saved", &[&name]), tx);
     }
 
     fn use_layout(&mut self, name: &str, tx: &mut Tx) {
@@ -49,9 +50,9 @@ impl App {
     }
 
     fn pop_out(&mut self, i: usize, tx: &mut Tx) {
-        let Some(View::Note(p)) = self.tabs.get(i).map(|t| t.view.clone()) else { return self.say("Only a note can move to its own window", tx) };
+        let Some(View::Note(p)) = self.tabs.get(i).map(|t| t.view.clone()) else { return self.say(tr("Only a note can move to its own window"), tx) };
         if !self.ensure(&p) {
-            return self.say("Unlock the note first", tx);
+            return self.say(tr("Unlock the note first"), tx);
         }
         self.settle();
         if !self.popped.contains(&p) {
@@ -81,15 +82,15 @@ fn window(a: &App, cx: &mut Cx<App>) -> El {
 pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
     match id {
         "layout-save" if arg.is_empty() => {
-            a.ask = Some(Ask::Text { title: "Save this window layout".into(), label: "Layout name".into(), edit: TextEdit::new(""), act: "layout-name:".into() });
+            a.ask = Some(Ask::Text { title: tr("Save this window layout").into(), label: tr("Layout name").into(), edit: TextEdit::new(""), act: "layout-name:".into() });
             tx.focus_when_shown("ask", false);
         }
         "layout-save" => a.keep_layout(arg, tx),
         "layout-menu" => {
             let saved = a.vs().layouts;
-            let mut items = vec![mi("add", "Save this layout", "layout-save")];
+            let mut items = vec![mi("add", tr("Save this layout"), "layout-save")];
             items.extend(saved.iter().map(|l| mi("window", &l.name, format!("layout-use:{}", l.name))));
-            items.extend(saved.iter().map(|l| mi("remove", &format!("Forget {}", l.name), format!("layout-drop:{}", l.name))));
+            items.extend(saved.iter().map(|l| mi("remove", &trf("Forget {}", &[&l.name]), format!("layout-drop:{}", l.name))));
             let size = a.mouse;
             a.menu = Some(Menu { key: None, at: [size[0], size[1], 1.0, 1.0], items, sel: 0 });
         }

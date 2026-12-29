@@ -11,6 +11,7 @@ use rune::tok::Family;
 use rune::{AppHandle, ClipboardContent, FileDialogOptions, Image, ImageCache, Key, KeyEvent, Mark, MarkRange, TextEdit, Tx};
 use serde::{Deserialize, Serialize};
 
+use crate::lang::{date, tr, trf, trn};
 use crate::vim;
 use crate::{api, import, plugin, server};
 use crate::editor::{self, Fonts, Look, Sheet};
@@ -230,7 +231,7 @@ pub struct MenuItem {
 }
 
 pub fn mi(icon: impl Into<Cow<'static, str>>, title: &str, act: impl Into<String>) -> MenuItem {
-    MenuItem { icon: icon.into(), title: crate::lang::t(title).into(), keys: String::new(), act: act.into() }
+    MenuItem { icon: icon.into(), title: title.into(), keys: String::new(), act: act.into() }
 }
 
 pub enum Ask {
@@ -715,8 +716,7 @@ impl App {
     }
 
     pub fn say_with(&mut self, s: impl Into<String>, act: &str, tx: &mut Tx) {
-        let s: String = s.into();
-        self.toast = Some((crate::lang::t(&s).to_string(), act.into()));
+        self.toast = Some((s.into(), act.into()));
         self.toast_seq += 1;
         let n = self.toast_seq;
         self.later(5.0, tx, move |s, _| {
@@ -883,16 +883,16 @@ impl App {
             }
             Event::Lost { line, why } => {
                 self.capture = TextEdit::new(line);
-                self.say(format!("Could not save your note. {why}"), tx);
+                self.say(trf("Could not save your note. {}", &[&why]), tx);
                 crate::capture::open(self, tx);
             }
             Event::Failed { path, why } => {
                 if let Some(d) = self.docs.get_mut(&path) {
                     d.saving = false;
                 }
-                self.say(format!("Could not save {}. {why}", stem(&path)), tx);
+                self.say(trf("Could not save {}. {}", &[&stem(&path), &why]), tx);
             }
-            Event::Conflict { copy } => self.say_with(format!("This note changed in another app. That version is in \"{}\"", stem(&copy)), &format!("open:{copy}"), tx),
+            Event::Conflict { copy } => self.say_with(trf("This note changed in another app. That version is in \"{}\"", &[&stem(&copy)]), &format!("open:{copy}"), tx),
             Event::Created(p) => {
                 self.open(View::Note(p.clone()), false, tx);
                 tx.focus_when_shown(if stem(&p).starts_with("Untitled") { format!("title:{p}") } else { format!("edit:{p}") }, false);
@@ -940,7 +940,7 @@ impl App {
                 }
                 self.docs.retain(|k, _| **k != *p && !k.starts_with(&pre));
                 self.shown(tx);
-                self.say_with(format!("Moved {} to trash", stem(&p)), "trash", tx);
+                self.say_with(trf("Moved {} to trash", &[&stem(&p)]), "trash", tx);
             }
             Event::Trash(v) => self.trash = v,
             Event::Unlocked { path, text, secret } => {
@@ -951,7 +951,7 @@ impl App {
             Event::Refused(path) => self.gate.refuse(&path),
             Event::Versions(path, list) => {
                 if list.is_empty() {
-                    self.say("No older versions yet. Mike keeps one every five minutes while you edit.", tx);
+                    self.say(tr("No older versions yet. Mike keeps one every five minutes while you edit."), tx);
                 } else {
                     let text = std::fs::read_to_string(&list[0].file).unwrap_or_default();
                     self.ask = Some(Ask::Versions { path, list, sel: 0, text });
@@ -1312,10 +1312,10 @@ impl App {
     pub fn web(&mut self, u: &str, tx: &mut Tx) {
         if ["http://", "https://", "mailto:"].iter().any(|p| u.starts_with(p)) {
             if tx.open_url(u).is_err() {
-                self.say("Could not open that link", tx);
+                self.say(tr("Could not open that link"), tx);
             }
         } else {
-            self.say("Mike opens only web and email links outside the app", tx);
+            self.say(tr("Mike opens only web and email links outside the app"), tx);
         }
     }
 
@@ -1392,8 +1392,8 @@ impl App {
 
     pub fn place(&self, d: &str) -> String {
         match d {
-            "" => "Inbox".into(),
-            "." => "Next to the open note".into(),
+            "" => tr("Inbox").into(),
+            "." => tr("Next to the open note").into(),
             d => d.into(),
         }
     }
@@ -1588,7 +1588,7 @@ impl App {
                     items.push(("image".into(), stem(f).into(), format!("[[{}]]", stem(f))));
                 }
                 if !q.is_empty() && items.iter().all(|i| !i.1.eq_ignore_ascii_case(q)) {
-                    items.push(("newnote".into(), format!("New note \"{q}\""), format!("[[{q}]]")));
+                    items.push(("newnote".into(), trf("New note \"{}\"", &[&q]), format!("[[{q}]]")));
                 }
             }
             (SugKind::Link, l.start + i..a)
@@ -1600,19 +1600,19 @@ impl App {
             (SugKind::Tag, l.start + i..a)
         } else if let Some(i) = s.rfind('/').filter(|i| s[..*i].trim().is_empty() || (s[..*i].ends_with(' ') && !s[*i..].contains(' '))) {
             let q = &s[i + 1..];
-            items.extend(SLASH.iter().filter(|x| q.is_empty() || find::fuzzy(x.1, q).is_some_and(|s| s > 0)).map(|x| (x.0.into(), x.1.into(), x.1.into())));
+            items.extend(SLASH.iter().filter(|x| q.is_empty() || find::fuzzy(tr(x.1), q).is_some_and(|s| s > 0)).map(|x| (x.0.into(), tr(x.1).into(), x.1.into())));
             (SugKind::Slash, l.start + i..a)
         } else if let Some(i) = s.rfind('@').filter(|i| (*i == 0 || s[..*i].ends_with(' ')) && !s[*i..].contains("  ") && s.len() - i < 24) {
             let q = &s[i + 1..];
             let t = today();
-            for (n, d) in [("Today", t), ("Tomorrow", t.saturating_add(jiff::Span::new().days(1))), ("Yesterday", t.saturating_sub(jiff::Span::new().days(1))), ("Next week", t.saturating_add(jiff::Span::new().days(7)))] {
+            for (n, d) in [(tr("Today"), t), (tr("Tomorrow"), t.saturating_add(jiff::Span::new().days(1))), (tr("Yesterday"), t.saturating_sub(jiff::Span::new().days(1))), (tr("Next week"), t.saturating_add(jiff::Span::new().days(7)))] {
                 if find::fuzzy(n, q).is_some_and(|s| s >= 0) {
-                    items.push(("date".into(), format!("{n}, {}", d.strftime("%-d %B")), format!("[[{}]]", stem(&self.daily_path(d)))));
+                    items.push(("date".into(), format!("{}, {}", tr(n), date(&d.strftime("%-d %B").to_string())), format!("[[{}]]", stem(&self.daily_path(d)))));
                 }
             }
             let task = md::blocks(&d.edit.text[l.start..a], 0).first().is_some_and(|b| b.task.is_some());
             if task && let Some(at) = crate::remind::when(q, jiff::ZonedDateTime::now().datetime()) {
-                items.push(("reminder".into(), format!("Remind me {}", crate::remind::label(at)), crate::remind::mark(at)));
+                items.push(("reminder".into(), trf("Remind me {}", &[&crate::remind::label(at)]), crate::remind::mark(at)));
             }
             for f in find::names(&ix, q, 6) {
                 let n = &ix.notes[f.id as usize];
@@ -1672,7 +1672,7 @@ impl App {
     }
 
     fn pick_file(&mut self, tx: &mut Tx) {
-        tx.open_file(FileDialogOptions { title: "Choose a file".into(), ..Default::default() }, |s: &mut App, r, tx| {
+        tx.open_file(FileDialogOptions { title: tr("Choose a file").into(), ..Default::default() }, |s: &mut App, r, tx| {
             if let Ok(Some(f)) = r {
                 s.add_files(&[f], tx);
             }
@@ -1702,7 +1702,7 @@ impl App {
     }
 
     pub fn take_recording(&mut self, note: &str, file: PathBuf, tx: &mut Tx) {
-        let name = file.file_name().and_then(|x| x.to_str()).unwrap_or("Recording.wav");
+        let name = file.file_name().and_then(|x| x.to_str()).unwrap_or(tr("Recording.wav"));
         let to = self.free_name(&self.attach_to(name));
         self.send(Cmd::Import { from: file, to: to.clone() });
         let link = format!("![[{}]]\n", stem(&to));
@@ -1813,7 +1813,7 @@ impl App {
         }
         let Some(f) = &mut self.find else { return };
         if f.link_for.is_none() && (f.commands || !q.is_empty()) {
-            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(crate::lang::t(a.1), q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
+            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(crate::lang::tr(a.1), q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
             if !q.is_empty() {
                 v.sort_by_key(|x| std::cmp::Reverse(x.0));
             }
@@ -2129,7 +2129,7 @@ impl App {
             "new-drawing" => crate::pad::fresh(self, arg, true, tx),
             "new-base" => crate::grid::fresh(self, arg, tx),
             "new-root" => self.create("Untitled", None, tx),
-            "new-folder" => self.input("New folder", "Name", "", &format!("mkdir:{arg}"), tx),
+            "new-folder" => self.input(tr("New folder"), tr("Name"), "", &format!("mkdir:{arg}"), tx),
             "today" => self.daily(today(), tx),
             "search" => self.open(View::Search(arg.into()), false, tx),
             "replace-all" => {
@@ -2156,12 +2156,12 @@ impl App {
             "pick-dir" => {
                 let on = if arg == "new" { &self.set.new_dir } else { &self.set.attach_dir };
                 let tick = |d: &str, ic: String| if on == d { "tick".to_string() } else { ic };
-                let mut items = vec![mi(tick("", "inbox".into()), if arg == "new" { "Inbox" } else { "Top of the vault" }, format!("dir-is:{arg}=")), mi(tick(".", "note".into()), "Next to the open note", format!("dir-is:{arg}=."))];
+                let mut items = vec![mi(tick("", "inbox".into()), if arg == "new" { tr("Inbox") } else { tr("Top of the vault") }, format!("dir-is:{arg}=")), mi(tick(".", "note".into()), tr("Next to the open note"), format!("dir-is:{arg}=."))];
                 items.extend(self.ix.dirs.iter().map(|d| mi(tick(d, self.dir_icon(d)), d, format!("dir-is:{arg}={d}"))));
-                items.push(mi("newfolder", "Another folder", format!("dir-ask:{arg}")));
+                items.push(mi("newfolder", tr("Another folder"), format!("dir-ask:{arg}")));
                 self.menu = Some(Menu { key: Some(format!("dir-{arg}")), at: [0.0; 4], items, sel: 0 });
             }
-            "dir-ask" => self.input("Folder", "Name, such as Files/Pictures", "", &format!("dir-is:{arg}"), tx),
+            "dir-ask" => self.input(tr("Folder"), tr("Name, such as Files/Pictures"), "", &format!("dir-is:{arg}"), tx),
             "dir-is" => {
                 let Some((k, d)) = arg.split_once('=') else { return };
                 if k == "new" { self.set.new_dir = d.into() } else { self.set.attach_dir = d.into() }
@@ -2172,9 +2172,9 @@ impl App {
                 let now = now.trim_end_matches(".md").to_string();
                 let v = self.templates();
                 if v.is_empty() {
-                    return self.say("Add notes to a folder called Templates first", tx);
+                    return self.say(tr("Add notes to a folder called Templates first"), tx);
                 }
-                let mut items = vec![mi(if now.is_empty() { "tick" } else { "" }, if arg.is_empty() { "None" } else { "Same as other folders" }, format!("template-is:{arg}="))];
+                let mut items = vec![mi(if now.is_empty() { "tick" } else { "" }, if arg.is_empty() { tr("None") } else { tr("Same as other folders") }, format!("template-is:{arg}="))];
                 items.extend(v.iter().map(|n| mi(if n.path.trim_end_matches(".md") == now { "tick" } else { "" }, &self.name_of(n), format!("template-is:{arg}={}", n.path))));
                 self.menu = Some(Menu { key: arg.is_empty().then(|| "pick-template".into()), at: [self.mouse[0], self.mouse[1], 1.0, 1.0], items, sel: 0 });
             }
@@ -2198,7 +2198,7 @@ impl App {
             "comment" => crate::comment::on_line(self, tx),
             "capture" => crate::capture::open(self, tx),
             "record" => crate::media::record(self, tx),
-            "remind" if !me.is_empty() => self.input("Set a reminder", "When, such as tomorrow 9am", "", &format!("remind-at:{me}"), tx),
+            "remind" if !me.is_empty() => self.input(tr("Set a reminder"), tr("When, such as tomorrow 9am"), "", &format!("remind-at:{me}"), tx),
             "find-in" => {
                 if self.doc().is_some() {
                     let sel = self.doc().map(|d| d.edit.selected().to_string()).filter(|s| !s.contains('\n')).unwrap_or_default();
@@ -2277,7 +2277,7 @@ impl App {
                 items.extend(self.ix.dirs.iter().filter(|d| dir(d) == arg).map(|d| mi(self.dir_icon(d), stem(d), format!("peek:{d}"))));
                 items.extend(self.ix.notes.iter().filter(|n| dir(&n.path) == arg).map(|n| mi(self.icon_of(n), &self.name_of(n), format!("open:{}", n.path))));
                 if items.is_empty() {
-                    items.push(mi("newnote", "New note here", format!("new:{arg}/")));
+                    items.push(mi("newnote", tr("New note here"), format!("new:{arg}/")));
                 }
                 self.menu = Some(Menu { key: Some(format!("rail{}", arg.split('/').next().unwrap_or(arg))), at: [0.0; 4], items, sel: 0 });
             }
@@ -2318,7 +2318,7 @@ impl App {
                 if !me.is_empty() {
                     let mut e = TextEdit::new(if vault::is_note(&me) { stem(&me).to_string() } else { me.rsplit('/').next().unwrap_or(&me).to_string() });
                     e.set_selection(0, e.text.len());
-                    self.ask = Some(Ask::Text { title: "Rename".into(), label: "Name".into(), edit: e, act: format!("rename-to:{me}") });
+                    self.ask = Some(Ask::Text { title: tr("Rename").into(), label: tr("Name").into(), edit: e, act: format!("rename-to:{me}") });
                     tx.focus_when_shown("ask", false);
                 }
             }
@@ -2341,12 +2341,12 @@ impl App {
             }
             "split-note" => {
                 if self.is_sealed(&me) {
-                    return self.say("Text from a locked note cannot be moved into a plain one", tx);
+                    return self.say(tr("Text from a locked note cannot be moved into a plain one"), tx);
                 }
                 if let Some(d) = self.doc_mut() {
                     let s = d.edit.selected().to_string();
                     if s.trim().is_empty() {
-                        return self.say("Select the text you want to move first", tx);
+                        return self.say(tr("Select the text you want to move first"), tx);
                     }
                     let name = clean(&md::plain(s.lines().next().unwrap_or("").trim_start_matches(['#', '-', ' ', '>'])));
                     let name: String = name.chars().take(60).collect();
@@ -2368,7 +2368,7 @@ impl App {
                     self.settle();
                     self.send(Cmd::Move { from: b, to: a });
                 }
-                None => self.say("Nothing to undo", tx),
+                None => self.say(tr("Nothing to undo"), tx),
             },
             "lang" => {
                 let mut q = arg.splitn(3, ':');
@@ -2376,7 +2376,7 @@ impl App {
                 let Some((p, l)) = rest.rsplit_once(':') else { return };
                 self.change_text(p, |t| if t.get(x..y).is_some() { format!("{}{l}{}", &t[..x], &t[y..]) } else { t.into() }, tx);
             }
-            "versions" if self.is_sealed(&me) => self.say("Locked notes keep no older versions", tx),
+            "versions" if self.is_sealed(&me) => self.say(tr("Locked notes keep no older versions"), tx),
             "versions" => {
                 if !me.is_empty() {
                     self.flush();
@@ -2392,30 +2392,30 @@ impl App {
                         "copy-plain" => tx.copy(crate::html::plain(&t)),
                         _ => tx.copy_rich(ClipboardContent::new(crate::html::plain(&t)).with_html(crate::html::from_md(&t))),
                     }
-                    self.say("Copied", tx);
+                    self.say(tr("Copied"), tx);
                 }
             }
             "app-link" => self.copy_app_link(&me, tx),
-            "clip" => self.input("Clip a web page", "Address of the page", "", "clip-now:", tx),
+            "clip" => self.input(tr("Clip a web page"), tr("Address of the page"), "", "clip-now:", tx),
             "clip-now" => self.clip(arg.to_string(), tx),
             "link-new" => self.link_new(arg, tx),
             "plugins" => self.plugin_menu(),
             "plugin-run" => self.run_plugin(arg),
             "plugin-folder" => self.plugin_folder(tx),
             "plugin-allow" => self.allow_plugin(),
-            "import-file" => tx.open_file(FileDialogOptions { title: "Choose an export to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
+            "import-file" => tx.open_file(FileDialogOptions { title: tr("Choose an export to import").into(), ..Default::default() }, |s: &mut App, r, tx| {
                 if let Ok(Some(p)) = r {
                     s.import(p, tx);
                 }
             }),
-            "import-folder" => tx.open_folder(FileDialogOptions { title: "Choose a folder to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
+            "import-folder" => tx.open_folder(FileDialogOptions { title: tr("Choose a folder to import").into(), ..Default::default() }, |s: &mut App, r, tx| {
                 if let Ok(Some(p)) = r {
                     s.import(p, tx);
                 }
             }),
             "copy-link" => {
                 tx.copy(format!("[[{}]]", self.ix.link_name(&me)));
-                self.say("Link copied", tx);
+                self.say(tr("Link copied"), tx);
             }
             "reveal" => {
                 if let Some(r) = &self.root {
@@ -2425,7 +2425,7 @@ impl App {
             "template" => {
                 let v = self.templates();
                 if v.is_empty() {
-                    return self.say("Add notes to a folder called Templates first", tx);
+                    return self.say(tr("Add notes to a folder called Templates first"), tx);
                 }
                 let items = v.iter().map(|n| mi("", &self.name_of(n), format!("use-template:{}", n.path))).collect();
                 self.menu = Some(Menu { key: Some(PALETTE.into()), at: [0.0; 4], items, sel: 0 });
@@ -2473,7 +2473,7 @@ impl App {
                 }
             }
             "encrypt" | "password" | "lock-now" | "decrypt" | "decrypt-now" => lock::act(self, id, &me, tx),
-            "export-html" | "export-pdf" | "export-docx" if self.is_sealed(&me) => self.say("Remove the password before exporting this note", tx),
+            "export-html" | "export-pdf" | "export-docx" if self.is_sealed(&me) => self.say(tr("Remove the password before exporting this note"), tx),
             "export-html" => crate::more::export(self, &me, "html", tx),
             "export-pdf" => crate::more::export(self, &me, "pdf", tx),
             "export-docx" => crate::more::export(self, &me, "docx", tx),
@@ -2500,7 +2500,7 @@ impl App {
                     let _ = tx.open_path(r.join(arg));
                 }
             }
-            "vault" => tx.open_folder(FileDialogOptions { title: "Open a folder of notes".into(), ..Default::default() }, |s: &mut App, r, _| {
+            "vault" => tx.open_folder(FileDialogOptions { title: tr("Open a folder of notes").into(), ..Default::default() }, |s: &mut App, r, _| {
                 if let Ok(Some(p)) = r {
                     s.open_vault(p);
                 }
@@ -2578,7 +2578,7 @@ impl App {
                     }
                     self.send(Cmd::Save { path: path.clone(), text, base });
                     self.restyle(&path);
-                    self.say("Restored. The version you had is in the history too.", tx);
+                    self.say(tr("Restored. The version you had is in the history too."), tx);
                 }
             }
             "sort" => {
@@ -2606,10 +2606,10 @@ impl App {
                         items.push(mi(prop_icon(k, None), &cap(k), format!("new-prop:{k}")));
                     }
                 }
-                items.push(mi("other", "Something else", "name-prop"));
+                items.push(mi("other", tr("Something else"), "name-prop"));
                 self.menu = Some(Menu { key: Some("add-prop".into()), at: [0.0; 4], items, sel: 0 });
             }
-            "name-prop" => self.input("New property", "Name", "", "new-prop-named", tx),
+            "name-prop" => self.input(tr("New property"), tr("Name"), "", "new-prop-named", tx),
             "new-prop" => {
                 if let Some(p) = self.note_path() {
                     self.prop_edit = Some((p, arg.into(), TextEdit::new(if arg == "date" { today().to_string() } else { String::new() })));
@@ -2624,7 +2624,7 @@ impl App {
             }
             "tag-rename" => {
                 let a = arg.to_string();
-                self.input("Rename tag", "Tag", &a, &format!("tag-to:{a}"), tx);
+                self.input(tr("Rename tag"), tr("Tag"), &a, &format!("tag-to:{a}"), tx);
             }
             "colour" => self.ask = Some(Ask::Colour { key: arg.to_lowercase() }),
             "tag-pin" => {
@@ -2638,7 +2638,7 @@ impl App {
             }
             "prop-rename" => {
                 let a = arg.to_string();
-                self.input("Rename property", "Name", &a, &format!("prop-to:{a}"), tx);
+                self.input(tr("Rename property"), tr("Name"), &a, &format!("prop-to:{a}"), tx);
             }
             "prop-drop" => self.send(Cmd::Prop { old: arg.into(), new: None }),
             _ => {}
@@ -2765,7 +2765,7 @@ impl App {
                         let (tx, rx) = std::sync::mpsc::channel();
                         let (op, args) = (op.to_string(), args.clone());
                         me.update(move |a: &mut App, ui| drop(tx.send(a.api_run(&op, &args, ui))));
-                        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "Mike did not answer in time.".to_string())?
+                        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| tr("Mike did not answer in time.").to_string())?
                     });
                 });
             }
@@ -2778,7 +2778,7 @@ impl App {
 
     pub fn api_run(&mut self, op: &str, args: &serde_json::Value, tx: &mut Tx) -> Result<serde_json::Value, String> {
         if self.root.is_none() {
-            return Err("Open a folder of notes in Mike first.".into());
+            return Err(tr("Open a folder of notes in Mike first.").into());
         }
         let (value, write) = api::call(&self.ix, op, args)?;
         if let Some(w) = write {
@@ -2797,11 +2797,11 @@ impl App {
     pub fn import(&mut self, from: PathBuf, tx: &mut Tx) {
         let Some(me) = self.me.clone().filter(|_| self.root.is_some()) else { return };
         let (ix, cmd) = (self.ix.clone(), self.tx.clone());
-        self.say("Importing", tx);
+        self.say(tr("Importing"), tx);
         std::thread::spawn(move || {
             let done = import::run(&from, |d| ix.dirs.iter().any(|x| x.eq_ignore_ascii_case(d)), &cmd);
             me.update(move |a: &mut App, tx| match done {
-                Ok((n, into)) => a.say(format!("Imported {n} {} into {into}", if n == 1 { "note" } else { "notes" }), tx),
+                Ok((n, into)) => a.say(trf("Imported {} into {}", &[&trn(n, "{} note", "{} notes"), &into]), tx),
                 Err(e) => a.say(e, tx),
             });
         });
@@ -2833,7 +2833,7 @@ impl App {
     pub fn change_text(&mut self, p: &str, f: impl FnOnce(&str) -> String, tx: &mut Tx) {
         if !self.ensure(p) {
             if self.is_sealed(p) {
-                self.say("Unlock the note first", tx);
+                self.say(tr("Unlock the note first"), tx);
             }
             return;
         }
@@ -2967,8 +2967,8 @@ impl App {
     }
 
     pub fn upload_icon(&mut self, p: String, tx: &mut Tx) {
-        let filters = vec![("Pictures".to_string(), PICS.iter().map(|x| x.to_string()).collect())];
-        tx.open_file(FileDialogOptions { title: "Choose a picture".into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
+        let filters = vec![(tr("Pictures").to_string(), PICS.iter().map(|x| x.to_string()).collect())];
+        tx.open_file(FileDialogOptions { title: tr("Choose a picture").into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
             let Ok(Some(f)) = r else { return };
             let Some(to) = s.take_picture(&f, tx) else { return };
             s.ask = None;
@@ -3239,13 +3239,13 @@ impl App {
     }
 
     pub fn save_svg(&mut self, src: &str, tx: &mut Tx) {
-        let Some(s) = crate::block::svg(self, src) else { return self.say("This diagram cannot be saved", tx) };
-        tx.save_file(FileDialogOptions { title: "Save diagram".into(), ..Default::default() }, move |a: &mut App, r, tx| {
+        let Some(s) = crate::block::svg(self, src) else { return self.say(tr("This diagram cannot be saved"), tx) };
+        tx.save_file(FileDialogOptions { title: tr("Save diagram").into(), ..Default::default() }, move |a: &mut App, r, tx| {
             if let Ok(Some(p)) = r {
                 let p = if p.extension().is_none() { p.with_extension("svg") } else { p };
                 match std::fs::write(&p, s) {
-                    Ok(_) => a.say("Diagram saved", tx),
-                    Err(e) => a.say(format!("Could not save the diagram. {e}"), tx),
+                    Ok(_) => a.say(tr("Diagram saved"), tx),
+                    Err(e) => a.say(trf("Could not save the diagram. {}", &[&e]), tx),
                 }
             }
         });

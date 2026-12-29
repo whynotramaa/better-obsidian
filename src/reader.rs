@@ -13,6 +13,7 @@ use hayro::kurbo::{Affine, BezPath, Point, Rect};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use rune::{Cursor, Drag, El, Image, Phase, ScrollPos, ScrollSource, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
 
+use crate::lang::{tr, trf};
 use crate::app::App;
 use crate::block::icon_btn;
 use crate::theme::{SMALL, SMALL_M};
@@ -105,7 +106,7 @@ pub fn letters<'a>(page: &PdfPage<'a>, cache: &InterpreterCache<'a>) -> Text {
 
 pub fn load(path: &Path) -> Result<Pdf, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    Pdf::new(bytes).map_err(|_| "This PDF cannot be read. It may be damaged or locked".to_string())
+    Pdf::new(bytes).map_err(|_| tr("This PDF cannot be read. It may be damaged or locked").to_string())
 }
 
 pub type PdfText = Vec<(Arc<str>, Arc<Vec<String>>)>;
@@ -441,7 +442,7 @@ impl App {
         let out = link(&file, page, p.map, &p.text.lines(a, b));
         drop(docs);
         tx.copy(out);
-        self.say("Link to the highlight copied. Paste it into a note", tx);
+        self.say(tr("Link to the highlight copied. Paste it into a note"), tx);
     }
 }
 
@@ -463,13 +464,13 @@ pub fn view(a: &App, file: &str, id: u64, page: Option<usize>, tall: Option<f32>
     let Some(d) = docs.get(file) else { return el() };
     let wide = a.pdf_width();
     let name = file.rsplit('/').next().unwrap_or(file).to_string();
-    let count = if d.pages.is_empty() { String::new() } else { format!("Page {} of {}", d.at + 1, d.pages.len()) };
+    let count = if d.pages.is_empty() { String::new() } else { trf("Page {} of {}", &[&(d.at + 1), &d.pages.len()]) };
     let mut head = row().w_full().h(44.0).px(12.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("file", 16.0)).child(text(name).font(SMALL_M).color(th.mut_).truncate().grow(1.0)).child(text(count).font(SMALL).color(th.faint));
     if a.reader.sel.as_ref().is_some_and(|s| s.0 == file) {
-        head = head.child(button(a, &format!("hl:{key}"), "Copy link to highlight", true).h(28.0).px(10.0).on_press(|s: &mut App, tx: &mut Tx| s.pdf_copy(tx)));
+        head = head.child(button(a, &format!("hl:{key}"), tr("Copy link to highlight"), true).h(28.0).px(10.0).on_press(|s: &mut App, tx: &mut Tx| s.pdf_copy(tx)));
     }
     let f = file.to_string();
-    head = head.child(icon_btn(a, "expand", "Open in its app", &format!("pdfx:{key}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{f}"), tx)));
+    head = head.child(icon_btn(a, "expand", tr("Open in its app"), &format!("pdfx:{key}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{f}"), tx)));
     let mut pages = col().w_full().items_center().gap(GAP);
     for (i, p) in d.pages.iter().enumerate() {
         let k = wide / p.size.0.max(1.0);

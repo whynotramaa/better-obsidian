@@ -1,5 +1,6 @@
 use rune::{Cursor, El, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Menu, MenuItem, cap, mi};
 use crate::base::{self, Y, map, s as ys};
 use crate::block::{check, icon_btn};
@@ -89,7 +90,7 @@ fn submit(s: &mut App, tx: &mut Tx, m: &Me) {
     let pre = slot(m, "");
     s.form.retain(|k, _| !k.starts_with(&pre));
     s.form_tried = false;
-    s.say(format!("Added \"{}\"", name.trim()), tx);
+    s.say(trf("Added \"{}\"", &[&name.trim()]), tx);
     tx.focus_when_shown(format!("in{}", slot(m, NAME)), false);
 }
 
@@ -125,7 +126,7 @@ fn input(a: &App, m: &Me, p: &str, hint: &str) -> El {
 fn choice(a: &App, m: &Me, p: &str) -> El {
     let th = &a.th;
     let t = held(a, m, p).replace("[[", "").replace("]]", "").replace('\n', ", ");
-    let shown = if t.is_empty() { "Choose".to_string() } else { t };
+    let shown = if t.is_empty() { tr("Choose").to_string() } else { t };
     let color = if held(a, m, p).is_empty() { th.faint } else { th.text };
     let (me, q, k) = (m.clone(), p.to_string(), format!("pick{}", slot(m, p)));
     boxed().key(k).role("button").label(m.def.label(p)).border(1.0, th.line).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(shown).font(UI_R).color(color).truncate().grow(1.0)).child(th.icm("down", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| {
@@ -151,7 +152,7 @@ fn choose(s: &mut App, tx: &mut Tx, m: &Me, p: &str) {
         seen(s, p.trim_start_matches("note.")).into_iter().map(|v| mi("", &v, format!("db:formset|{p}|{v}"))).collect()
     };
     if items.is_empty() {
-        return s.say("There is nothing to choose from yet", tx);
+        return s.say(tr("There is nothing to choose from yet"), tx);
     }
     s.menu = Some(Menu { key: Some(format!("pick{}", slot(m, p))), at: [0.0; 4], items, sel: 0 });
 }
@@ -173,16 +174,16 @@ fn control(a: &App, m: &Me, p: &str) -> El {
 
 fn label(a: &App, m: &Me, f: &Field, bad: bool, more: bool) -> El {
     let th = &a.th;
-    let mut head = row().w_full().h(24.0).gap(4.0).center_y().child(text(if f.prop == NAME { "Name".to_string() } else { m.def.label(&f.prop) }).font(UI).color(th.text));
+    let mut head = row().w_full().h(24.0).gap(4.0).center_y().child(text(if f.prop == NAME { tr("Name").to_string() } else { m.def.label(&f.prop) }).font(UI).color(th.text));
     if f.required {
         head = head.child(text("*").font(UI).color(th.label("red").1));
     }
     if bad {
-        head = head.child(text("Needed").font(SMALL).color(th.label("red").1).pl(4.0));
+        head = head.child(text(tr("Needed")).font(SMALL).color(th.label("red").1).pl(4.0));
     }
     if more {
         let (me, p, id) = (m.clone(), f.prop.clone(), format!("fm{}", f.prop));
-        head = head.child(spacer()).child(icon_btn(a, "more", "Field options", &id).size(24.0, 24.0).on_press(move |s: &mut App, tx: &mut Tx| {
+        head = head.child(spacer()).child(icon_btn(a, "more", tr("Field options"), &id).size(24.0, 24.0).on_press(move |s: &mut App, tx: &mut Tx| {
             s.db_on = me.key.clone();
             act(s, tx, &me, "formmore", &p, "");
         }));
@@ -202,11 +203,11 @@ pub fn view(a: &App, m: &Me) -> El {
         c = c.child(col().w_full().gap(4.0).child(label(a, m, &f, bad.contains(&f.prop), true)).child(control(a, m, &f.prop)));
     }
     let (me, me2) = (m.clone(), m.clone());
-    let choose = button(a, "formfields", "Choose fields", false).on_press(move |s: &mut App, tx: &mut Tx| {
+    let choose = button(a, "formfields", tr("Choose fields"), false).on_press(move |s: &mut App, tx: &mut Tx| {
         s.db_on = me.key.clone();
         act(s, tx, &me, "formfields", "", "");
     });
-    let go = button(a, "formadd", "Add", true).on_press(move |s: &mut App, tx: &mut Tx| {
+    let go = button(a, "formadd", tr("Add"), true).on_press(move |s: &mut App, tx: &mut Tx| {
         s.db_on = me2.key.clone();
         submit(s, tx, &me2);
     });
@@ -236,11 +237,11 @@ pub fn act(s: &mut App, tx: &mut Tx, m: &Me, id: &str, p: &str, v: &str) {
             save(s, tx, list);
         }
         ("formmore", Some(i)) => {
-            let mut items = vec![mi(if list[i].required { "tick" } else { "" }, "Required", format!("db:formreq|{p}")), mi("edit-value", "Help text", format!("db:formhelp|{p}"))];
+            let mut items = vec![mi(if list[i].required { "tick" } else { "" }, tr("Required"), format!("db:formreq|{p}")), mi("edit-value", tr("Help text"), format!("db:formhelp|{p}"))];
             if i > 0 {
-                items.push(mi("line-up", "Move up", format!("db:formup|{p}")));
+                items.push(mi("line-up", tr("Move up"), format!("db:formup|{p}")));
             }
-            items.push(mi("remove", "Remove from form", format!("db:formfield|{p}")));
+            items.push(mi("remove", tr("Remove from form"), format!("db:formfield|{p}")));
             s.menu = Some(Menu { key: Some(format!("fm{p}")), at: [0.0; 4], items, sel: 0 });
         }
         ("formreq", Some(i)) => {
@@ -251,7 +252,7 @@ pub fn act(s: &mut App, tx: &mut Tx, m: &Me, id: &str, p: &str, v: &str) {
             list.swap(i, i - 1);
             save(s, tx, list);
         }
-        ("formhelp", Some(i)) => s.input("Help text", "Shown under the label, or leave empty", &list[i].help, &format!("db:formhelp|{p}"), tx),
+        ("formhelp", Some(i)) => s.input(tr("Help text"), tr("Shown under the label, or leave empty"), &list[i].help, &format!("db:formhelp|{p}"), tx),
         _ => {}
     }
 }

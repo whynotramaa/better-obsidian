@@ -1,5 +1,6 @@
 use rune::{Cursor, El, Key, ScrollSpec, TextEdit, Tx, col, el, row, text};
 
+use crate::lang::{tr, trf};
 use crate::app::App;
 use crate::block::icon_btn;
 use crate::md::{self, Kind, R};
@@ -149,7 +150,7 @@ pub fn show(a: &mut App, path: &str, id: &str, tx: &mut Tx) {
 pub fn on_line(a: &mut App, tx: &mut Tx) {
     let Some(d) = a.doc() else { return };
     if !d.placed {
-        return a.say("Click the line you want to comment on first", tx);
+        return a.say(tr("Click the line you want to comment on first"), tx);
     }
     let at = d.edit.focus.max(d.body());
     let s = a.remarks.get_or_insert_default();
@@ -163,7 +164,7 @@ fn quoted(t: &str, at: R) -> String {
 
 fn jump(a: &mut App, path: &str, id: &str, tx: &mut Tx) {
     let Some(d) = a.docs.get_mut(path) else { return };
-    let Some(r) = anchor(&d.edit.text, id) else { return a.say("That line is no longer in the note", tx) };
+    let Some(r) = anchor(&d.edit.text, id) else { return a.say(tr("That line is no longer in the note"), tx) };
     if d.mode == crate::app::Mode::Read {
         d.mode = crate::app::Mode::Write;
     }
@@ -190,11 +191,11 @@ fn card(a: &App, s: &Side, path: &str, t: &str, n: usize, x: &Thread) -> El {
     if let Some(id) = &x.id {
         c = c.key(format!("said-{id}"));
     }
-    let place = x.id.as_deref().map(|id| anchor(t, id).map_or_else(|| "Line removed".to_string(), |r| quoted(t, r)));
+    let place = x.id.as_deref().map(|id| anchor(t, id).map_or_else(|| tr("Line removed").to_string(), |r| quoted(t, r)));
     let (p, id) = (path.to_string(), x.id.clone());
-    let head = row().w_full().h(20.0).gap(8.0).center_y().child(th.ic(if x.id.is_some() { "comment" } else { "note" }, 14.0)).child(text(place.unwrap_or_else(|| "Whole note".into())).font(SMALL_M).color(th.mut_).truncate().grow(1.0));
+    let head = row().w_full().h(20.0).gap(8.0).center_y().child(th.ic(if x.id.is_some() { "comment" } else { "note" }, 14.0)).child(text(place.unwrap_or_else(|| tr("Whole note").into())).font(SMALL_M).color(th.mut_).truncate().grow(1.0));
     c = c.child(match id {
-        Some(id) => head.key(format!("go{n}")).role("link").label("Go to line").cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| jump(s, &p, &id, tx)),
+        Some(id) => head.key(format!("go{n}")).role("link").label(tr("Go to line")).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| jump(s, &p, &id, tx)),
         None => head,
     });
     for (when, what) in &x.entries {
@@ -202,13 +203,13 @@ fn card(a: &App, s: &Side, path: &str, t: &str, n: usize, x: &Thread) -> El {
     }
     if let Some((_, e)) = s.reply.as_ref().filter(|r| r.0 == n) {
         let p = path.to_string();
-        c = c.child(input_with(a, e, "reply", "Reply", |s| s.remarks.as_mut().and_then(|x| x.reply.as_mut()).map(|r| &mut r.1), move |s, tx| send_reply(s, &p, tx)));
+        c = c.child(input_with(a, e, "reply", tr("Reply"), |s| s.remarks.as_mut().and_then(|x| x.reply.as_mut()).map(|r| &mut r.1), move |s, tx| send_reply(s, &p, tx)));
     }
     let (p1, p2) = (path.to_string(), path.to_string());
     let done = x.done;
     let mut foot = row().w_full().gap(6.0).center_y();
     if !done {
-        foot = foot.child(button(a, &format!("re{n}"), "Reply", false).h(28.0).px(10.0).on_press(move |s: &mut App, tx: &mut Tx| {
+        foot = foot.child(button(a, &format!("re{n}"), tr("Reply"), false).h(28.0).px(10.0).on_press(move |s: &mut App, tx: &mut Tx| {
             if let Some(x) = &mut s.remarks {
                 x.reply = Some((n, TextEdit::new("")));
                 tx.focus_when_shown("reply", false);
@@ -216,9 +217,9 @@ fn card(a: &App, s: &Side, path: &str, t: &str, n: usize, x: &Thread) -> El {
         }));
     }
     foot = foot
-        .child(button(a, &format!("ok{n}"), if done { "Reopen" } else { "Resolve" }, false).h(28.0).px(10.0).on_press(move |s: &mut App, tx: &mut Tx| s.change_text(&p1, |t| resolve(t, n), tx)))
+        .child(button(a, &format!("ok{n}"), if done { tr("Reopen") } else { tr("Resolve") }, false).h(28.0).px(10.0).on_press(move |s: &mut App, tx: &mut Tx| s.change_text(&p1, |t| resolve(t, n), tx)))
         .child(el().grow(1.0))
-        .child(icon_btn(a, "trash", "Delete comment", &format!("del{n}")).on_press(move |s: &mut App, tx: &mut Tx| {
+        .child(icon_btn(a, "trash", tr("Delete comment"), &format!("del{n}")).on_press(move |s: &mut App, tx: &mut Tx| {
             if let Some(x) = &mut s.remarks {
                 x.reply = None;
             }
@@ -233,17 +234,17 @@ pub fn panel(a: &App, path: &str, narrow: bool) -> El {
     let Some(d) = a.docs.get(path) else { return el() };
     let t = d.text();
     let all = threads(t);
-    let head = row().w_full().h(52.0).pl(14.0).pr(10.0).center_y().child(text("Comments").font(UI).color(th.text).grow(1.0)).child(icon_btn(a, "close", "Close comments", "comments-close").on_press(|s: &mut App| s.remarks = None));
+    let head = row().w_full().h(52.0).pl(14.0).pr(10.0).center_y().child(text(tr("Comments")).font(UI).color(th.text).grow(1.0)).child(icon_btn(a, "close", tr("Close comments"), "comments-close").on_press(|s: &mut App| s.remarks = None));
     let mut list = col().w_full().px(12.0).pb(12.0).gap(8.0);
     for (n, x) in all.iter().enumerate().filter(|x| !x.1.done) {
         list = list.child(card(a, s, path, t, n, x));
     }
     let done = all.iter().filter(|x| x.done).count();
     if all.is_empty() {
-        list = list.child(text("No comments yet. Right click a line to comment on it.").font(SMALL).color(th.faint).wrap());
+        list = list.child(text(tr("No comments yet. Right click a line to comment on it.")).font(SMALL).color(th.faint).wrap());
     }
     if done > 0 {
-        list = list.child(row().key("resolved").role("button").label("Resolved comments").w_full().h(28.0).gap(8.0).center_y().cursor(Cursor::Pointer).child(th.icm(if s.done { "down" } else { "right" }, 12.0, th.faint)).child(text(format!("Resolved ({done})")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App| {
+        list = list.child(row().key("resolved").role("button").label(tr("Resolved comments")).w_full().h(28.0).gap(8.0).center_y().cursor(Cursor::Pointer).child(th.icm(if s.done { "down" } else { "right" }, 12.0, th.faint)).child(text(trf("Resolved ({})", &[&done])).font(SMALL_M).color(th.faint)).on_press(|s: &mut App| {
             if let Some(x) = &mut s.remarks {
                 x.done = !x.done;
             }
@@ -257,14 +258,14 @@ pub fn panel(a: &App, path: &str, narrow: bool) -> El {
     let mut foot = col().w_full().padding(12.0).gap(6.0).border_sides([1.0, 0.0, 0.0, 0.0], th.line);
     if let Some(at) = s.target {
         let line = crate::editor::line_of(t, at.min(t.len()));
-        foot = foot.child(row().w_full().h(28.0).gap(8.0).center_y().child(th.ic("comment", 14.0)).child(text(format!("On: {}", quoted(t, line))).font(SMALL_M).color(th.mut_).truncate().grow(1.0)).child(icon_btn(a, "close", "Comment on the whole note instead", "untarget").on_press(|s: &mut App| {
+        foot = foot.child(row().w_full().h(28.0).gap(8.0).center_y().child(th.ic("comment", 14.0)).child(text(trf("On: {}", &[&quoted(t, line)])).font(SMALL_M).color(th.mut_).truncate().grow(1.0)).child(icon_btn(a, "close", tr("Comment on the whole note instead"), "untarget").on_press(|s: &mut App| {
             if let Some(x) = &mut s.remarks {
                 x.target = None;
             }
         })));
     }
     let p = path.to_string();
-    let hint = if s.target.is_some() { "Comment on this line" } else { "Comment on this note" };
+    let hint = if s.target.is_some() { tr("Comment on this line") } else { tr("Comment on this note") };
     foot = foot.child(input_with(a, &s.draft, "say", hint, |s| s.remarks.as_mut().map(|x| &mut x.draft), move |s, tx| add(s, &p, tx)));
     let base = col().key("comments").h_full();
     let base = if narrow { base.w_full() } else { base.w(300.0).border_sides([0.0, 0.0, 0.0, 1.0], th.line) };

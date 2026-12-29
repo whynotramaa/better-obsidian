@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use rune::{El, FileDialogOptions, SurfaceFit, Tx, col, el, row};
 
+use crate::lang::tr;
 use crate::app::{App, Menu, PALETTE, PICS, is_pic, mi};
 use crate::block::icon_btn;
 use crate::note::{Note, Val, stem};
@@ -33,14 +34,14 @@ pub fn view(a: &App, n: &Note) -> Option<El> {
     let pic = el().absolute(0.0, -(full - HEIGHT) * height_of(n) / 100.0).size(wide, full).pixels_fit(img.pixels(), SurfaceFit::Fill);
     let p = n.path.clone();
     let step = |icon: &str, label: &str, act: String| icon_btn(a, icon, label, &format!("cover-{label}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&act, tx));
-    let bar = row().radius(10.0).fill(a.th.float).border(1.0, a.th.line).child(step("image", "Change cover", format!("cover:{p}"))).child(step("line-up", "Show more of the top", format!("cover-move:-20|{p}"))).child(step("line-down", "Show more of the bottom", format!("cover-move:20|{p}"))).child(step("remove", "Remove cover", format!("cover-off:{p}")));
+    let bar = row().radius(10.0).fill(a.th.float).border(1.0, a.th.line).child(step("image", tr("Change cover"), format!("cover:{p}"))).child(step("line-up", tr("Show more of the top"), format!("cover-move:-20|{p}"))).child(step("line-down", tr("Show more of the bottom"), format!("cover-move:20|{p}"))).child(step("remove", tr("Remove cover"), format!("cover-off:{p}")));
     let bar = row().absolute(0.0, 8.0).w_full().px(8.0).justify_end().group_opacity(0.0, 1.0).child(bar);
     let seen = a.cover_width.clone();
     Some(col().key("cover").hover_group().w_full().h(HEIGHT).radius(14.0).clip_rounded(14.0).fill(a.th.sunk).on_layout(move |_: &mut App, r| seen.set(r[2])).child(pic).child(bar))
 }
 
 pub fn choose(a: &mut App, path: &str) {
-    let mut items = vec![mi("folder-open", "Choose a file", format!("cover-pick:{path}"))];
+    let mut items = vec![mi("folder-open", tr("Choose a file"), format!("cover-pick:{path}"))];
     items.extend(a.ix.files.iter().filter(|f| is_pic(f)).take(16).map(|f| mi("image", stem(f), format!("cover-is:{f}|{path}"))));
     a.menu = Some(Menu { key: Some(PALETTE.into()), at: [0.0; 4], items, sel: 0 });
 }
@@ -61,8 +62,8 @@ pub fn shift(a: &mut App, path: &str, by: f32, tx: &mut Tx) {
 }
 
 pub fn pick(path: String, tx: &mut Tx) {
-    let filters = vec![("Pictures".to_string(), PICS.iter().map(|x| x.to_string()).collect())];
-    tx.open_file(FileDialogOptions { title: "Choose a picture".into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
+    let filters = vec![(tr("Pictures").to_string(), PICS.iter().map(|x| x.to_string()).collect())];
+    tx.open_file(FileDialogOptions { title: tr("Choose a picture").into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
         let Ok(Some(f)) = r else { return };
         if let Some(to) = s.take_picture(&f, tx) {
             set(s, &path, Some(&to), tx);
@@ -74,7 +75,7 @@ impl App {
     pub fn take_picture(&mut self, f: &PathBuf, tx: &mut Tx) -> Option<String> {
         let name = f.file_name().and_then(|x| x.to_str()).unwrap_or("").to_string();
         if !is_pic(&name) {
-            self.say("Pick a PNG, JPG, WebP, GIF or SVG picture", tx);
+            self.say(tr("Pick a PNG, JPG, WebP, GIF or SVG picture"), tx);
             return None;
         }
         let inside = self.root.as_ref().and_then(|r| f.strip_prefix(r).ok()).and_then(|x| x.to_str()).map(str::to_string);

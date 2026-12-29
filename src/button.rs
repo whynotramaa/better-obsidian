@@ -1,5 +1,6 @@
 use rune::{El, Tx, row};
 
+use crate::lang::{tr, trf};
 use crate::app::{ACTIONS, App};
 use crate::block::Src;
 use crate::note::Val;
@@ -19,7 +20,7 @@ fn parse(body: &str) -> Spec<'_> {
 
 pub fn block(a: &App, body: &str, src: &Src, k: u64) -> El {
     let spec = parse(body);
-    let name = if spec.name.is_empty() { "Button" } else { spec.name };
+    let name = if spec.name.is_empty() { tr("Button") } else { spec.name };
     let (path, kind, action) = (src.path.clone(), spec.kind.to_lowercase(), spec.action.to_string());
     row().w_full().child(ui::button(a, &format!("run{k}"), name, false).on_press(move |s: &mut App, tx: &mut Tx| run(s, &path, &kind, &action, tx)))
 }
@@ -30,17 +31,17 @@ fn run(a: &mut App, path: &str, kind: &str, action: &str, tx: &mut Tx) {
         "link" => a.web(action, tx),
         "command" => match ACTIONS.iter().find(|x| x.1.eq_ignore_ascii_case(action.split_once(": ").map_or(action, |x| x.1))) {
             Some(x) => a.act(x.0, tx),
-            None => a.say(format!("Mike has no command called \"{action}\""), tx),
+            None => a.say(trf("Mike has no command called \"{}\"", &[&action]), tx),
         },
         "template" => match a.templates().iter().find(|n| a.name_of(n).eq_ignore_ascii_case(action)) {
             Some(n) => a.act(&format!("use-template:{}", n.path), tx),
-            None => a.say(format!("There is no template called \"{action}\""), tx),
+            None => a.say(trf("There is no template called \"{}\"", &[&action]), tx),
         },
         "property" | "set property" => match action.split_once([':', '=']) {
             Some((k, v)) => a.set_prop(path, k.trim(), Some(Val::parse(v.trim())), tx),
-            None => a.say("Write the action as name: value", tx),
+            None => a.say(tr("Write the action as name: value"), tx),
         },
-        _ => a.say("This button has no type Mike knows", tx),
+        _ => a.say(tr("This button has no type Mike knows"), tx),
     }
 }
 

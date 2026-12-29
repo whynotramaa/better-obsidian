@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use rune::{Cursor, El, TextEdit, Tx, row, text};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask};
 use crate::base::{self, Def, Y, map, s as ys};
 use crate::block::note_icon;
@@ -133,10 +134,10 @@ pub fn other_side(s: &mut App, key: &str, tx: &mut Tx) {
     let Some(m) = def_of(s) else { return };
     let Some(to) = m.def.col(key).map(|c| c.str("from").to_string()) else { return };
     let tkey = format!("f:{to}");
-    let Some(def) = file_text(s, &to).and_then(|t| load(s, &tkey, &t)) else { return s.say("That database could not be opened", tx) };
-    let name = m.key.strip_prefix("f:").map_or("Linked from", |p| stem(p).trim_end_matches(".base")).to_string();
+    let Some(def) = file_text(s, &to).and_then(|t| load(s, &tkey, &t)) else { return s.say(tr("That database could not be opened"), tx) };
+    let name = m.key.strip_prefix("f:").map_or(tr("Linked from"), |p| stem(p).trim_end_matches(".base")).to_string();
     if def.col(&name).is_some() {
-        return s.say(format!("{} already shows \"{name}\"", stem(&to)), tx);
+        return s.say(trf("{} already shows \"{}\"", &[&stem(&to), &name]), tx);
     }
     let there = Me { key: tkey.clone(), def, i: 0, page: false };
     let mut order = cols(s, &there);
@@ -145,13 +146,13 @@ pub fn other_side(s: &mut App, key: &str, tx: &mut Tx) {
     y.at("mike", Y::M(Vec::new())).at("columns", Y::M(Vec::new())).put(&name, Some(map(&[("type", "back"), ("prop", key)])));
     let views = y.at("views", Y::L(Vec::new())).vec();
     if views.is_empty() {
-        views.push(map(&[("type", "table"), ("name", "Table")]));
+        views.push(map(&[("type", "table"), ("name", tr("Table"))]));
     }
     views[0].put("order", Some(Y::L(order.into_iter().map(ys).collect())));
     let here = std::mem::replace(&mut s.db_on, tkey);
     store(s, &y, 0, tx);
     s.db_on = here;
-    s.say(format!("{} now shows these links in \"{name}\"", stem(&to).trim_end_matches(".base")), tx);
+    s.say(trf("{} now shows these links in \"{}\"", &[&stem(&to).trim_end_matches(".base"), &name]), tx);
 }
 
 pub fn tree(ids: &[u32], parent: impl Fn(u32) -> Option<u32>, folded: impl Fn(u32) -> bool) -> Vec<(u32, u16, bool)> {
