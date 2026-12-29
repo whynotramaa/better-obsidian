@@ -259,8 +259,9 @@ pub fn git_join(root: &Path, state: &Path, before: Before) -> Result<Report, Str
         return Ok(report);
     };
     let range = format!("HEAD...{up}");
-    for rel in names(root, &["diff", "--name-only", "--no-renames", &range]).unwrap_or_default() {
-        before(&rel);
+    let incoming = names(root, &["diff", "--name-only", "--no-renames", &range]).unwrap_or_default();
+    for rel in &incoming {
+        before(rel);
     }
     if let Err(why) = git(root, &["merge", "--no-edit", "-q", &up]) {
         let stuck = names(root, &["diff", "--name-only", "--diff-filter=U"])?;
@@ -283,6 +284,16 @@ pub fn git_join(root: &Path, state: &Path, before: Before) -> Result<Report, Str
             git(root, &["add", "--", rel])?;
         }
         git(root, &["commit", "-q", "--no-edit"])?;
+    }
+    for rel in &incoming {
+        let held = state.join("clash").join(rel);
+        if !held.exists() {
+            continue;
+        }
+        match git(root, &["show", &format!("{up}:{rel}")]) {
+            Ok(theirs) if read(&root.join(rel)).map_err(io)? != Some(theirs.clone()) => write(&held, &theirs).map_err(io)?,
+            _ => remove(&held).map_err(io)?,
+        }
     }
     if let Some(head) = head {
         let came = names(root, &["diff", "--name-only", "--no-renames", &head, "HEAD"])?;
@@ -585,6 +596,19 @@ mod tests {
         resolve(&b, None, &s.join("b"), "n.md", Pick::Theirs, &mut |_| {}).unwrap();
         assert_eq!(got(&b, "n.md"), "from a\n");
         assert!(run(&b).clashes.is_empty());
+        put(&a, "m.md", "1\n2\n3\n4\n5\n");
+        run(&a);
+        run(&b);
+        put(&a, "m.md", "a\n2\n3\n4\n5\n");
+        put(&b, "m.md", "b\n2\n3\n4\n5\n");
+        run(&a);
+        assert_eq!(run(&b).clashes.len(), 1);
+        put(&a, "m.md", "a\n2\n3\n4\nlater\n");
+        run(&a);
+        assert_eq!(run(&b).clashes.len(), 1);
+        assert_eq!(got(&b, "m.md"), "b\n2\n3\n4\nlater\n");
+        resolve(&b, None, &s.join("b"), "m.md", Pick::Theirs, &mut |_| {}).unwrap();
+        assert_eq!(got(&b, "m.md"), "a\n2\n3\n4\nlater\n");
         fs::remove_dir_all(d).unwrap();
     }
 }
