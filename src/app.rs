@@ -65,6 +65,7 @@ pub struct VaultSet {
     pub recent: Vec<String>,
     pub tag_pins: Vec<String>,
     pub tag_looks: HashMap<String, String>,
+    pub colours: HashMap<String, String>,
     pub dir_looks: HashMap<String, String>,
     pub dir_tmpl: HashMap<String, String>,
     pub told: Vec<String>,
@@ -162,6 +163,7 @@ pub struct Doc {
     pub finds: Vec<R>,
     pub head: Option<(usize, String)>,
     pub focused: bool,
+    pub placed: bool,
     pub lock: bool,
     pub secret: Option<Arc<Secret>>,
 }
@@ -228,6 +230,7 @@ pub enum Ask {
     Text { title: String, label: String, edit: TextEdit, act: String },
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
+    Colour { key: String },
     Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
@@ -298,6 +301,8 @@ pub struct App {
     pub dir_icons: HashMap<Arc<str>, &'static str>,
     pub sidebar: bool,
     pub drawer: bool,
+    pub resize: Option<(u64, f32, f32)>,
+    pub cover_width: Rc<std::cell::Cell<f32>>,
     pub narrow: std::cell::Cell<bool>,
     pub tall: std::cell::Cell<f32>,
     pub focus_mode: bool,
@@ -368,6 +373,14 @@ pub struct App {
 
 pub const PALETTE: &str = "palette-spot";
 
+fn control(c: char) -> vim::Key {
+    match c {
+        'd' => vim::Key::Page(true),
+        'u' => vim::Key::Page(false),
+        _ => vim::Key::Redo,
+    }
+}
+
 pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("find", "Find or create a note", "find", "ctrl+o"),
     ("commands", "Show all actions", "commands", "ctrl+p"),
@@ -409,6 +422,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
+    ("cover", "Cover picture", "image", ""),
     ("lock", "Lock or unlock editing", "lock", ""),
     ("encrypt", "Lock note with a password", "lock", ""),
     ("lock-now", "Lock now", "lock", ""),
@@ -536,6 +550,8 @@ impl App {
             dir_icons: HashMap::new(),
             sidebar: !set.slim,
             drawer: false,
+            resize: None,
+            cover_width: Rc::new(std::cell::Cell::new(700.0)),
             narrow: Default::default(),
             tall: Default::default(),
             focus_mode: false,
@@ -632,6 +648,10 @@ impl App {
 
     pub fn vkey(&self) -> String {
         self.root.as_ref().map(|r| r.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    pub fn colour_of(&self, key: &str) -> Option<(rune::Color, rune::Color)> {
+        self.set.vaults.get(&self.vkey())?.colours.get(&key.to_lowercase()).map(|c| self.th.label(c))
     }
 
     pub fn vs(&self) -> VaultSet {
@@ -1090,6 +1110,7 @@ impl App {
             finds: Vec::new(),
             head: None,
             focused: false,
+            placed: false,
             lock,
             secret,
         };
@@ -1112,12 +1133,12 @@ impl App {
     }
 
     pub fn restyle(&mut self, p: &str) {
-        let (th, fonts, ix) = (self.th, self.fonts.clone(), self.ix.clone());
+        let (th, fonts, ix, key) = (self.th, self.fonts.clone(), self.ix.clone(), self.vkey());
         let Some(d) = self.docs.get_mut(p) else { return };
         let mut sel = d.edit.range();
         let body = d.body();
         sel = (sel.0.max(body), sel.1.max(body));
-        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some() };
+        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some(), colours: self.set.vaults.get(&key).map(|v| &v.colours) };
         d.sheet = Rc::new(editor::sheet(&d.edit.text, sel, &k));
         if !d.sheet.paint.math.is_empty() || !d.edit.marks().is_empty() {
             d.edit.set_marks(d.sheet.paint.math.iter().map(|(r, k)| MarkRange { start: r.start, end: r.end, mark: Mark::Pill(format!("{k}{}", &d.edit.text[r.clone()])) }).collect());
@@ -1162,7 +1183,7 @@ impl App {
         }
         match self.view() {
             View::Trash => self.send(Cmd::TrashList),
-            View::Graph => self.graph.build(&self.ix, None),
+            View::Graph => self.graph.build(&self.ix),
             View::Search(q) => {
                 let q = q.clone();
                 self.swap = None;
@@ -1232,7 +1253,7 @@ impl App {
         match k {
             "u" => self.web(v, tx),
             "t" => self.open(View::Tag(v.into()), new, tx),
-            "k" => self.remarks = Some(self.remarks.take().unwrap_or_default()),
+            "k" => crate::comment::show(self, from, v, tx),
             "f" => {
                 if let Some(d) = self.docs.get_mut(from)
                     && let Some(i) = d.edit.text.find(&format!("[^{v}]:"))
@@ -1474,6 +1495,7 @@ impl App {
 
     pub fn moved(&mut self, p: &str, tx: &mut Tx) {
         let Some(d) = self.docs.get_mut(p) else { return };
+        d.placed |= d.edit.focus > d.body();
         let l = editor::line_of(&d.edit.text, d.edit.focus);
         let same = d.head.as_ref().is_some_and(|h| h.0 == l.start);
         if !same {
@@ -1873,8 +1895,8 @@ impl App {
         let keys: Vec<vim::Key> = match &ev.key {
             Key::Escape if self.sug.is_none() => vec![vim::Key::Esc],
             _ if insert => return false,
-            Key::Command('r') => vec![vim::Key::Redo],
-            Key::Text(s) if ev.mods.ctrl && s.eq_ignore_ascii_case("r") => vec![vim::Key::Redo],
+            Key::Command(c) if matches!(c, 'r' | 'd' | 'u') => vec![control(*c)],
+            Key::Text(s) if ev.mods.ctrl && matches!(s.to_lowercase().as_str(), "r" | "d" | "u") => s.to_lowercase().chars().map(control).collect(),
             Key::Text(s) if !chord => s.chars().map(vim::Key::Ch).collect(),
             Key::Enter if !chord => vec![vim::Key::Enter],
             Key::Backspace if !chord => vec![vim::Key::Back],
@@ -2396,6 +2418,17 @@ impl App {
                     self.changed(&p, tx);
                 }
             }
+            "cover" => crate::cover::choose(self, &me),
+            "cover-pick" => crate::cover::pick(me, tx),
+            "cover-off" => crate::cover::set(self, &me, None, tx),
+            "cover-is" | "cover-move" => {
+                if let Some((x, p)) = arg.split_once('|') {
+                    match id {
+                        "cover-is" => crate::cover::set(self, p, Some(x), tx),
+                        _ => crate::cover::shift(self, p, x.parse().unwrap_or(0.0), tx),
+                    }
+                }
+            }
             "random" => {
                 let n = self.ix.notes.len();
                 if n > 0 {
@@ -2423,7 +2456,11 @@ impl App {
             "export-html" => crate::more::export(self, &me, "html", tx),
             "export-pdf" => crate::more::export(self, &me, "pdf", tx),
             "export-docx" => crate::more::export(self, &me, "docx", tx),
-            "graph" => self.open(View::Graph, false, tx),
+            "graph" => {
+                self.graph.around = !arg.is_empty();
+                self.graph.note = path.map(Into::into).or(self.graph.note.take());
+                self.open(View::Graph, false, tx);
+            }
             "starred" => self.open(View::Starred, false, tx),
             "tags" => self.open(View::Tags, false, tx),
             "tag" => self.open(View::Tag(arg.into()), false, tx),
@@ -2567,6 +2604,7 @@ impl App {
                 let a = arg.to_string();
                 self.input("Rename tag", "Tag", &a, &format!("tag-to:{a}"), tx);
             }
+            "colour" => self.ask = Some(Ask::Colour { key: arg.to_lowercase() }),
             "tag-pin" => {
                 let v = self.vs_mut();
                 if let Some(i) = v.tag_pins.iter().position(|t| t == arg) {
@@ -2908,16 +2946,7 @@ impl App {
         let filters = vec![("Pictures".to_string(), PICS.iter().map(|x| x.to_string()).collect())];
         tx.open_file(FileDialogOptions { title: "Choose a picture".into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
             let Ok(Some(f)) = r else { return };
-            let name = f.file_name().and_then(|x| x.to_str()).unwrap_or("").to_string();
-            if !is_pic(&name) {
-                return s.say("Pick a PNG, JPG, WebP, GIF or SVG picture", tx);
-            }
-            let inside = s.root.as_ref().and_then(|r| f.strip_prefix(r).ok()).and_then(|x| x.to_str()).map(str::to_string);
-            let to = inside.unwrap_or_else(|| {
-                let to = s.free_name(&s.attach_to(&name));
-                s.send(Cmd::Import { from: f.clone(), to: to.clone() });
-                to
-            });
+            let Some(to) = s.take_picture(&f, tx) else { return };
             s.ask = None;
             s.set_icon(&p, Some(&to), tx);
         });
@@ -3073,7 +3102,7 @@ const DIR_ICONS: &[(&str, &[&str])] = &[
     ("f-eight", &[]),
 ];
 
-const PICS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
+pub const PICS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
 
 pub fn is_pic(n: &str) -> bool {
     n.rsplit_once('.').is_some_and(|(b, e)| !b.is_empty() && PICS.iter().any(|x| e.eq_ignore_ascii_case(x)))
@@ -3198,11 +3227,29 @@ impl App {
         });
     }
 
+    pub fn set_colour(&mut self, key: &str, colour: Option<&str>, tx: &mut Tx) {
+        self.ask = None;
+        let c = &mut self.vs_mut().colours;
+        match colour {
+            Some(x) => c.insert(key.into(), x.into()),
+            None => c.remove(key),
+        };
+        self.store();
+        for p in self.docs.keys().cloned().collect::<Vec<_>>() {
+            self.restyle(&p);
+        }
+        tx.request_poll();
+    }
+
     pub fn set_icon(&mut self, p: &str, v: Option<&str>, tx: &mut Tx) {
         if vault::is_note(p) {
             return self.set_prop(p, "icon", v.map(|v| Val::Text(v.into())), tx);
         }
-        let l = &mut self.vs_mut().dir_looks;
+        let s = self.vs_mut();
+        let (l, p) = match p.strip_prefix('#') {
+            Some(tag) => (&mut s.tag_looks, tag),
+            None => (&mut s.dir_looks, p),
+        };
         match v {
             Some(v) => l.insert(p.into(), v.into()),
             None => l.remove(p),

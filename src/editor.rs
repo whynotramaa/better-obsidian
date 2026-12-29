@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::tok::Family;
@@ -271,6 +272,17 @@ pub struct Look<'a> {
     pub finds: &'a [R],
     pub focused: bool,
     pub found: &'a dyn Fn(&str, bool) -> bool,
+    pub colours: Option<&'a HashMap<String, String>>,
+}
+
+pub fn tint(th: &Theme, colours: &HashMap<String, String>, p: &mut Paint) {
+    for (r, id) in &p.links {
+        let Some(c) = id.strip_prefix("t:").and_then(|tag| colours.get(&format!("#{}", tag.to_lowercase()))) else { continue };
+        let (bg, fg) = th.label(c);
+        for s in p.spans.iter_mut().filter(|s| s.start as usize == r.start && s.end as usize == r.end) {
+            (s.bg, s.color) = (Some(bg), Some(fg));
+        }
+    }
 }
 
 pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
@@ -368,6 +380,9 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
         s.paint.spans.push(f);
     }
     s.blocks = bs;
+    if let Some(c) = k.colours {
+        tint(th, c, &mut s.paint);
+    }
     s.spans = std::mem::take(&mut s.paint.spans).into();
     s
 }
