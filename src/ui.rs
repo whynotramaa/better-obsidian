@@ -519,7 +519,7 @@ fn prop_done(s: &mut App, tx: &mut Tx) {
 
 fn prop_field(a: &App, k: &str, e: &TextEdit) -> El {
     let th = &a.th;
-    row().h(28.0).radius(14.0).px(11.0).gap(7.0).center_y().fill(th.sunk).border(1.0, th.strong).child(text(cap(k)).font(SMALL_M).color(th.mut_)).child(text_input(e, SMALL).key("prop").label(cap(k)).single_line().color(th.text).w(170.0).on_edit_opt(|s: &mut App| s.prop_edit.as_mut().map(|e| &mut e.2)).on_submit(prop_done).on_focus_lost(prop_done).on_input_key(|s: &mut App, ev, _| {
+    row().h(28.0).radius(14.0).px(11.0).gap(7.0).center_y().fill(th.sunk).border(1.0, th.strong).child(text(cap(k)).font(SMALL_M).color(th.mut_)).child(text_input(e, SMALL).key("prop").label(cap(k)).single_line().color(th.text).w((e.text.chars().count() as f32 * 7.5 + 22.0).clamp(30.0, 240.0)).on_edit_opt(|s: &mut App| s.prop_edit.as_mut().map(|e| &mut e.2)).on_submit(prop_done).on_focus_lost(prop_done).on_input_key(|s: &mut App, ev, _| {
         let x = ev.key == Key::Escape;
         if x {
             s.prop_edit = None;
@@ -1181,12 +1181,22 @@ fn graph(a: &App) -> El {
         sh = sh.rounded_rect_corners([s[0] - r, s[1] - r, r * 2.0, r * 2.0], [r; 4], if near_set[i] { c } else { th.strong });
     }
     let mut b = el().key("graph").w_full().grow(1.0).flex_basis(0.0).min_h(0.0).clip_rounded(0.0).child(rune::canvas(sh).absolute(0.0, 0.0).w_full().h_full());
-    for (i, p) in g.at.iter().enumerate() {
-        let show = g.over == Some(i as u32) || (g.over.is_some() && near_set[i]) || (g.over.is_none() && (g.zoom > 1.3 || g.nodes.len() < 60 || g.deg[i] > 7));
-        let s = g.screen(*p);
-        if show && s[0] > -80.0 && s[1] > -20.0 && s[0] < g.size[0] + 80.0 && s[1] < g.size[1] + 20.0 {
-            let n = a.ix.get(&g.nodes[i]).map_or(String::new(), |n| a.name_of(n));
-            b = b.child(row().absolute(s[0] - 80.0, s[1] + g.radius(i) + 3.0).w(160.0).justify_center().inert().child(text(n).font(SMALL).color(th.mut_).truncate()));
+    let mut order: Vec<usize> = (0..g.at.len()).filter(|&i| g.over == Some(i as u32) || (g.over.is_some() && near_set[i]) || (g.over.is_none() && (g.zoom > 1.3 || g.nodes.len() < 60 || g.deg[i] > 7))).collect();
+    order.sort_by_key(|&i| (g.over != Some(i as u32), std::cmp::Reverse(g.deg[i])));
+    order.retain(|&i| {
+        let s = g.screen(g.at[i]);
+        s[0] > -80.0 && s[1] > -20.0 && s[0] < g.size[0] + 80.0 && s[1] < g.size[1] + 20.0
+    });
+    let mut taken: Vec<[f32; 4]> = order.iter().map(|&i| {
+        let (s, r) = (g.screen(g.at[i]), g.radius(i));
+        [s[0] - r, s[1] - r, r * 2.0, r * 2.0]
+    }).collect();
+    for i in order {
+        let n = a.ix.get(&g.nodes[i]).map_or(String::new(), |n| a.name_of(n));
+        let (s, wide) = (g.screen(g.at[i]), (n.chars().count() as f32 * 6.6).min(160.0));
+        let top = s[1] + g.radius(i) + 3.0;
+        if crate::graph::claim(&mut taken, [s[0] - wide / 2.0, top, wide, 15.0]) || g.over == Some(i as u32) {
+            b = b.child(row().absolute(s[0] - 80.0, top).w(160.0).justify_center().inert().child(text(n).font(SMALL).color(th.mut_).truncate()));
         }
     }
     let mut bar = row().w_full().h(44.0).px(16.0).center_y().child(text(format!("{} notes, {} links", g.nodes.len(), g.edges.len())).font(SMALL).color(th.faint).grow(1.0));
