@@ -28,6 +28,7 @@ mod reader;
 mod rel;
 mod remind;
 mod rules;
+mod skin;
 mod sync;
 mod tex;
 mod theme;

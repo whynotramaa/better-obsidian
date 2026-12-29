@@ -43,6 +43,8 @@ pub struct Settings {
     pub attach_dir: String,
     pub template: String,
     pub capture_inbox: bool,
+    pub theme: String,
+    pub snippets: bool,
     pub ai: crate::ai::Config,
     pub vaults: HashMap<String, VaultSet>,
     pub win: Option<[f32; 2]>,
@@ -96,6 +98,8 @@ impl Default for Settings {
             attach_dir: "Attachments".into(),
             template: String::new(),
             capture_inbox: false,
+            theme: String::new(),
+            snippets: true,
             ai: Default::default(),
             vaults: HashMap::new(),
             win: None,
@@ -331,6 +335,7 @@ pub struct App {
     pub armed: Option<i64>,
     pub sync: crate::sync::State,
     pub ai: crate::ai::State,
+    pub skin: crate::skin::State,
     pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
     pub media: crate::media::Media,
@@ -555,6 +560,7 @@ impl App {
             remarks: None,
             armed: None,
             sync: Default::default(),
+            skin: Default::default(),
             ai: Default::default(),
             pdf_hits: Vec::new(),
             capture: Default::default(),
@@ -585,20 +591,20 @@ impl App {
             2 => true,
             _ => self.dark_sys,
         };
-        self.th = if dark { theme::dark() } else { theme::light() }.with_accent(self.set.accent);
-        self.fonts = Fonts { head: families(&self.set.head_font), size: self.set.size };
+        self.th = self.paint(if dark { theme::dark() } else { theme::light() }.with_accent(self.set.accent));
+        self.fonts = Fonts { head: families(self.font(1)), size: self.set.size };
         let ps: Vec<_> = self.docs.keys().cloned().collect();
         ps.iter().for_each(|p| self.restyle(p));
     }
 
     pub fn fonts_changed(&mut self, tx: &mut Tx) {
-        tx.set_font_families(format!("{}, Schibsted Grotesk", self.set.ui_font), format!("{}, Geist Mono", self.set.code_font));
+        tx.set_font_families(format!("{}, Schibsted Grotesk", self.font(0)), format!("{}, Geist Mono", self.font(3)));
         self.look();
         self.store();
     }
 
     pub fn note_family(&self) -> Family {
-        families(&self.set.note_font)
+        families(self.font(2))
     }
 
     pub fn vkey(&self) -> String {
@@ -774,6 +780,7 @@ impl App {
                 self.pdf_index();
                 self.sync_start();
                 self.ai_close();
+                self.skin_load();
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count_due();
                 self.set.recents.retain(|r| *r != p);
@@ -2303,6 +2310,7 @@ impl App {
             "sync-page" => crate::sync::open_page(self, tx),
             "ai-page" | "ai-ask" | "ai-links" | "ai-summarise" | "ai-rewrite" | "ai-translate" | "ai-prop" | "ai-words" | "ai-meaning" => crate::ai::act(self, id, arg, tx),
             "sync-now" => self.sync_now(),
+            "theme-menu" | "theme-use" | "theme-save" | "theme-import" | "theme-export" => crate::skin::act(self, id, arg, tx),
             "open" => self.open(View::Note(arg.into()), false, tx),
             "open-tab" => self.open(View::Note(arg.into()), true, tx),
             "open-file" => {
@@ -2484,6 +2492,7 @@ impl App {
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
                     "remind-at" => crate::remind::set(self, arg, &v, tx),
+                    "theme-name" => self.act(&format!("theme-save:{v}"), tx),
                     "ai-lang" => self.act(&format!("ai-translate:{v}"), tx),
                     "ai-fill" => self.act(&format!("ai-prop:{v}"), tx),
                     "pad" => crate::pad::answer(self, arg, &v, tx),

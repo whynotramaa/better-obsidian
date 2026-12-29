@@ -159,8 +159,8 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 128. Text size, line spacing and line width
 - [ ] 129. Accent color and eight label colors
 - [ ] 130. Different font, width and size for a single note
-- [ ] 131. Themes you can save and share
-- [ ] 132. Obsidian CSS snippets, for the colors and fonts they set
+- [x] 131. Themes you can save and share
+- [x] 132. Obsidian CSS snippets, for the colors and fonts they set
 
 ## Daily work
 

@@ -373,7 +373,7 @@ pub fn export(s: &mut App, p: &str, kind: &'static str, tx: &mut Tx) {
     s.settle();
     let (Some(n), Some(root), Some(me)) = (s.ix.get(p), s.root.clone(), s.me.clone()) else { return };
     let t = s.docs.get(p).map_or(n.text.to_string(), |d| d.edit.text.to_string());
-    let (name, p, font) = (s.name_of(n), p.to_string(), if s.set.note_font.is_empty() { s.set.ui_font.clone() } else { s.set.note_font.clone() });
+    let (name, p, font) = (s.name_of(n), p.to_string(), if s.font(2).is_empty() { s.font(0).to_string() } else { s.font(2).to_string() });
     let desk = Desk { ix: s.ix.clone(), root, web: s.set.web, style: bits::paper_style() };
     let title = match kind {
         "pdf" => "Save as PDF",

@@ -1217,7 +1217,7 @@ pub fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
     row().w_full().min_h(58.0).py(8.0).gap(20.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], a.th.line).child(col().grow(1.0).min_w(0.0).child(text(t.to_string()).font(UI).color(a.th.text)).child(if sub.is_empty() { el() } else { text(sub.to_string()).font(SMALL).color(a.th.mut_).wrap() })).child(e)
 }
 
-fn switch(a: &App, key: &str, on: bool, f: fn(&mut App)) -> El {
+pub fn switch(a: &App, key: &str, on: bool, f: fn(&mut App)) -> El {
     let th = &a.th;
     el().key(key.to_string()).role("switch").checked(on).label(key.to_string()).size(40.0, 24.0).radius(12.0).fill(if on { th.acc } else { th.strong }).cursor(Cursor::Pointer).child(el().size(18.0, 18.0).radius(9.0).fill(if on { th.onacc } else { th.raise }).absolute(if on { 19.0 } else { 3.0 }, 3.0)).on_press(move |s: &mut App, tx: &mut Tx| {
         f(s);
@@ -1240,7 +1240,7 @@ fn settings(a: &App) -> El {
     };
     let mut acc = row().gap(8.0);
     for (i, (n, _)) in ACCENTS.iter().enumerate() {
-        let c = th.with_accent(i).acc;
+        let c = if th.dark { crate::theme::dark() } else { crate::theme::light() }.with_accent(i).acc;
         acc = acc.child(el().key(format!("acc{i}")).role("radio").checked(s.accent == i).label(n.to_string()).help(cap(n)).size(28.0, 28.0).radius(14.0).center().cursor(Cursor::Pointer).border(1.5, if s.accent == i { th.text } else { th.panel }).child(el().size(20.0, 20.0).radius(10.0).fill(c)).on_press(move |s: &mut App| {
             s.set.accent = i;
             s.look();
@@ -1267,7 +1267,11 @@ fn settings(a: &App) -> El {
             s.look();
             s.store();
         }, "theme")))
-        .child(setting(a, "Accent", "", acc))
+        .child(setting(a, "Accent", "", acc));
+    for r in crate::skin::rows(a) {
+        c = c.child(r);
+    }
+    c = c
         .child(sect("Fonts"))
         .child(setting(a, "Interface", "", font(0, &s.ui_font)))
         .child(setting(a, "Headings", "", font(1, &s.head_font)))
