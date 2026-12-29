@@ -212,9 +212,9 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 169. Version history for every note, kept outside the vault
 - [ ] 170. Compare two versions
 - [x] 171. Restore an old version
-- [ ] 172. Sync through your own Git repo or storage
+- [x] 172. Sync through your own Git repo or storage
 - [ ] 173. Encrypted sync between devices (server)
-- [ ] 174. Merge edits from two devices, and show anything that clashes
+- [x] 174. Merge edits from two devices, and show anything that clashes
 
 ## Working with other people
 

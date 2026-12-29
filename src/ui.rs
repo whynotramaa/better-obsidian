@@ -247,6 +247,7 @@ fn view_name(a: &App, v: &View) -> (String, String) {
         View::Loose => s("attach", "Loose ends"),
         View::Trash => s("trash", "Trash"),
         View::Settings => s("settings", "Settings"),
+        View::Sync => s("settings", "Sync"),
     }
 }
 
@@ -303,6 +304,7 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::File(f) => file_page(a, f),
         View::Graph => crate::ui::graph(a),
         View::Settings => page("settings-page", settings(a)),
+        View::Sync => page("sync-page", crate::sync::page(a)),
         View::Calendar => crate::more::calendar(a),
         View::Cards => crate::more::study(a),
         View::Tasks => page("tasks-page", tasks(a)),
@@ -851,7 +853,7 @@ fn file_page(a: &App, f: &str) -> El {
     el().w_full().grow(1.0).center().child(col().center().child(th.ic(block::file_icon(f), 48.0)).child(text(stem(f).to_string()).font(ts(17.0, 26.0, 600.0)).color(th.text).pt(12.0)).child(bar))
 }
 
-fn heading(a: &App, t: &str, sub: &str) -> El {
+pub fn heading(a: &App, t: &str, sub: &str) -> El {
     let mut c = col().w_full().gap(4.0).pb(16.0).child(text(t.to_string()).font(ts(28.0, 36.0, 600.0).tracking(-0.6)).color(a.th.text));
     if !sub.is_empty() {
         c = c.child(text(sub.to_string()).font(UI_R).color(a.th.mut_).wrap());
@@ -1203,7 +1205,7 @@ fn graph_drag(s: &mut App, d: &mut rune::Drag, tx: &mut Tx) {
     }
 }
 
-fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
+pub fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
     row().w_full().min_h(58.0).py(8.0).gap(20.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], a.th.line).child(col().grow(1.0).min_w(0.0).child(text(t.to_string()).font(UI).color(a.th.text)).child(if sub.is_empty() { el() } else { text(sub.to_string()).font(SMALL).color(a.th.mut_).wrap() })).child(e)
 }
 
@@ -1282,6 +1284,8 @@ fn settings(a: &App) -> El {
         .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
         .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
         .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
+        .child(sect("Sync"))
+        .child(setting(a, "Keep devices in step", "Through a shared folder or your own Git repository.", choice("sync-open", ["Off", "Shared folder", "Git"][a.sync_config().mode as usize].into(), "sync-page")))
         .child(sect("Internet"))
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;

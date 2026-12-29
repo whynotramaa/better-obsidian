@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::sync;
 use crate::lock::{self, Pass, Secret};
 use crate::md;
 use crate::note::{self, Hit, Index, Note, dir, join, stem};
@@ -17,6 +18,8 @@ pub enum Cmd {
     Save { path: Arc<str>, text: String, base: Arc<str> },
     Create { path: String, text: String, open: bool },
     Append { path: String, line: String, seed: String },
+    Sync { folder: Option<PathBuf> },
+    Resolve { path: String, folder: Option<PathBuf>, pick: sync::Pick },
     Bytes { path: String, bytes: Vec<u8> },
     Import { from: PathBuf, to: String },
     Mkdir(String),
@@ -52,6 +55,8 @@ pub struct Version {
 pub enum Event {
     Index(Arc<Index>),
     Opened(PathBuf),
+    Synced(Result<sync::Report, String>),
+    Resolved(Vec<sync::Clash>),
     Saved { path: Arc<str>, text: Arc<str> },
     Failed { path: Arc<str>, why: String },
     Lost { line: String, why: String },
@@ -289,6 +294,12 @@ impl Vault {
         let same = versions(&d).first().and_then(|v| fs::read_to_string(&v.file).ok()).is_some_and(|x| x == text);
         if same || write_atomic(&d.join(format!("{t}.md")), text.as_bytes(), true).is_ok() {
             self.snaps.insert(path.into(), t);
+        }
+    }
+
+    fn remember(&mut self, path: &str) {
+        if let Some(n) = self.notes.get(path).cloned() {
+            self.snap(path, &n.text, true);
         }
     }
 
@@ -665,6 +676,33 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                         later.push(Event::Created(path));
                     }
                 }
+                Cmd::Sync { folder } => {
+                    let state = sync::state_dir(&v.root);
+                    let root = v.root.clone();
+                    let mut before = |rel: &str| v.remember(rel);
+                    let result = match &folder {
+                        Some(other) => sync::folder(&root, other, &state, &mut before).map_err(|e| e.to_string()),
+                        None => sync::git_join(&root, &state, &mut before),
+                    };
+                    if let Ok(r) = &result
+                        && !r.changed.is_empty()
+                        && v.touched(r.changed.clone())
+                    {
+                        v.reindex();
+                    }
+                    later.push(Event::Synced(result));
+                }
+                Cmd::Resolve { path, folder, pick } => {
+                    let state = sync::state_dir(&v.root);
+                    let root = v.root.clone();
+                    v.safe(&path)?;
+                    let changed = sync::resolve(&root, folder.as_deref(), &state, &path, pick, &mut |rel| v.remember(rel))?;
+                    if v.touched(changed) {
+                        v.reindex();
+                    }
+                    let clashes = sync::clashes(&root, &state)?;
+                    later.push(Event::Resolved(clashes));
+                }
                 Cmd::Append { path, line, seed } => {
                     if let Err(e) = v.append(&path, &line, seed) {
                         later.push(Event::Lost { line, why: e.to_string() });
@@ -724,9 +762,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                 }
                 Cmd::Trash(p) => {
                     let full = v.safe(&p)?;
-                    if let Some(n) = v.notes.get(p.as_str()).cloned() {
-                        v.snap(&p, &n.text, true);
-                    }
+                    v.remember(&p);
                     trash::delete(&full).map_err(io::Error::other)?;
                     v.touched(vec![full]);
                     v.reindex();

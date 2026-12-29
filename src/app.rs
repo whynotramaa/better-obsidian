@@ -61,6 +61,7 @@ pub struct VaultSet {
     pub dir_looks: HashMap<String, String>,
     pub dir_tmpl: HashMap<String, String>,
     pub told: Vec<String>,
+    pub sync: crate::sync::Config,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -119,6 +120,7 @@ pub enum View {
     Loose,
     Trash,
     Settings,
+    Sync,
 }
 
 pub struct Tab {
@@ -324,6 +326,7 @@ pub struct App {
     pub gate: lock::Gate,
     pub remarks: Option<crate::comment::Side>,
     pub armed: Option<i64>,
+    pub sync: crate::sync::State,
     pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
     pub media: crate::media::Media,
@@ -371,6 +374,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("split", "Split view with this note", "beside", ""),
     ("star", "Star or unstar", "star", ""),
     ("record", "Record audio into this note", "record", ""),
+    ("sync-page", "Sync settings", "settings", ""),
+    ("sync-now", "Sync now", "export", ""),
     ("capture", "Quick capture", "add", ""),
     ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
@@ -538,6 +543,7 @@ impl App {
             gate: Default::default(),
             remarks: None,
             armed: None,
+            sync: Default::default(),
             pdf_hits: Vec::new(),
             capture: Default::default(),
             media: Default::default(),
@@ -754,6 +760,7 @@ impl App {
                 self.loading = false;
                 self.reader.text = Default::default();
                 self.pdf_index();
+                self.sync_start();
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count_due();
                 self.set.recents.retain(|r| *r != p);
@@ -777,6 +784,8 @@ impl App {
                 self.armed = None;
                 crate::remind::arm(self, true, tx);
             }
+            Event::Synced(result) => self.synced(result, tx),
+            Event::Resolved(clashes) => self.resolved(clashes),
             Event::Saved { path, text } => {
                 if let Some(d) = self.docs.get_mut(&path) {
                     d.saving = false;
@@ -2278,6 +2287,8 @@ impl App {
             "loose" => self.open(View::Loose, false, tx),
             "trash" => self.open(View::Trash, false, tx),
             "settings" => self.open(View::Settings, false, tx),
+            "sync-page" => crate::sync::open_page(self, tx),
+            "sync-now" => self.sync_now(),
             "open" => self.open(View::Note(arg.into()), false, tx),
             "open-tab" => self.open(View::Note(arg.into()), true, tx),
             "open-file" => {
