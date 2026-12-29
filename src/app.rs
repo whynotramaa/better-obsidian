@@ -699,7 +699,7 @@ impl App {
         match e {
             Event::Index(x) => {
                 let first = self.ix.notes.is_empty();
-                let same = self.ix.ids.len() == x.ids.len() && self.ix.ids.keys().all(|k| x.ids.contains_key(k));
+                let same = Arc::ptr_eq(&self.ix.ids, &x.ids);
                 self.ix = x;
                 self.sync_docs();
                 self.tree();
@@ -869,7 +869,7 @@ impl App {
     pub fn tree(&mut self) {
         let mut kids: HashMap<&str, (Vec<&Arc<str>>, Vec<u32>)> = HashMap::new();
         let ix = self.ix.clone();
-        for d in &ix.dirs {
+        for d in ix.dirs.iter() {
             kids.entry(dir(d)).or_default().0.push(d);
         }
         for (i, n) in ix.notes.iter().enumerate() {

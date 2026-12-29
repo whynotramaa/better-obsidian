@@ -347,6 +347,10 @@ impl Note {
         self.props.iter().find(|p| p.0.eq_ignore_ascii_case(k)).map(|p| &p.1)
     }
 
+    fn aliases(&self) -> Vec<String> {
+        self.prop("aliases").or_else(|| self.prop("alias")).map(Val::items).unwrap_or_default()
+    }
+
     pub fn has_tag(&self, q: &str) -> bool {
         self.tags.iter().any(|t| t.eq_ignore_ascii_case(q) || (t.len() > q.len() && t.as_bytes()[q.len()] == b'/' && t.is_char_boundary(q.len()) && t[..q.len()].eq_ignore_ascii_case(q)))
     }
@@ -366,16 +370,16 @@ impl Note {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Index {
     pub notes: Vec<Arc<Note>>,
-    pub ids: HashMap<Arc<str>, u32>,
-    pub names: HashMap<String, Vec<u32>>,
-    pub back: Vec<Vec<(u32, u32)>>,
-    pub tags: BTreeMap<Box<str>, u32>,
-    pub files: Vec<Arc<str>>,
-    pub file_names: HashMap<String, u32>,
-    pub dirs: Vec<Arc<str>>,
+    pub ids: Arc<HashMap<Arc<str>, u32>>,
+    pub names: Arc<HashMap<String, Vec<u32>>>,
+    pub back: Arc<Vec<Vec<(u32, u32)>>>,
+    pub tags: Arc<BTreeMap<Box<str>, u32>>,
+    pub files: Arc<Vec<Arc<str>>>,
+    pub file_names: Arc<HashMap<String, u32>>,
+    pub dirs: Arc<Vec<Arc<str>>>,
     pub rev: u64,
 }
 
@@ -387,41 +391,78 @@ pub enum Hit {
 
 impl Index {
     pub fn build(notes: Vec<Arc<Note>>, files: Vec<Arc<str>>, dirs: Vec<Arc<str>>, rev: u64) -> Self {
-        let mut x = Index { notes, files, dirs, rev, ..Default::default() };
-        x.ids.reserve(x.notes.len());
-        x.names.reserve(x.notes.len());
-        for (i, n) in x.notes.iter().enumerate() {
-            x.ids.insert(n.path.clone(), i as u32);
-            x.names.entry(stem(&n.path).to_lowercase()).or_default().push(i as u32);
+        let mut ids = HashMap::with_capacity(notes.len());
+        let mut names: HashMap<String, Vec<u32>> = HashMap::with_capacity(notes.len());
+        let mut tags = BTreeMap::new();
+        for (i, n) in notes.iter().enumerate() {
+            ids.insert(n.path.clone(), i as u32);
+            names.entry(stem(&n.path).to_lowercase()).or_default().push(i as u32);
             for t in &n.tags {
-                *x.tags.entry(t.clone()).or_default() += 1;
+                *tags.entry(t.clone()).or_default() += 1;
             }
         }
-        for (i, n) in x.notes.iter().enumerate() {
-            if let Some(a) = n.prop("aliases").or_else(|| n.prop("alias")) {
-                for a in a.items() {
-                    let e = x.names.entry(a.to_lowercase()).or_default();
-                    if e.is_empty() {
-                        e.push(i as u32);
+        for (i, n) in notes.iter().enumerate() {
+            for a in n.aliases() {
+                let e = names.entry(a.to_lowercase()).or_default();
+                if e.is_empty() {
+                    e.push(i as u32);
+                }
+            }
+        }
+        let mut file_names = HashMap::with_capacity(files.len());
+        for (i, f) in files.iter().enumerate() {
+            file_names.entry(stem(f).to_lowercase()).or_insert(i as u32);
+        }
+        let mut x = Index { ids: ids.into(), names: names.into(), tags: tags.into(), files: files.into(), file_names: file_names.into(), dirs: dirs.into(), notes, rev, ..Default::default() };
+        let mut back = vec![Vec::new(); x.notes.len()];
+        for i in 0..x.notes.len() as u32 {
+            x.aims(i).for_each(|(t, j)| back[t as usize].push((i, j)));
+        }
+        x.back = back.into();
+        x
+    }
+
+    fn aims(&self, i: u32) -> impl Iterator<Item = (u32, u32)> {
+        let n = &self.notes[i as usize];
+        n.links.iter().zip(0..).filter_map(move |(l, j)| match self.resolve(&n.path, l) {
+            Some(Hit::Note(t)) if t != i => Some((t, j)),
+            _ => None,
+        })
+    }
+
+    pub fn patch(&self, new: &[(u32, Arc<Note>)], rev: u64) -> Option<Self> {
+        let mut x = Index { rev, ..self.clone() };
+        for (i, n) in new {
+            let old = std::mem::replace(&mut x.notes[*i as usize], n.clone());
+            if old.path != n.path || old.aliases() != n.aliases() {
+                return None;
+            }
+            if old.tags != n.tags {
+                let tags = Arc::make_mut(&mut x.tags);
+                for t in &old.tags {
+                    if let Some(c) = tags.get_mut(t) {
+                        *c -= 1;
                     }
                 }
+                for t in &n.tags {
+                    *tags.entry(t.clone()).or_default() += 1;
+                }
+                tags.retain(|_, c| *c > 0);
             }
-        }
-        for (i, f) in x.files.iter().enumerate() {
-            x.file_names.entry(stem(f).to_lowercase()).or_insert(i as u32);
-        }
-        let mut back = vec![Vec::new(); x.notes.len()];
-        for (i, n) in x.notes.iter().enumerate() {
-            for (j, l) in n.links.iter().enumerate() {
-                if let Some(Hit::Note(t)) = x.resolve(&n.path, l)
-                    && t != i as u32
-                {
-                    back[t as usize].push((i as u32, j as u32));
+            if !old.links.iter().map(|l| (&l.target, l.md)).eq(n.links.iter().map(|l| (&l.target, l.md))) {
+                let (was, now): (Vec<_>, Vec<_>) = (self.aims(*i).collect(), x.aims(*i).collect());
+                let back = Arc::make_mut(&mut x.back);
+                for (t, _) in was {
+                    back[t as usize].retain(|b| b.0 != *i);
+                }
+                for (t, j) in now {
+                    let b = &mut back[t as usize];
+                    let at = b.partition_point(|b| *b < (*i, j));
+                    b.insert(at, (*i, j));
                 }
             }
         }
-        x.back = back;
-        x
+        Some(x)
     }
 
     pub fn get(&self, p: &str) -> Option<&Arc<Note>> {
@@ -485,5 +526,30 @@ impl Index {
         let s = stem(to);
         let same = self.names.get(&s.to_lowercase()).map_or(0, |v| v.iter().filter(|i| *self.notes[**i as usize].path != *to).count());
         if same > 0 { to.strip_suffix(".md").unwrap_or(to).to_string() } else { s.to_string() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn notes(v: &[(&str, &str)]) -> Vec<Arc<Note>> {
+        v.iter().map(|(p, t)| Arc::new(parse((*p).into(), (*t).into(), 0, 0))).collect()
+    }
+
+    #[test]
+    fn patched_index_equals_a_full_build() {
+        let old = notes(&[("A.md", "#x #y [[B]] [[C]]"), ("B.md", "[[A]] [[C]]"), ("C.md", "#x")]);
+        let new = notes(&[("A.md", "#x #z [[C]] [[C]] [[A]]"), ("B.md", "[[A]] text [[C]]"), ("C.md", "[[B]] [md](A.md)")]);
+        let a = Index::build(old, Vec::new(), Vec::new(), 1).patch(&[(0, new[0].clone()), (1, new[1].clone()), (2, new[2].clone())], 2).unwrap();
+        let b = Index::build(new, Vec::new(), Vec::new(), 2);
+        assert_eq!((&a.back, &a.tags), (&b.back, &b.tags));
+        assert_eq!(b.back[2], [(0, 0), (0, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn patch_gives_up_when_names_change() {
+        let x = Index::build(notes(&[("A.md", "a"), ("B.md", "[[Other]]")]), Vec::new(), Vec::new(), 1);
+        assert!(x.patch(&[(0, notes(&[("A.md", "---\naliases: [Other]\n---\n")])[0].clone())], 2).is_none());
     }
 }

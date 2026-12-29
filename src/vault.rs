@@ -221,7 +221,11 @@ impl Vault {
 
     fn reindex(&mut self) {
         self.rev += 1;
-        self.index = Arc::new(Index::build(self.notes.values().cloned().collect(), self.files.iter().cloned().collect(), self.dirs.iter().cloned().collect(), self.rev));
+        let x = &self.index;
+        let same = x.notes.len() == self.notes.len() && x.files.iter().eq(&self.files) && x.dirs.iter().eq(&self.dirs);
+        let new: Vec<_> = if same { self.notes.values().zip(&x.notes).zip(0..).filter(|((n, o), _)| !Arc::ptr_eq(n, o)).map(|((n, _), i)| (i, n.clone())).collect() } else { Vec::new() };
+        let quick = if same { x.patch(&new, self.rev) } else { None };
+        self.index = Arc::new(quick.unwrap_or_else(|| Index::build(self.notes.values().cloned().collect(), self.files.iter().cloned().collect(), self.dirs.iter().cloned().collect(), self.rev)));
     }
 
     fn safe(&self, rel: &str) -> io::Result<PathBuf> {
@@ -402,7 +406,7 @@ impl Vault {
             (is_dir && p.len() > from.len() && p.starts_with(from) && p.as_bytes()[from.len()] == b'/').then(|| format!("{to}{}", &p[from.len()..]))
         };
         let mut moved = Vec::new();
-        for p in old.notes.iter().map(|n| &n.path).chain(&old.files) {
+        for p in old.notes.iter().map(|n| &n.path).chain(old.files.iter()) {
             if let Some(q) = mv(p) {
                 moved.push((p.to_string(), q));
             }
