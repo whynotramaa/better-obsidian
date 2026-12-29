@@ -360,7 +360,8 @@ pub struct App {
     pub sync: crate::sync::State,
     pub ai: crate::ai::State,
     pub peek: bool,
-    pub popped: Vec<String>,
+    pub popped: HashMap<String, String>,
+    pub front: Option<String>,
     pub skin: crate::skin::State,
     pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
@@ -613,7 +614,8 @@ impl App {
             armed: None,
             sync: Default::default(),
             peek: false,
-            popped: Vec::new(),
+            popped: HashMap::new(),
+            front: None,
             skin: Default::default(),
             ai: Default::default(),
             pdf_hits: Vec::new(),
@@ -762,6 +764,9 @@ impl App {
     }
 
     pub fn note_path(&self) -> Option<Arc<str>> {
+        if let Some(p) = self.front.as_ref().and_then(|k| self.popped.get(k)) {
+            return Some(p.as_str().into());
+        }
         match self.view() {
             View::Note(p) => Some(p.as_str().into()),
             _ => None,
@@ -1222,7 +1227,7 @@ impl App {
             .map(|t| &t.view)
             .chain(&self.side)
             .filter_map(|v| if let View::Note(p) = v { Some(p.clone()) } else { None })
-            .chain(self.popped.iter().cloned())
+            .chain(self.popped.values().cloned())
             .collect();
         self.docs.retain(|k, d| d.dirty || d.saving || used.contains(&**k));
     }
@@ -1301,7 +1306,13 @@ impl App {
                 match ix.find(from, &t, k == "m") {
                     Some(Hit::Note(i)) => {
                         let p = ix.notes[i as usize].path.to_string();
-                        self.open(View::Note(p.clone()), new, tx);
+                        match self.front.clone() {
+                            Some(k) => {
+                                self.ensure(&p);
+                                self.popped.insert(k, p.clone());
+                            }
+                            None => self.open(View::Note(p.clone()), new, tx),
+                        }
                         if !sub.is_empty() {
                             self.jump(&p, sub, tx);
                         }

@@ -22,7 +22,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     let narrow = w < 720.0;
     a.narrow.set(narrow);
     a.tall.set(h);
-    let mut body = row().w_full().h_full().fill(th.frame).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]);
+    let mut body = row().w_full().h_full().fill(th.frame).on_press_within(crate::layout::front).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]);
     if a.root.is_none() {
         return body.child(welcome(a)).child(toast(a));
     }
@@ -46,7 +46,14 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if side && narrow {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
-    body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
+    if a.front.is_none() {
+        body = overlays(a, cx, body, w, h);
+    }
+    body
+}
+
+pub fn overlays(a: &App, cx: &mut Cx<App>, body: El, w: f32, h: f32) -> El {
+    let mut body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
     body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a)).child(crate::media::bar(a, w, h)).child(crate::ai::card(a, w, h));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
@@ -709,10 +716,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             s.add_files(f, tx);
         })
         .dir_by_paragraph()
-        .on_secondary_press(|s: &mut App, p, tx| {
-            if crate::layout::popped(tx) {
-                return;
-            }
+        .on_secondary_press(|s: &mut App, p, _| {
             let mut items = vec![mi("reminder", tr("Set a reminder"), "remind"), mi("comment", tr("Comment"), "comment"), mi("bold", tr("Bold"), "bold"), mi("italic", tr("Italic"), "italic"), mi("highlight", tr("Highlight"), "highlight"), mi("inline-code", tr("Code"), "inline-code"), mi("link", tr("Link"), "link"), mi("split-note", tr("Move to a new note"), "split-note")];
             if s.set.ai.provider != crate::ai::Provider::Off {
                 items.extend([mi("p-bulb", tr("Summarise"), "ai-summarise"), mi("p-bulb", tr("Rewrite"), "ai-rewrite"), mi("p-bulb", tr("Translate"), "ai-translate")]);
@@ -1619,9 +1623,9 @@ fn menu(a: &App) -> El {
         Some(k) if k.starts_with("rail") => b.anchored(k.clone(), Side::Right, Align::Start, 14.0),
         Some(k) if k == PALETTE => b.anchored(k.clone(), Side::Bottom, Align::Center, 0.0),
         Some(k) => b.anchored(k.clone(), Side::Bottom, Align::Start, 6.0),
-        None => b.anchored_rect(m.at, Side::Bottom, Align::Start, 2.0),
+        None => b.anchored_rect_fit(m.at, Side::Bottom, Align::Start, 2.0),
     };
-    let mut l = col().w_full().max_h(626.0).scroll(ScrollSpec::default());
+    let mut l = col().w_full().max_h(626.0).shrink().min_h(0.0).scroll(ScrollSpec::default());
     for (i, x) in m.items.iter().enumerate() {
         let act = x.act.clone();
         l = l.child(menu_row(a, format!("menu:{i}"), if !icons { el() } else if x.icon.is_empty() { el().size(18.0, 18.0) } else { note_icon(a, &x.icon, 18.0) }, &x.title, &x.keys, i == m.sel).on_press(move |s: &mut App, tx: &mut Tx| {

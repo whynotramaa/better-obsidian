@@ -144,8 +144,10 @@ fn main() {
         CloseResponse::Close
     })
     .on_quit(|a, _| a.finish())
-    .on_focus(|a, on, _| {
-        if !on {
+    .on_focus(|a, on, tx| {
+        if on {
+            layout::front(a, tx);
+        } else {
             a.flush();
         }
     });
