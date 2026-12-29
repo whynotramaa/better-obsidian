@@ -1056,11 +1056,7 @@ impl App {
             match a.set.sort.as_str() {
                 "edited" => ns.sort_by_key(|i| std::cmp::Reverse(x[*i as usize].mtime)),
                 "created" => ns.sort_by_key(|i| std::cmp::Reverse(x[*i as usize].ctime)),
-                "hand" => ns.sort_by_cached_key(|i| {
-                    let n = &x[*i as usize];
-                    let o = n.prop("order").and_then(|v| if let Val::Num(n) = v { Some((*n * 1000.0) as i64) } else { None });
-                    (o.unwrap_or(i64::MAX), a.name_of(n).to_lowercase())
-                }),
+                "hand" => ns.sort_by_cached_key(|i| a.hand_key(&x[*i as usize])),
                 _ => ns.sort_by_cached_key(|i| a.name_of(&x[*i as usize]).to_lowercase()),
             }
             if depth == 0 {
@@ -3009,6 +3005,24 @@ impl App {
             let here = if t.get(at..at + was.len()) == Some(&*was) { Some(at) } else { t.find(&*was) };
             here.map_or_else(|| t.into(), |i| format!("{}{}{}", &t[..i], new.text, &t[i + was.len()..]))
         }, tx);
+    }
+
+    fn hand_key(&self, n: &Note) -> (i64, String) {
+        let o = n.prop("order").and_then(|v| if let Val::Num(n) = v { Some((*n * 1000.0) as i64) } else { None });
+        (o.unwrap_or(i64::MAX), self.name_of(n).to_lowercase())
+    }
+
+    pub fn arrange(&mut self, from: &str, before: &str, tx: &mut Tx) {
+        let mut ns: Vec<_> = self.ix.notes.iter().filter(|n| dir(&n.path) == dir(before)).collect();
+        ns.sort_by_cached_key(|n| self.hand_key(n));
+        let Some(i) = ns.iter().position(|n| *n.path == *from) else { return };
+        let moved = ns.remove(i);
+        let Some(to) = ns.iter().position(|n| *n.path == *before) else { return };
+        ns.insert(to, moved);
+        let todo: Vec<_> = ns.iter().enumerate().map(|(i, n)| (n.path.clone(), Val::Num(i as f64 + 1.0), n.prop("order").cloned())).filter(|x| x.2.as_ref() != Some(&x.1)).collect();
+        for (p, v, _) in todo {
+            self.set_prop(&p, "order", Some(v), tx);
+        }
     }
 
     pub fn focus_on(&mut self, p: &str, at: Option<usize>) {

@@ -231,9 +231,11 @@ fn tree_row(a: &App, r: &Row) -> El {
             .on_middle_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p2.clone()), true, tx))
             .on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: note_menu(&p3), sel: 0 }))
     };
-    let from = path.clone();
-    e.key(format!("tr:{path}")).role("treeitem").cursor(Cursor::Pointer).draggable(move |_: &App| Some(DragPayload::new(from.clone()))).on_payload_drop_as(move |s: &mut App, f: &String, _, _| {
-        if *f != drop_dir && !drop_dir.starts_with(&format!("{f}/")) && dir(f) != drop_dir {
+    let (from, on_top) = (path.clone(), path.clone());
+    e.key(format!("tr:{path}")).role("treeitem").cursor(Cursor::Pointer).draggable(move |_: &App| Some(DragPayload::new(from.clone()))).on_payload_drop_as(move |s: &mut App, f: &String, _, tx: &mut Tx| {
+        if s.set.sort == "hand" && s.ix.get(&on_top).is_some() && dir(f) == drop_dir && s.ix.get(f).is_some() {
+            s.arrange(f, &on_top, tx);
+        } else if *f != drop_dir && !drop_dir.starts_with(&format!("{f}/")) && dir(f) != drop_dir {
             s.move_to(f, &join(&drop_dir, f.rsplit('/').next().unwrap_or(f)));
         }
     })
