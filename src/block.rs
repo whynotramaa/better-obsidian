@@ -126,7 +126,7 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
     while i < bs.len() {
         let b = &bs[i];
         i += 1;
-        let repeats = src.depth == 0 && matches!(b.kind, Kind::Head(_)) && t[md::front(t)..b.at.start].trim().is_empty() && md::plain(&t[b.mark..b.at.end]).trim() == stem(&src.path);
+        let repeats = src.depth != 1 && matches!(b.kind, Kind::Head(_)) && t[md::front(t)..b.at.start].trim().is_empty() && md::plain(&t[b.mark..b.at.end]).trim() == stem(&src.path);
         if editor::tucked(&mut fold, b, folded) || repeats {
             continue;
         }
