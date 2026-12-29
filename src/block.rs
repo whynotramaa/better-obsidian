@@ -199,7 +199,7 @@ pub fn widget(a: &App, t: &str, b: &Block, src: &Src) -> El {
         Kind::Table => table(a, t, b, src),
         Kind::Math => math(a, s.trim().trim_start_matches("$$").trim_end_matches("$$").trim(), k),
         Kind::Callout => callout(a, s, src, b.at.start, k),
-        Kind::Embed => embed(a, s.trim(), src),
+        Kind::Embed => embed(a, s.trim(), src, at),
         Kind::Html => {
             let open = s.find('>').map_or(0, |i| i + 1);
             let sum = s.find("<summary>").zip(s.find("</summary>"));
@@ -592,7 +592,7 @@ pub fn image_el(a: &App, img: &Image, w: Option<f32>, key: &str) -> El {
     el().key(key.to_string()).w(width).max_w_full().aspect_ratio(iw / ih.max(1.0)).radius(12.0).fill(if img.is_ready() { a.th.panel } else { a.th.sunk }).pixels_fit(img.pixels(), SurfaceFit::Fit)
 }
 
-fn embed(a: &App, s: &str, src: &Src) -> El {
+fn embed(a: &App, s: &str, src: &Src, at: usize) -> El {
     let th = &a.th;
     let (target, alt, md) = if let Some(x) = s.strip_prefix("![[") {
         let x = x.trim_end_matches("]]");
@@ -608,7 +608,7 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
     let (file, sub) = target.split_once('#').unwrap_or((&target, ""));
     if target.starts_with("http") {
         return match a.image(&target) {
-            Some(i) => picture(a, &i, size, &cap, &target, src),
+            Some(i) => picture(a, &i, size, &cap, &target, src, (s, at)),
             None => web_card(a, &target),
         };
     }
@@ -616,7 +616,7 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
         Some(Hit::File(i)) => {
             let f = a.ix.files[i as usize].clone();
             if is_image(&f) {
-                return a.image(&f).map_or(el(), |i| picture(a, &i, size, &cap, &f, src));
+                return a.image(&f).map_or(el(), |i| picture(a, &i, size, &cap, &f, src, (s, at)));
             }
             if crate::pad::is_pad(&f) {
                 return crate::pad::embed(a, &f);
@@ -655,12 +655,43 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
     }
 }
 
-fn picture(a: &App, img: &Image, size: Option<f32>, cap: &str, f: &str, src: &Src) -> El {
+fn resized(embed: &str, width: u32) -> String {
+    let sized = |x: &&str| x.trim().split('x').next().is_some_and(|y| y.parse::<f32>().is_ok());
+    let alt = |old: &str| old.split('|').filter(|x| !sized(x)).map(str::to_string).chain([width.to_string()]).collect::<Vec<_>>().join("|");
+    match embed.strip_prefix("![[") {
+        Some(x) => {
+            let (target, old) = x.trim_end_matches("]]").split_once('|').map_or((x.trim_end_matches("]]"), None), |x| (x.0, Some(x.1)));
+            format!("![[{target}|{}]]", old.map_or_else(|| width.to_string(), alt))
+        }
+        None => match embed[2..].split_once("](") {
+            Some((old, rest)) if old.is_empty() => format!("![{width}]({rest}"),
+            Some((old, rest)) => format!("![{}]({rest}", alt(old)),
+            None => embed.into(),
+        },
+    }
+}
+
+fn picture(a: &App, img: &Image, size: Option<f32>, cap: &str, f: &str, src: &Src, (embed, at): (&str, usize)) -> El {
     let fs = f.to_string();
     let k = hash(f) ^ src.key;
-    let mut c = col().w_full().gap(6.0).child(image_el(a, img, size, &format!("img{k}")).role("button").label(if cap.is_empty() { stem(f).to_string() } else { cap.to_string() }).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| {
+    let natural = img.size().map_or(640.0, |s| s[0] as f32);
+    let width = a.resize.filter(|r| r.0 == k).map_or_else(|| size.unwrap_or(natural), |r| r.1).min(a.set.width);
+    let pic = image_el(a, img, Some(width), &format!("img{k}")).w_full().role("button").label(if cap.is_empty() { stem(f).to_string() } else { cap.to_string() }).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| {
         if fs.starts_with("http") { s.web(&fs, tx) } else { s.open(View::File(fs.clone()), true, tx) }
-    }));
+    });
+    let (path, old) = (src.path.clone(), embed.to_string());
+    let grip = el().key(format!("grip{k}")).role("slider").label("Resize picture").w(12.0).h_full().center().cursor(Cursor::ResizeEw).child(el().w(4.0).h(40.0).radius(2.0).fill(a.th.icon).group_opacity(0.0, 1.0)).on_drag(move |s: &mut App, d, tx| {
+        let from = s.resize.filter(|r| r.0 == k).map_or(width, |r| r.2);
+        let now = (from + d.dx).clamp(60.0, s.set.width);
+        s.resize = Some((k, now, from));
+        if d.phase == rune::Phase::Up {
+            s.resize = None;
+            let new = resized(&old, now.round() as u32);
+            s.change_text(&path, |t| t.get(at..).and_then(|rest| rest.find(&old)).map_or_else(|| t.into(), |i| format!("{}{new}{}", &t[..at + i], &t[at + i + old.len()..])), tx);
+        }
+    });
+    let frame = el().w(width).max_w_full().hover_group().child(pic).child(row().absolute(0.0, 0.0).w_full().h_full().justify_end().child(grip));
+    let mut c = col().w_full().gap(6.0).child(frame);
     if !cap.is_empty() {
         c = c.child(text(cap.to_string()).font(SMALL).color(a.th.faint).wrap());
     }
@@ -800,4 +831,17 @@ pub fn marked(a: &App, t: &str, q: &str, st: TextStyle) -> El {
         })
         .collect();
     rich(t.to_string(), spans).font(st).truncate().align(Align::Start)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resized;
+
+    #[test]
+    fn a_new_width_replaces_the_old_one_and_keeps_the_caption() {
+        assert_eq!(resized("![[a.png]]", 300), "![[a.png|300]]");
+        assert_eq!(resized("![[a.png|Sea|200x100]]", 300), "![[a.png|Sea|300]]");
+        assert_eq!(resized("![Sea](a.png)", 80), "![Sea|80](a.png)");
+        assert_eq!(resized("![](a.png)", 80), "![80](a.png)");
+    }
 }
