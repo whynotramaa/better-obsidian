@@ -164,6 +164,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("beside", "Open beside", "split"),
         i("star", "Star or unstar", "star"),
         i("swap-icon", "Change icon", "icon"),
+        i("image", "Cover picture", "cover"),
         i("rename", "Rename", "rename"),
         i("moveto", "Move to folder", "move"),
         i("duplicate", "Duplicate", "duplicate"),
@@ -465,7 +466,7 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
 fn chips(a: &App, n: &Note, lock: bool) -> El {
     let th = &a.th;
     let mut r = row().w_full().flex_wrap().gap(8.0).center_y();
-    for (k, v) in n.props.iter().filter(|p| !matches!(p.0.as_str(), "icon" | "locked" | "title" | "order" | "position" | "cssclasses") && p.1 != Val::Null) {
+    for (k, v) in n.props.iter().filter(|p| !crate::cover::KEYS.contains(&p.0.as_str()) && !matches!(p.0.as_str(), "icon" | "locked" | "title" | "order" | "position" | "cssclasses") && p.1 != Val::Null) {
         if let Some((_, _, e)) = a.prop_edit.as_ref().filter(|e| *e.0 == *n.path && e.1 == *k) {
             r = r.child(prop_field(a, k, e));
             continue;
@@ -570,7 +571,11 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
             go
         })
     };
-    let head = col().w_full().gap(12.0).pb(18.0).child(tile).child(title).child(chips(a, n, d.lock));
+    let mut head = col().w_full().gap(12.0).pb(18.0);
+    if let Some(c) = crate::cover::view(a, n) {
+        head = head.child(c);
+    }
+    let head = head.child(tile).child(title).child(chips(a, n, d.lock));
     let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { editor(a, cx, p) };
     let wide = a.set.width + 64.0;
     let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).child(body);

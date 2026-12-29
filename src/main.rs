@@ -8,6 +8,7 @@ mod block;
 mod button;
 mod cli;
 mod clip;
+mod cover;
 mod comment;
 mod docx;
 mod editor;

@@ -291,6 +291,7 @@ pub struct App {
     pub dir_icons: HashMap<Arc<str>, &'static str>,
     pub sidebar: bool,
     pub drawer: bool,
+    pub cover_width: Rc<std::cell::Cell<f32>>,
     pub narrow: std::cell::Cell<bool>,
     pub tall: std::cell::Cell<f32>,
     pub focus_mode: bool,
@@ -390,6 +391,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("star", "Star or unstar", "star", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
+    ("cover", "Cover picture", "image", ""),
     ("lock", "Lock or unlock editing", "lock", ""),
     ("encrypt", "Lock note with a password", "lock", ""),
     ("lock-now", "Lock now", "lock", ""),
@@ -515,6 +517,7 @@ impl App {
             dir_icons: HashMap::new(),
             sidebar: !set.slim,
             drawer: false,
+            cover_width: Rc::new(std::cell::Cell::new(700.0)),
             narrow: Default::default(),
             tall: Default::default(),
             focus_mode: false,
@@ -2301,6 +2304,17 @@ impl App {
                     self.changed(&p, tx);
                 }
             }
+            "cover" => crate::cover::choose(self, &me),
+            "cover-pick" => crate::cover::pick(me, tx),
+            "cover-off" => crate::cover::set(self, &me, None, tx),
+            "cover-is" | "cover-move" => {
+                if let Some((x, p)) = arg.split_once('|') {
+                    match id {
+                        "cover-is" => crate::cover::set(self, p, Some(x), tx),
+                        _ => crate::cover::shift(self, p, x.parse().unwrap_or(0.0), tx),
+                    }
+                }
+            }
             "random" => {
                 let n = self.ix.notes.len();
                 if n > 0 {
@@ -2812,16 +2826,7 @@ impl App {
         let filters = vec![("Pictures".to_string(), PICS.iter().map(|x| x.to_string()).collect())];
         tx.open_file(FileDialogOptions { title: "Choose a picture".into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
             let Ok(Some(f)) = r else { return };
-            let name = f.file_name().and_then(|x| x.to_str()).unwrap_or("").to_string();
-            if !is_pic(&name) {
-                return s.say("Pick a PNG, JPG, WebP, GIF or SVG picture", tx);
-            }
-            let inside = s.root.as_ref().and_then(|r| f.strip_prefix(r).ok()).and_then(|x| x.to_str()).map(str::to_string);
-            let to = inside.unwrap_or_else(|| {
-                let to = s.free_name(&s.attach_to(&name));
-                s.send(Cmd::Import { from: f.clone(), to: to.clone() });
-                to
-            });
+            let Some(to) = s.take_picture(&f, tx) else { return };
             s.ask = None;
             s.set_icon(&p, Some(&to), tx);
         });
@@ -2977,7 +2982,7 @@ const DIR_ICONS: &[(&str, &[&str])] = &[
     ("f-eight", &[]),
 ];
 
-const PICS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
+pub const PICS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
 
 pub fn is_pic(n: &str) -> bool {
     n.rsplit_once('.').is_some_and(|(b, e)| !b.is_empty() && PICS.iter().any(|x| e.eq_ignore_ascii_case(x)))
