@@ -45,7 +45,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
     body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
-    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a));
+    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a)).child(crate::media::bar(a, w, h)).child(crate::ai::card(a, w, h));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
     }
@@ -250,6 +250,8 @@ fn view_name(a: &App, v: &View) -> (String, String) {
         View::Loose => s("attach", "Loose ends"),
         View::Trash => s("trash", "Trash"),
         View::Settings => s("settings", "Settings"),
+        View::Sync => s("settings", "Sync"),
+        View::Ai => s("settings", "AI"),
     }
 }
 
@@ -302,9 +304,12 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::Note(path) => note_page(a, cx, path),
         View::File(f) if f.ends_with(".base") => crate::grid::page(a, f),
         View::File(f) if f.ends_with(".csv") || f.ends_with(".tsv") => crate::grid::sheet(a, f),
+        View::File(f) if f.to_ascii_lowercase().ends_with(".pdf") => col().w_full().grow(1.0).flex_basis(0.0).min_h(0.0).px(24.0).pb(24.0).child(crate::reader::view(a, f, 0, None, None)),
         View::File(f) => file_page(a, f),
         View::Graph => crate::ui::graph(a),
         View::Settings => page("settings-page", settings(a)),
+        View::Sync => page("sync-page", crate::sync::page(a)),
+        View::Ai => page("ai-settings", crate::ai::page(a)),
         View::Calendar => crate::more::calendar(a),
         View::Cards => crate::more::study(a),
         View::Tasks => page("tasks-page", tasks(a)),
@@ -456,7 +461,7 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
     if l == "status" {
         return crate::grid::pill(a, &s);
     }
-    let shown = if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
+    let shown = if let Some(at) = crate::remind::stamp(&s).filter(|_| l == "reminder") { format!("Reminder: {}", crate::remind::label(at)) } else if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
     base.border(1.0, th.line).max_w(320.0).child(th.ic(prop_icon(k, Some(v)), 15.0)).child(text(if matches!(l.as_str(), "tags" | "tag") || date_in(&s).is_some() || matches!(v, Val::Bool(_)) || s.starts_with("[[") { shown } else { format!("{}: {shown}", cap(k)) }).font(SMALL_M).color(th.text).truncate())
 }
 
@@ -694,7 +699,10 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
         })
         .dir_by_paragraph()
         .on_secondary_press(|s: &mut App, p, _| {
-            let mut items = vec![mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            if s.set.ai.provider != crate::ai::Provider::Off {
+                items.extend([mi("p-bulb", "Summarise", "ai-summarise"), mi("p-bulb", "Rewrite", "ai-rewrite"), mi("p-bulb", "Translate", "ai-translate")]);
+            }
             for (ic, l, h) in [("h2", "Heading", "## "), ("tasks", "Task", "- [ ] "), ("bullets", "List", "- "), ("quote", "Quote", "> "), ("text", "Plain text", "")] {
                 items.push(mi(ic, &format!("Turn into {}", l.to_lowercase()), format!("turn:{h}")));
             }
@@ -865,7 +873,7 @@ fn file_page(a: &App, f: &str) -> El {
     el().w_full().grow(1.0).center().child(col().center().child(th.ic(block::file_icon(f), 48.0)).child(text(stem(f).to_string()).font(ts(17.0, 26.0, 600.0)).color(th.text).pt(12.0)).child(bar))
 }
 
-fn heading(a: &App, t: &str, sub: &str) -> El {
+pub fn heading(a: &App, t: &str, sub: &str) -> El {
     let mut c = col().w_full().gap(4.0).pb(16.0).child(text(t.to_string()).font(ts(28.0, 36.0, 600.0).tracking(-0.6)).color(a.th.text));
     if !sub.is_empty() {
         c = c.child(text(sub.to_string()).font(UI_R).color(a.th.mut_).wrap());
@@ -915,6 +923,9 @@ fn task_row(a: &App, n: &Note, t: &Task) -> El {
             s.jump_to(&q, at2, tx);
         }),
     );
+    if let Some(at) = t.remind.filter(|_| !t.done()) {
+        r = r.child(row().gap(6.0).center_y().child(th.ic("reminder", 15.0)).child(text(crate::remind::label(at)).font(SMALL_M).color(th.mut_)));
+    }
     if !t.due.is_empty() {
         let d = &t.due;
         let late = !t.done() && **d < *today().to_string();
@@ -1003,12 +1014,15 @@ fn search(a: &App) -> El {
             s.swap = Some(TextEdit::new(""));
             tx.focus_when_shown("swap", false);
         })).child(button(a, "keep-search", if on { "Forget this search" } else { "Save this search" }, false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("star-search", tx)));
+        if a.set.ai.meaning() {
+            bar = bar.child(button(a, "by-meaning", "Search by meaning", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("ai-meaning", tx)));
+        }
     }
     c = c.child(bar);
     c = c.child(text(match a.hits.len() {
-        0 => "Nothing found".into(),
+        0 if a.pdf_hits.is_empty() => "Nothing found".into(),
         500 => "First 500 matches".into(),
-        n => format!("{n} found"),
+        n => format!("{} found", n + a.pdf_hits.len()),
     }).font(SMALL).color(th.faint).py(10.0));
     let word = q.split_whitespace().find(|w| !w.contains(':') && !w.starts_with('-')).unwrap_or("").trim_matches('"');
     for h in a.hits.iter().take(200) {
@@ -1024,6 +1038,15 @@ fn search(a: &App) -> El {
             if let Some(i) = at {
                 s.jump_to(&p, i as usize, tx);
             }
+        }));
+    }
+    for (f, page, found) in &a.pdf_hits {
+        let name = f.rsplit('/').next().unwrap_or(f);
+        let x = col().grow(1.0).min_w(0.0).child(marked(a, name, word, UI)).child(marked(a, found, word, SMALL).color(th.mut_).truncate());
+        let (f1, page) = (f.clone(), *page);
+        c = c.child(row().key(format!("sp{f}:{page}")).role("link").label(format!("{name}, page {page}")).w_full().min_h(52.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(x).child(text(format!("Page {page}")).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| {
+            s.open(View::File(f1.to_string()), false, tx);
+            s.reader.jump(&f1, page);
         }));
     }
     c
@@ -1205,7 +1228,7 @@ fn graph_drag(s: &mut App, d: &mut rune::Drag, tx: &mut Tx) {
     }
 }
 
-fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
+pub fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
     row().w_full().min_h(58.0).py(8.0).gap(20.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], a.th.line).child(col().grow(1.0).min_w(0.0).child(text(t.to_string()).font(UI).color(a.th.text)).child(if sub.is_empty() { el() } else { text(sub.to_string()).font(SMALL).color(a.th.mut_).wrap() })).child(e)
 }
 
@@ -1280,11 +1303,19 @@ fn settings(a: &App) -> El {
             s.tree();
         })))
         .child(setting(a, "Open links in a new tab", "", switch(a, "Open links in a new tab", s.new_tab, |s| s.set.new_tab = !s.set.new_tab)))
+        .child(setting(a, "Quick capture adds to", "Press Ctrl Shift Space anywhere to jot something down.", seg(a, &[("Today", !s.capture_inbox), ("Inbox note", s.capture_inbox)], |s, i, _| {
+            s.set.capture_inbox = i == 1;
+            s.store();
+        }, "capture-to")))
         .child(sect("Notes and files"))
         .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
         .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
         .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
         .child(setting(a, "Import notes", "Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages.", row().gap(8.0).child(button(a, "impfile", "File", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", "Folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
+        .child(sect("Sync"))
+        .child(setting(a, "Keep devices in step", "Through a shared folder or your own Git repository.", choice("sync-open", ["Off", "Shared folder", "Git"][a.sync_config().mode as usize].into(), "sync-page")))
+        .child(sect("AI"))
+        .child(setting(a, "Help from a model", "Off until you set it up.", choice("ai-open", ["Off", "This computer", "Anthropic", "OpenAI"][a.set.ai.provider as usize].into(), "ai-page")))
         .child(sect("Internet"))
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;
@@ -1390,6 +1421,14 @@ fn finder(a: &App, w: f32, h: f32) -> El {
                 i += 1;
             }
         }
+    }
+    if !f.pdfs.is_empty() {
+        l = l.child(sect("Inside PDFs"));
+    }
+    for (p, page, found) in &f.pdfs {
+        let name = p.rsplit('/').next().unwrap_or(p);
+        l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(text(name.to_string()).font(UI).color(th.text).truncate()).child(marked(a, found, word, SMALL).color(th.mut_).truncate()), text(format!("Page {page}")).font(SMALL).color(th.faint)));
+        i += 1;
     }
     if !f.acts.is_empty() && !f.commands {
         l = l.child(sect("Actions"));
@@ -1604,6 +1643,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     let close = |s: &mut App| s.ask = None;
     match a.ask.as_ref().unwrap() {
         Ask::Keys { .. } => el(),
+        Ask::Missed(list) => overlay(a, w, h, 440.0, top, pad(col()).child(title("Missed reminders")).child(crate::remind::missed(a, list)).child(row().w_full().justify_end().child(button(a, "no", "Close", false).on_press(|s: &mut App| s.ask = None))), close),
         Ask::Password { change, one, two, wrong, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(if *change { "Change password" } else { "Lock with a password" })).child(crate::lock::form(a, *change, one, two, wrong)).child(foot(if *change { "Change password" } else { "Lock note" })), close),
         Ask::Rules => {
             let mut l = col().w_full();

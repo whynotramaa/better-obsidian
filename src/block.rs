@@ -620,6 +620,12 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
             if f.ends_with(".base") {
                 return crate::grid::embed(a, &f);
             }
+            if f.to_ascii_lowercase().ends_with(".pdf") {
+                return crate::reader::view(a, &f, hash(s) ^ src.key, crate::reader::page_of(sub), Some(crate::reader::TALL));
+            }
+            if crate::media::kind(&f).is_some() {
+                return crate::media::embed(a, &f);
+            }
             file_row(a, &f)
         }
         Some(Hit::Note(i)) if crate::lock::sealed(&a.ix.notes[i as usize].text) => file_row(a, &a.ix.notes[i as usize].path),

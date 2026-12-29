@@ -80,8 +80,8 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 64. Images from the vault, with captions and sizes
 - [ ] 65. Resize an image by dragging, and click it to see it full size
 - [ ] 66. Paste or drop an image straight into a note
-- [ ] 67. Audio, video and PDF embeds
-- [ ] 68. Record audio into a note
+- [x] 67. Audio, video and PDF embeds
+- [x] 68. Record audio into a note
 - [ ] 69. Web links shown as a card with title and picture
 - [x] 70. Sums that work themselves out as you type, such as `120 * 4 =`
 - [ ] 71. Table of contents block
@@ -131,8 +131,8 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 106. Rename a tag everywhere
 - [ ] 107. Search and replace across the vault
 - [ ] 108. Search text inside PDFs and images
-- [ ] 109. Highlight a PDF and link to the highlight from a note
-- [ ] 110. Search by meaning, running on your computer
+- [x] 109. Highlight a PDF and link to the highlight from a note
+- [x] 110. Search by meaning, running on your computer
 
 ## Workspace
 
@@ -171,9 +171,9 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 137. Task due dates, repeats and priorities
 - [ ] 138. Calendar for daily and weekly notes
 - [x] 139. Timeline of what you wrote each day
-- [ ] 140. Quick capture from anywhere with a global shortcut
+- [x] 140. Quick capture from anywhere with a global shortcut
 - [ ] 141. Web clipper
-- [ ] 142. Reminders
+- [x] 142. Reminders
 - [x] 143. Flashcards made from notes, with spaced review
 
 ## Databases
@@ -212,9 +212,9 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 169. Version history for every note, kept outside the vault
 - [ ] 170. Compare two versions
 - [x] 171. Restore an old version
-- [ ] 172. Sync through your own Git repo or storage
+- [x] 172. Sync through your own Git repo or storage
 - [ ] 173. Encrypted sync between devices (server)
-- [ ] 174. Merge edits from two devices, and show anything that clashes
+- [x] 174. Merge edits from two devices, and show anything that clashes
 
 ## Working with other people
 
@@ -225,12 +225,12 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 ## AI, off by default
 
-- [ ] 179. Ask your notes, with each answer linked to the line it used
-- [ ] 180. Suggest links and tags
-- [ ] 181. Summarize, rewrite or translate selected text
-- [ ] 182. Fill a database property from the note's text
-- [ ] 183. Turn a recording into text on your computer
-- [ ] 184. Choose a local model or your own API key
+- [x] 179. Ask your notes, with each answer linked to the line it used
+- [x] 180. Suggest links and tags
+- [x] 181. Summarize, rewrite or translate selected text
+- [x] 182. Fill a database property from the note's text
+- [x] 183. Turn a recording into text on your computer
+- [x] 184. Choose a local model or your own API key
 - [ ] 185. MCP server, so other AI tools can read the vault with your permission
 
 ## Import, export and publish
