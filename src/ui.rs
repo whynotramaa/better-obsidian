@@ -1264,6 +1264,10 @@ fn settings(a: &App) -> El {
             s.tree();
         })))
         .child(setting(a, "Open links in a new tab", "", switch(a, "Open links in a new tab", s.new_tab, |s| s.set.new_tab = !s.set.new_tab)))
+        .child(setting(a, "Quick capture adds to", "Press Ctrl Shift Space anywhere to jot something down.", seg(a, &[("Today", !s.capture_inbox), ("Inbox note", s.capture_inbox)], |s, i, _| {
+            s.set.capture_inbox = i == 1;
+            s.store();
+        }, "capture-to")))
         .child(sect("Notes and files"))
         .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
         .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))

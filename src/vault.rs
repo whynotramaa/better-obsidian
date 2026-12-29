@@ -16,6 +16,7 @@ pub enum Cmd {
     Open(PathBuf),
     Save { path: Arc<str>, text: String, base: Arc<str> },
     Create { path: String, text: String, open: bool },
+    Append { path: String, line: String, seed: String },
     Bytes { path: String, bytes: Vec<u8> },
     Import { from: PathBuf, to: String },
     Mkdir(String),
@@ -53,6 +54,7 @@ pub enum Event {
     Opened(PathBuf),
     Saved { path: Arc<str>, text: Arc<str> },
     Failed { path: Arc<str>, why: String },
+    Lost { line: String, why: String },
     Conflict { copy: String },
     Created(String),
     Moved(Vec<(String, String)>),
@@ -288,6 +290,26 @@ impl Vault {
         if same || write_atomic(&d.join(format!("{t}.md")), text.as_bytes(), true).is_ok() {
             self.snaps.insert(path.into(), t);
         }
+    }
+
+    fn append(&mut self, path: &str, line: &str, seed: String) -> io::Result<()> {
+        let full = self.safe(path)?;
+        let old = match fs::read_to_string(&full) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => seed,
+            Err(e) => return Err(e),
+        };
+        if crate::lock::sealed(&old) {
+            return Err(io::Error::other("That note is locked"));
+        }
+        if let Some(d) = full.parent() {
+            fs::create_dir_all(d)?;
+        }
+        write_atomic(&full, crate::capture::append(&old, line).as_bytes(), false)?;
+        self.load(path);
+        self.add_dirs(path);
+        self.reindex();
+        Ok(())
     }
 
     fn free(&self, path: &str) -> String {
@@ -641,6 +663,11 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     v.reindex();
                     if open {
                         later.push(Event::Created(path));
+                    }
+                }
+                Cmd::Append { path, line, seed } => {
+                    if let Err(e) = v.append(&path, &line, seed) {
+                        later.push(Event::Lost { line, why: e.to_string() });
                     }
                 }
                 Cmd::Bytes { path, bytes } => {

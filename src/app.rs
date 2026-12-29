@@ -42,6 +42,7 @@ pub struct Settings {
     pub new_dir: String,
     pub attach_dir: String,
     pub template: String,
+    pub capture_inbox: bool,
     pub vaults: HashMap<String, VaultSet>,
     pub win: Option<[f32; 2]>,
 }
@@ -92,6 +93,7 @@ impl Default for Settings {
             new_dir: String::new(),
             attach_dir: "Attachments".into(),
             template: String::new(),
+            capture_inbox: false,
             vaults: HashMap::new(),
             win: None,
         }
@@ -321,6 +323,7 @@ pub struct App {
     pub gate: lock::Gate,
     pub remarks: Option<crate::comment::Side>,
     pub armed: Option<i64>,
+    pub capture: TextEdit,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -363,6 +366,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
     ("star", "Star or unstar", "star", ""),
+    ("capture", "Quick capture", "add", ""),
     ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
@@ -528,6 +532,7 @@ impl App {
             gate: Default::default(),
             remarks: None,
             armed: None,
+            capture: Default::default(),
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -766,6 +771,11 @@ impl App {
                     d.saved = text;
                 }
                 self.gc();
+            }
+            Event::Lost { line, why } => {
+                self.capture = TextEdit::new(line);
+                self.say(format!("Could not save your note. {why}"), tx);
+                crate::capture::open(self, tx);
             }
             Event::Failed { path, why } => {
                 if let Some(d) = self.docs.get_mut(&path) {
@@ -1274,11 +1284,15 @@ impl App {
         if self.ix.get(&p).is_some() {
             return self.open(View::Note(p), false, tx);
         }
-        let t = self.obsidian("daily-notes.json")["template"].as_str().unwrap_or("").to_string();
-        let body = (!t.is_empty()).then(|| self.ix.find("", &t, false)).flatten().and_then(|h| if let Hit::Note(i) = h { Some(self.ix.notes[i as usize].text.to_string()) } else { None });
-        let text = body.map(|b| self.fill(&b, stem(&p))).unwrap_or_default();
+        let text = self.daily_seed(&p);
         self.settle();
         self.send(Cmd::Create { path: p, text, open: true });
+    }
+
+    pub fn daily_seed(&self, p: &str) -> String {
+        let t = self.obsidian("daily-notes.json")["template"].as_str().unwrap_or("").to_string();
+        let body = (!t.is_empty()).then(|| self.ix.find("", &t, false)).flatten().and_then(|h| if let Hit::Note(i) = h { Some(self.ix.notes[i as usize].text.to_string()) } else { None });
+        body.map(|b| self.fill(&b, stem(p))).unwrap_or_default()
     }
 
     pub fn templates(&self) -> Vec<Arc<Note>> {
@@ -1968,6 +1982,7 @@ impl App {
                 }
             }
             "comment" => crate::comment::on_line(self, tx),
+            "capture" => crate::capture::open(self, tx),
             "remind" if !me.is_empty() => self.input("Set a reminder", "When, such as tomorrow 9am", "", &format!("remind-at:{me}"), tx),
             "find-in" => {
                 if self.doc().is_some() {

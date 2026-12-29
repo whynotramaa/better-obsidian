@@ -4,6 +4,7 @@ mod app;
 mod base;
 mod bits;
 mod block;
+mod capture;
 mod cli;
 mod comment;
 mod docx;
@@ -111,6 +112,7 @@ fn main() {
         App::new(tx, app::load_settings())
     })
     .app_id("mike")
+    .global_shortcut_named("ctrl+shift+space", "capture", "Quick capture", capture::open)
     .on_close_request(|a, _| {
         a.finish();
         CloseResponse::Close

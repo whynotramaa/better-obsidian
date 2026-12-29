@@ -171,7 +171,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 137. Task due dates, repeats and priorities
 - [ ] 138. Calendar for daily and weekly notes
 - [x] 139. Timeline of what you wrote each day
-- [ ] 140. Quick capture from anywhere with a global shortcut
+- [x] 140. Quick capture from anywhere with a global shortcut
 - [ ] 141. Web clipper
 - [x] 142. Reminders
 - [x] 143. Flashcards made from notes, with spaced review
