@@ -291,7 +291,7 @@ fn tabs(a: &App) -> El {
 fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
     let th = &a.th;
     let mut p = col().key(if main { "main" } else { "beside" }).flex_basis(0.0).grow(1.0).min_w(0.0).h_full().radius(16.0).fill(th.panel).border(1.0, th.line).clip_rounded(16.0);
-    if main && a.tabs.len() > 1 && !a.focus_mode {
+    if main && (a.tabs.len() > 1 || a.tabs.iter().any(|t| t.pin)) && !a.focus_mode {
         p = p.child(tabs(a));
     }
     if !a.focus_mode {
