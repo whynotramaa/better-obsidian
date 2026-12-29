@@ -1188,11 +1188,15 @@ impl App {
             "u" => self.web(v, tx),
             "t" => self.open(View::Tag(v.into()), new, tx),
             "k" => crate::comment::show(self, from, v, tx),
-            "f" => {
-                if let Some(d) = self.docs.get_mut(from)
-                    && let Some(i) = d.edit.text.find(&format!("[^{v}]:"))
-                {
-                    d.edit.set_caret(i);
+            "f" | "b" => {
+                let Some(d) = self.docs.get(from) else { return };
+                let (t, mark) = (&d.edit.text, format!("[^{v}]"));
+                let is_def = |i: usize| t[i + mark.len()..].starts_with(':');
+                let Some(at) = t.match_indices(&mark).map(|x| x.0).find(|i| is_def(*i) == (k == "f")) else { return };
+                if d.mode == Mode::Read {
+                    tx.scroll_into_view(format!("at{}", crate::block::start_of(t, at)));
+                } else {
+                    self.jump_to(from, at, tx);
                 }
             }
             "n" | "m" => {

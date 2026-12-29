@@ -106,6 +106,15 @@ pub fn check(th: &Theme, state: u8) -> El {
     }
 }
 
+pub fn start_of(t: &str, at: usize) -> usize {
+    let bs = md::blocks(t, md::front(t));
+    let mut i = bs.iter().rposition(|b| b.at.start <= at).unwrap_or(0);
+    while i > 0 && bs[i].kind == Kind::Para && bs[i - 1].kind == Kind::Para {
+        i -= 1;
+    }
+    bs.get(i).map_or(0, |b| b.at.start)
+}
+
 pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
     let mut c = col().w_full().min_w(0.0);
     let st = style(a);
@@ -144,7 +153,7 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
                 if s.starts_with("%%") && s.ends_with("%%") && s.matches("%%").count() == 2 || s.starts_with('^') && md::plain(s).is_empty() {
                     continue;
                 }
-                line(a, &t[b.at.start..end], st, src).w_full()
+                line(a, &t[b.at.start..end], st, src).w_full().key(format!("at{}", src.abs(b.at.start)))
             }
             Kind::Item => item(a, t, b, st, src),
             Kind::Quote => {

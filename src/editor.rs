@@ -84,6 +84,14 @@ pub fn ink(t: &str, r: R, raw: bool, th: &Theme, p: &mut Paint) {
                 continue;
             }
             Ink::Foot => {
+                let def = t[..k.at.start].chars().next_back().is_none_or(|c| c == '\n') && t[k.at.end..].starts_with(':');
+                if def && !raw {
+                    let mark = k.at.start..k.at.end + 1;
+                    p.links.push((mark.clone(), format!("b:{}", &t[k.dest.clone()])));
+                    p.spans.push(Span::new(mark.start, mark.end).color(th.acc));
+                    p.swap.push((mark, format!("{}. \u{21a9}", &t[k.dest.clone()])));
+                    continue;
+                }
                 p.links.push((k.at.clone(), format!("f:{}", &t[k.dest.clone()])));
                 p.spans.push(Span::new(k.at.start, k.at.end).size(if raw { 14.0 } else { 19.0 }).color(th.mut_));
                 if !raw && t[k.at.clone()].starts_with("[^") {
