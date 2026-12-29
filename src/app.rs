@@ -65,6 +65,7 @@ pub struct VaultSet {
     pub dir_tmpl: HashMap<String, String>,
     pub told: Vec<String>,
     pub sync: crate::sync::Config,
+    pub layouts: Vec<crate::layout::Layout>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -335,6 +336,8 @@ pub struct App {
     pub armed: Option<i64>,
     pub sync: crate::sync::State,
     pub ai: crate::ai::State,
+    pub peek: bool,
+    pub popped: Vec<String>,
     pub skin: crate::skin::State,
     pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
@@ -381,6 +384,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("focus", "Focus mode", "focus", "ctrl+shift+enter"),
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
+    ("pop-out", "Move tab to its own window", "window", ""),
+    ("layout-menu", "Window layouts", "window", ""),
     ("star", "Star or unstar", "star", ""),
     ("record", "Record audio into this note", "record", ""),
     ("sync-page", "Sync settings", "settings", ""),
@@ -560,6 +565,8 @@ impl App {
             remarks: None,
             armed: None,
             sync: Default::default(),
+            peek: false,
+            popped: Vec::new(),
             skin: Default::default(),
             ai: Default::default(),
             pdf_hits: Vec::new(),
@@ -1019,7 +1026,7 @@ impl App {
         self.ix.files.iter().filter(|f| dir(f).is_empty() && crate::block::opens(f)).cloned().collect()
     }
 
-    fn ensure(&mut self, p: &str) -> bool {
+    pub fn ensure(&mut self, p: &str) -> bool {
         if self.docs.contains_key(p) {
             return true;
         }
@@ -1139,6 +1146,7 @@ impl App {
             .map(|t| &t.view)
             .chain(&self.side)
             .filter_map(|v| if let View::Note(p) = v { Some(p.clone()) } else { None })
+            .chain(self.popped.iter().cloned())
             .collect();
         self.docs.retain(|k, d| d.dirty || d.saving || used.contains(&**k));
     }
@@ -2138,7 +2146,9 @@ impl App {
                 self.set.typewriter = !self.set.typewriter;
                 self.store();
             }
+            "layout-menu" | "layout-save" | "layout-use" | "layout-drop" | "pop-out" => crate::layout::act(self, id, arg, tx),
             "split" => {
+                self.peek = false;
                 self.side = if self.side.is_some() && arg.is_empty() { None } else { Some(if arg.is_empty() { self.view().clone() } else { View::Note(arg.into()) }) };
                 self.shown(tx);
             }
@@ -2492,6 +2502,7 @@ impl App {
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
                     "remind-at" => crate::remind::set(self, arg, &v, tx),
+                    "layout-name" => self.act(&format!("layout-save:{v}"), tx),
                     "theme-name" => self.act(&format!("theme-save:{v}"), tx),
                     "ai-lang" => self.act(&format!("ai-translate:{v}"), tx),
                     "ai-fill" => self.act(&format!("ai-prop:{v}"), tx),

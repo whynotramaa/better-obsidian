@@ -270,7 +270,7 @@ fn tabs(a: &App) -> El {
                 s.shown(tx);
             })
             .on_middle_press(move |s: &mut App, tx: &mut Tx| s.close_tab(i, tx))
-            .on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("pin", "Pin or unpin", format!("pin:{i}")), mi("close", "Close", format!("close-tab:{i}")), mi("close-others", "Close the others", format!("close-others:{i}"))], sel: 0 }))
+            .on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("pin", "Pin or unpin", format!("pin:{i}")), mi("window", "Move to its own window", format!("pop-out:{i}")), mi("close", "Close", format!("close-tab:{i}")), mi("close-others", "Close the others", format!("close-others:{i}"))], sel: 0 }))
             .draggable(move |_: &App| Some(DragPayload::new(i)))
             .on_payload_drop_as(move |s: &mut App, f: &usize, _, _| {
                 let t = s.tabs.remove(*f);
@@ -284,7 +284,8 @@ fn tabs(a: &App) -> El {
 
 fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
     let th = &a.th;
-    let mut p = col().key(if main { "main" } else { "beside" }).flex_basis(0.0).grow(1.0).min_w(0.0).h_full().radius(16.0).fill(th.panel).border(1.0, th.line).clip_rounded(16.0);
+    let mut p = col().key(if main { "main" } else { "beside" }).min_w(0.0).h_full().radius(16.0).fill(th.panel).border(1.0, th.line).clip_rounded(16.0);
+    p = if !main && a.peek { p.w(420.0) } else { p.flex_basis(0.0).grow(1.0) };
     if main && a.tabs.len() > 1 && !a.focus_mode {
         p = p.child(tabs(a));
     }
@@ -538,7 +539,7 @@ fn title_done(s: &mut App, p: &str, tx: &mut Tx) {
     s.move_to(p, &join(dir(p), &format!("{new}.md")));
 }
 
-fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
+pub fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let th = &a.th;
     let (Some(d), Some(n)) = (a.docs.get(p), a.ix.get(p)) else {
         return if a.is_sealed(p) { crate::lock::page(a, p) } else { empty(a, "note", "This note is gone", "It was moved or deleted outside Mike.") };
@@ -683,7 +684,10 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             s.add_files(f, tx);
         })
         .dir_by_paragraph()
-        .on_secondary_press(|s: &mut App, p, _| {
+        .on_secondary_press(|s: &mut App, p, tx| {
+            if crate::layout::popped(tx) {
+                return;
+            }
             let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
             if s.set.ai.provider != crate::ai::Provider::Off {
                 items.extend([mi("p-bulb", "Summarise", "ai-summarise"), mi("p-bulb", "Rewrite", "ai-rewrite"), mi("p-bulb", "Translate", "ai-translate")]);
@@ -698,6 +702,20 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
 fn press(s: &mut App, p: &str, ev: &rune::InputPress, tx: &mut Tx) -> bool {
     let Some(d) = s.docs.get(p) else { return false };
     let Some(g) = ev.glyph_offset() else { return false };
+    if ev.mods().ctrl && ev.mods().shift {
+        let link = d.sheet.paint.links.iter().find(|l| l.0.contains(&g)).and_then(|l| l.1.split_once(':')).filter(|l| matches!(l.0, "n" | "m"));
+        let note = link.and_then(|(k, v)| {
+            let target = v.split_once('#').map_or(v, |x| x.0);
+            let target = if k == "m" { crate::note::unesc(target) } else { target.trim().to_string() };
+            match s.ix.find(p, &target, k == "m") {
+                Some(crate::note::Hit::Note(i)) => Some(s.ix.notes[i as usize].path.clone()),
+                _ => None,
+            }
+        });
+        let Some(note) = note else { return false };
+        s.peek(&note, tx);
+        return true;
+    }
     if ev.clicks() > 1 || ev.mods().shift {
         return false;
     }
@@ -1500,7 +1518,7 @@ fn menu_row(a: &App, key: String, icon: El, title: &str, end: &str, on: bool) ->
     r
 }
 
-fn suggestions(a: &App, cx: &mut Cx<App>) -> El {
+pub fn suggestions(a: &App, cx: &mut Cx<App>) -> El {
     let (Some(s), Some(p)) = (&a.sug, a.note_path()) else { return el() };
     let Some(r) = cx.caret(&format!("edit:{p}")) else { return el() };
     let m = menu_box(a).key("sug").anchored_rect(r, Side::Bottom, Align::Start, 6.0).w(if s.kind == SugKind::Slash { 260.0 } else { 340.0 });

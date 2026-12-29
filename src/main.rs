@@ -16,6 +16,7 @@ mod graph;
 mod grid;
 mod html;
 mod icons;
+mod layout;
 mod lock;
 mod md;
 mod media;
