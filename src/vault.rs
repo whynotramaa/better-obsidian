@@ -850,11 +850,11 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                             None => note::set_prop(&n.text, &old, None),
                         })
                     })?;
-                    later.push(Event::Toast(format!("Changed {old} in {n} notes")));
+                    later.push(Event::Toast(format!("Changed {old} in {n} {}", if n == 1 { "note" } else { "notes" })));
                 }
                 Cmd::Retype { key, kind } => {
                     let n = v.edit_all(|n, _| note::retype(&n.text, &key, n.prop(&key)?, &kind))?;
-                    later.push(Event::Toast(format!("Changed {key} in {n} notes")));
+                    later.push(Event::Toast(format!("Changed {key} in {n} {}", if n == 1 { "note" } else { "notes" })));
                 }
                 Cmd::Replace { find, with, paths } => {
                     let set: BTreeSet<_> = paths.into_iter().collect();

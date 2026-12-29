@@ -1181,7 +1181,7 @@ fn props_page(a: &App) -> El {
     let mut c = col().w_full().child(heading(a, "Properties", if m.is_empty() { "Add a property under any note title." } else { "Change the type, rename or remove a property in every note at once." }));
     for (k, n) in m {
         let (k1, k2, k3) = (k.to_string(), k.to_string(), k.to_string());
-        c = c.child(row().w_full().h(44.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic(prop_icon(k, None), 18.0)).child(text(k.to_string()).font(UI).color(th.text).grow(1.0)).child(text(format!("{n} {}", if n == 1 { "note" } else { "notes" })).font(SMALL).color(th.faint)).child(icon_btn(a, "list", "Change type", &format!("pt{k}")).on_press(move |s: &mut App| {
+        c = c.child(row().w_full().h(44.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic(prop_icon(k, None), 18.0)).child(text(k.to_string()).font(UI).color(th.text).grow(1.0)).child(text(format!("{n} {}", if n == 1 { "note" } else { "notes" })).font(SMALL).color(th.faint)).child(icon_btn(a, "edit-value", "Change type", &format!("pt{k}")).on_press(move |s: &mut App| {
             let items = ["Text", "Number", "Checkbox", "List"].iter().map(|x| mi("", x, format!("prop-type:{x}:{k3}"))).collect();
             s.menu = Some(Menu { key: Some(format!("pt{k3}")), at: [0.0; 4], items, sel: 0 });
         })).child(icon_btn(a, "rename", "Rename", &format!("pr{k}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("prop-rename:{k1}"), tx))).child(icon_btn(a, "remove", "Remove", &format!("pd{k}")).on_press(move |s: &mut App| {
