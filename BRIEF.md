@@ -5,7 +5,7 @@ Mike is a desktop notes app that opens an Obsidian vault and keeps every note as
 - `FEATURES.md` lists every feature. The numbers below point to it.
 - `DESIGN.md` sets the look. The pictures are in `design/system/`.
 
-No app code exists yet. Everything here describes what to build.
+The app is in `src/`. This file describes what it should do; the ticks in `FEATURES.md` show what has been seen working.
 
 ## The basics must work without setup
 
