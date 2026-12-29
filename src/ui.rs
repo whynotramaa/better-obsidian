@@ -106,7 +106,7 @@ fn sidebar(a: &App) -> El {
     let name = a.root.as_ref().and_then(|r| r.file_name()).unwrap_or_default().to_string_lossy().into_owned();
     let inbox = a.ix.notes.iter().filter(|n| dir(&n.path).is_empty()).count() + a.inbox_files().len();
     let due = a.due;
-    let head = row().w_full().h(52.0).px(12.0).gap(8.0).center_y().child(
+    let head = row().w_full().h(52.0).mt(8.0).px(12.0).gap(8.0).center_y().child(
         row().key("vault").role("button").label("Change folder").grow(1.0).min_w(0.0).gap(8.0).center_y().cursor(Cursor::Pointer).child(text(name).font(ts(16.0, 22.0, 600.0)).color(th.text).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(|s: &mut App| {
             let mut items = vec![mi("folder-open", "Open another folder", "vault"), mi("window", "Open in a new window", "window")];
             items.extend(s.set.recents.iter().skip(1).take(6).map(|r| mi("vault", &r.file_name().unwrap_or_default().to_string_lossy(), format!("open-vault:{}", r.display()))));
@@ -150,7 +150,7 @@ fn rail(a: &App) -> El {
         list = list.child(rail_btn(a, &a.dir_icon(d), d, d, **d == *here).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("peek:{p}"), tx)));
     }
     let foot = col().items_center().gap(4.0).child(go("trash", "Trash", "trash", *v == View::Trash)).child(go("settings", "Settings", "settings", *v == View::Settings));
-    col().key("rail").w(56.0).h_full().py(8.0).gap(4.0).items_center().child(top).child(places).child(scroller("railbox").grow(1.0).flex_basis(0.0).min_h(0.0).child(list)).child(foot)
+    col().key("rail").w(56.0).h_full().pt(14.0).pb(8.0).gap(4.0).items_center().child(top).child(places).child(scroller("railbox").grow(1.0).flex_basis(0.0).min_h(0.0).child(list)).child(foot)
 }
 
 fn foot_btn(a: &App, id: &'static str, label: &str) -> El {
