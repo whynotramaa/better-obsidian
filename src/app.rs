@@ -1845,7 +1845,9 @@ impl App {
     pub fn edit_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
         self.hover = None;
         self.hover_seq += 1;
-        if let Some(s) = &mut self.sug {
+        if let Some(s) = &mut self.sug
+            && matches!(ev.key, Key::Down | Key::Up | Key::Enter | Key::Tab | Key::Escape)
+        {
             let n = s.items.len();
             match ev.key {
                 Key::Down => s.sel = (s.sel + 1) % n,
@@ -1854,8 +1856,7 @@ impl App {
                     let i = s.sel;
                     self.take_sug(i, tx);
                 }
-                Key::Escape => self.sug = None,
-                _ => return false,
+                _ => self.sug = None,
             }
             if let Some(s) = &self.sug {
                 tx.scroll_into_view(format!("sug:{}", s.sel));
