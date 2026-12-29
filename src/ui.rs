@@ -1178,10 +1178,13 @@ fn props_page(a: &App) -> El {
             *m.entry(k).or_default() += 1;
         }
     }
-    let mut c = col().w_full().child(heading(a, "Properties", if m.is_empty() { "Add a property under any note title." } else { "Rename or remove a property in every note at once." }));
+    let mut c = col().w_full().child(heading(a, "Properties", if m.is_empty() { "Add a property under any note title." } else { "Change the type, rename or remove a property in every note at once." }));
     for (k, n) in m {
-        let (k1, k2) = (k.to_string(), k.to_string());
-        c = c.child(row().w_full().h(44.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic(prop_icon(k, None), 18.0)).child(text(k.to_string()).font(UI).color(th.text).grow(1.0)).child(text(format!("{n} {}", if n == 1 { "note" } else { "notes" })).font(SMALL).color(th.faint)).child(icon_btn(a, "rename", "Rename", &format!("pr{k}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("prop-rename:{k1}"), tx))).child(icon_btn(a, "remove", "Remove", &format!("pd{k}")).on_press(move |s: &mut App| {
+        let (k1, k2, k3) = (k.to_string(), k.to_string(), k.to_string());
+        c = c.child(row().w_full().h(44.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic(prop_icon(k, None), 18.0)).child(text(k.to_string()).font(UI).color(th.text).grow(1.0)).child(text(format!("{n} {}", if n == 1 { "note" } else { "notes" })).font(SMALL).color(th.faint)).child(icon_btn(a, "list", "Change type", &format!("pt{k}")).on_press(move |s: &mut App| {
+            let items = ["Text", "Number", "Checkbox", "List"].iter().map(|x| mi("", x, format!("prop-type:{x}:{k3}"))).collect();
+            s.menu = Some(Menu { key: Some(format!("pt{k3}")), at: [0.0; 4], items, sel: 0 });
+        })).child(icon_btn(a, "rename", "Rename", &format!("pr{k}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("prop-rename:{k1}"), tx))).child(icon_btn(a, "remove", "Remove", &format!("pd{k}")).on_press(move |s: &mut App| {
             s.ask = Some(Ask::Sure { title: format!("Remove \"{k2}\" from every note?"), body: format!("{n} notes will change. Version history keeps the old text."), yes: "Remove".into(), act: format!("prop-drop:{k2}") });
         })));
     }
@@ -1801,7 +1804,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let mut l = col().w_full();
             let pick = |name: &str, shown: String, st: rune::TextStyle| {
                 let n = name.to_string();
-                row().key(format!("f:{name}")).role("option").label(shown.clone()).w_full().h(44.0).px(12.0).radius(10.0).center_y().hover_fill(th.sel).cursor(Cursor::Pointer).child(text(shown).font(st).color(th.text).truncate()).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, &n, tx))
+                row().key(format!("f:{name}")).role("option").label(shown.clone()).w_full().h(44.0).px(12.0).radius(10.0).center_y().gap(12.0).hover_fill(th.sel).cursor(Cursor::Pointer).child(text(shown).font(st).color(th.text).truncate().grow(1.0)).children(crate::app::BUILT_IN.contains(&name).then(|| text("Built in").font(SMALL).color(th.faint))).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, &n, tx))
             };
             if i == 1 || i == 2 {
                 l = l.child(pick("", "Same as interface".into(), UI));
@@ -1906,7 +1909,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             overlay(a, w, h, 420.0, top, pad(col()).child(title(if back { "Background colour" } else { "Text colour" })).child(body), close)
         }
         Ask::Zoom { src, k, pan, .. } => {
-            let (s, s2) = (src.clone(), src.clone());
+            let (s, s2, s3) = (src.clone(), src.clone(), src.clone());
             let (width, height) = ((w - 80.0).min(w - 24.0), h - 150.0);
             let shown = block::drawing(a, src).map_or_else(
                 || text("This diagram cannot be shown").font(UI_R),
@@ -1925,7 +1928,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
                 }
             });
             let step = |icon: &str, label: &str, by: f32| icon_btn(a, icon, label, label).on_press(move |s: &mut App| zoom_diagram(s, by));
-            overlay(a, w, h, width, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(step("minus", "Zoom out", 0.8)).child(row().w(44.0).justify_center().child(text(format!("{:.0}%", k * 100.0)).font(SMALL).color(th.mut_))).child(step("add", "Zoom in", 1.25)).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(view), close)
+            overlay(a, w, h, width, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(step("minus", "Zoom out", 0.8)).child(row().w(44.0).justify_center().child(text(format!("{:.0}%", k * 100.0)).font(SMALL).color(th.mut_))).child(step("add", "Zoom in", 1.25)).child(button(a, "copypic", "Copy as picture", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.copy_picture(&s3, tx))).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(view), close)
         }
     }
 }

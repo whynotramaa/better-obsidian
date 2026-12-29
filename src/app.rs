@@ -2715,6 +2715,12 @@ impl App {
                 let a = arg.to_string();
                 self.input("Rename property", "Name", &a, &format!("prop-to:{a}"), tx);
             }
+            "prop-type" => {
+                if let Some((kind, key)) = arg.split_once(':') {
+                    self.settle();
+                    self.send(Cmd::Retype { key: key.into(), kind: kind.into() });
+                }
+            }
             "prop-drop" => self.send(Cmd::Prop { old: arg.into(), new: None }),
             _ => {}
         }
@@ -3385,6 +3391,12 @@ impl App {
         }
         self.ask = None;
         self.fonts_changed(tx);
+    }
+
+    pub fn copy_picture(&mut self, src: &str, tx: &mut Tx) {
+        let Some(p) = crate::block::svg(self, src).and_then(|s| crate::bits::svg(s.as_bytes())) else { return self.say("This diagram cannot be copied", tx) };
+        tx.copy_formats(rune::ClipboardOffer::new().mime("image/png", p.data));
+        self.say("Picture copied", tx);
     }
 
     pub fn save_svg(&mut self, src: &str, tx: &mut Tx) {
