@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod ai;
 mod app;
 mod base;
 mod bits;

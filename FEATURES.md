@@ -132,7 +132,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 107. Search and replace across the vault
 - [ ] 108. Search text inside PDFs and images
 - [x] 109. Highlight a PDF and link to the highlight from a note
-- [ ] 110. Search by meaning, running on your computer
+- [x] 110. Search by meaning, running on your computer
 
 ## Workspace
 
@@ -225,12 +225,12 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 ## AI, off by default
 
-- [ ] 179. Ask your notes, with each answer linked to the line it used
-- [ ] 180. Suggest links and tags
-- [ ] 181. Summarize, rewrite or translate selected text
-- [ ] 182. Fill a database property from the note's text
-- [ ] 183. Turn a recording into text on your computer
-- [ ] 184. Choose a local model or your own API key
+- [x] 179. Ask your notes, with each answer linked to the line it used
+- [x] 180. Suggest links and tags
+- [x] 181. Summarize, rewrite or translate selected text
+- [x] 182. Fill a database property from the note's text
+- [x] 183. Turn a recording into text on your computer
+- [x] 184. Choose a local model or your own API key
 - [ ] 185. MCP server, so other AI tools can read the vault with your permission
 
 ## Import, export and publish

@@ -88,7 +88,11 @@ pub fn embed(a: &App, f: &str) -> El {
     let video = kind(f) == Some("video");
     let name = f.rsplit('/').next().unwrap_or(f).to_string();
     let mut c = col().key(format!("media:{f}")).w_full().radius(12.0).border(1.0, th.line).px(14.0).py(10.0).gap(6.0);
-    let head = row().w_full().h(24.0).gap(8.0).center_y().child(th.ic(if video { "video" } else { "audio" }, 16.0)).child(text(name).font(SMALL_M).color(th.mut_).truncate().grow(1.0));
+    let mut head = row().w_full().h(24.0).gap(8.0).center_y().child(th.ic(if video { "video" } else { "audio" }, 16.0)).child(text(name).font(SMALL_M).color(th.mut_).truncate().grow(1.0));
+    if !a.set.ai.whisper.trim().is_empty() {
+        let f = f.to_string();
+        head = head.child(button(a, &format!("words:{f}"), "Write out the words", false).h(24.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("ai-words:{f}"), tx)));
+    }
     c = c.child(head);
     if let PlayerState::Failed(why) = p.state() {
         let f = f.to_string();

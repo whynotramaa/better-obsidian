@@ -43,6 +43,7 @@ pub struct Settings {
     pub attach_dir: String,
     pub template: String,
     pub capture_inbox: bool,
+    pub ai: crate::ai::Config,
     pub vaults: HashMap<String, VaultSet>,
     pub win: Option<[f32; 2]>,
 }
@@ -95,6 +96,7 @@ impl Default for Settings {
             attach_dir: "Attachments".into(),
             template: String::new(),
             capture_inbox: false,
+            ai: Default::default(),
             vaults: HashMap::new(),
             win: None,
         }
@@ -121,6 +123,7 @@ pub enum View {
     Trash,
     Settings,
     Sync,
+    Ai,
 }
 
 pub struct Tab {
@@ -327,6 +330,7 @@ pub struct App {
     pub remarks: Option<crate::comment::Side>,
     pub armed: Option<i64>,
     pub sync: crate::sync::State,
+    pub ai: crate::ai::State,
     pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
     pub media: crate::media::Media,
@@ -376,6 +380,13 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("record", "Record audio into this note", "record", ""),
     ("sync-page", "Sync settings", "settings", ""),
     ("sync-now", "Sync now", "export", ""),
+    ("ai-ask", "Ask your notes", "p-bulb", "ctrl+shift+a"),
+    ("ai-links", "Suggest links and tags", "p-bulb", ""),
+    ("ai-summarise", "Summarise selection", "p-bulb", ""),
+    ("ai-rewrite", "Rewrite selection", "p-bulb", ""),
+    ("ai-translate", "Translate selection", "p-bulb", ""),
+    ("ai-prop", "Fill a property from the note", "p-bulb", ""),
+    ("ai-page", "AI settings", "settings", ""),
     ("capture", "Quick capture", "add", ""),
     ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
@@ -544,6 +555,7 @@ impl App {
             remarks: None,
             armed: None,
             sync: Default::default(),
+            ai: Default::default(),
             pdf_hits: Vec::new(),
             capture: Default::default(),
             media: Default::default(),
@@ -761,6 +773,7 @@ impl App {
                 self.reader.text = Default::default();
                 self.pdf_index();
                 self.sync_start();
+                self.ai_close();
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count_due();
                 self.set.recents.retain(|r| *r != p);
@@ -2288,6 +2301,7 @@ impl App {
             "trash" => self.open(View::Trash, false, tx),
             "settings" => self.open(View::Settings, false, tx),
             "sync-page" => crate::sync::open_page(self, tx),
+            "ai-page" | "ai-ask" | "ai-links" | "ai-summarise" | "ai-rewrite" | "ai-translate" | "ai-prop" | "ai-words" | "ai-meaning" => crate::ai::act(self, id, arg, tx),
             "sync-now" => self.sync_now(),
             "open" => self.open(View::Note(arg.into()), false, tx),
             "open-tab" => self.open(View::Note(arg.into()), true, tx),
@@ -2470,6 +2484,8 @@ impl App {
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
                     "remind-at" => crate::remind::set(self, arg, &v, tx),
+                    "ai-lang" => self.act(&format!("ai-translate:{v}"), tx),
+                    "ai-fill" => self.act(&format!("ai-prop:{v}"), tx),
                     "pad" => crate::pad::answer(self, arg, &v, tx),
                     "mkdir" => {
                         let p = join(arg, &clean(&v));

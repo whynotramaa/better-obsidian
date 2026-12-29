@@ -43,7 +43,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if side && narrow {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
-    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a)).child(crate::media::bar(a, w, h));
+    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a)).child(crate::media::bar(a, w, h)).child(crate::ai::card(a, w, h));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
     }
@@ -248,6 +248,7 @@ fn view_name(a: &App, v: &View) -> (String, String) {
         View::Trash => s("trash", "Trash"),
         View::Settings => s("settings", "Settings"),
         View::Sync => s("settings", "Sync"),
+        View::Ai => s("settings", "AI"),
     }
 }
 
@@ -305,6 +306,7 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::Graph => crate::ui::graph(a),
         View::Settings => page("settings-page", settings(a)),
         View::Sync => page("sync-page", crate::sync::page(a)),
+        View::Ai => page("ai-settings", crate::ai::page(a)),
         View::Calendar => crate::more::calendar(a),
         View::Cards => crate::more::study(a),
         View::Tasks => page("tasks-page", tasks(a)),
@@ -683,6 +685,9 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
         .dir_by_paragraph()
         .on_secondary_press(|s: &mut App, p, _| {
             let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            if s.set.ai.provider != crate::ai::Provider::Off {
+                items.extend([mi("p-bulb", "Summarise", "ai-summarise"), mi("p-bulb", "Rewrite", "ai-rewrite"), mi("p-bulb", "Translate", "ai-translate")]);
+            }
             for (ic, l, h) in [("h2", "Heading", "## "), ("tasks", "Task", "- [ ] "), ("bullets", "List", "- "), ("quote", "Quote", "> "), ("text", "Plain text", "")] {
                 items.push(mi(ic, &format!("Turn into {}", l.to_lowercase()), format!("turn:{h}")));
             }
@@ -994,6 +999,9 @@ fn search(a: &App) -> El {
             s.swap = Some(TextEdit::new(""));
             tx.focus_when_shown("swap", false);
         })).child(button(a, "keep-search", if on { "Forget this search" } else { "Save this search" }, false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("star-search", tx)));
+        if a.set.ai.meaning() {
+            bar = bar.child(button(a, "by-meaning", "Search by meaning", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("ai-meaning", tx)));
+        }
     }
     c = c.child(bar);
     c = c.child(text(match a.hits.len() {
@@ -1286,6 +1294,8 @@ fn settings(a: &App) -> El {
         .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
         .child(sect("Sync"))
         .child(setting(a, "Keep devices in step", "Through a shared folder or your own Git repository.", choice("sync-open", ["Off", "Shared folder", "Git"][a.sync_config().mode as usize].into(), "sync-page")))
+        .child(sect("AI"))
+        .child(setting(a, "Help from a model", "Off until you set it up.", choice("ai-open", ["Off", "This computer", "Anthropic", "OpenAI"][a.set.ai.provider as usize].into(), "ai-page")))
         .child(sect("Internet"))
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;
