@@ -137,18 +137,18 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 ## Workspace
 
 - [ ] 111. Tabs, restored when you reopen the app
-- [ ] 112. Pin tabs, and move a tab to its own window
+- [x] 112. Pin tabs, and move a tab to its own window
 - [ ] 113. Back and forward
 - [ ] 114. Reopen a note where you left off, with the same scroll and cursor position
 - [ ] 115. Command menu for every action
 - [ ] 116. Keyboard shortcuts for main actions
 - [ ] 117. Change any shortcut
 - [x] 118. Split view
-- [ ] 119. Open a note in a side panel without leaving the page
+- [x] 119. Open a note in a side panel without leaving the page
 - [ ] 120. Side panels that hide
-- [ ] 121. Save and switch window layouts
+- [x] 121. Save and switch window layouts
 - [ ] 122. Focus mode
-- [ ] 123. App in other languages
+- [x] 123. App in other languages
 
 ## Look
 
@@ -159,8 +159,8 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 128. Text size, line spacing and line width
 - [ ] 129. Accent color and eight label colors
 - [ ] 130. Different font, width and size for a single note
-- [ ] 131. Themes you can save and share
-- [ ] 132. Obsidian CSS snippets, for the colors and fonts they set
+- [x] 131. Themes you can save and share
+- [x] 132. Obsidian CSS snippets, for the colors and fonts they set
 
 ## Daily work
 

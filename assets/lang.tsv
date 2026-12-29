@@ -1,0 +1,259 @@
+Settings	Ajustes	Réglages	Einstellungen	सेटिंग्स
+Look	Apariencia	Apparence	Aussehen	रूप
+Fonts	Fuentes	Polices	Schriften	फ़ॉन्ट
+Writing	Escritura	Écriture	Schreiben	लेखन
+Notes and files	Notas y archivos	Notes et fichiers	Notizen und Dateien	नोट और फ़ाइलें
+Sync	Sincronización	Synchronisation	Synchronisieren	सिंक
+AI	IA	IA	KI	एआई
+Internet	Internet	Internet	Internet	इंटरनेट
+Shortcuts	Atajos	Raccourcis	Tastenkürzel	शॉर्टकट
+Language	Idioma	Langue	Sprache	भाषा
+Theme	Tema	Thème	Design	थीम
+Accent	Color de acento	Couleur d’accent	Akzentfarbe	मुख्य रंग
+Saved themes	Temas guardados	Thèmes enregistrés	Gespeicherte Designs	सहेजी गई थीम
+Obsidian CSS snippets	Fragmentos CSS de Obsidian	Extraits CSS d’Obsidian	Obsidian-CSS-Schnipsel	Obsidian CSS स्निपेट
+A theme holds colours and fonts in one file you can send to someone.	Un tema guarda colores y fuentes en un archivo que puedes enviar.	Un thème réunit couleurs et polices dans un fichier à partager.	Ein Design enthält Farben und Schriften in einer Datei zum Weitergeben.	थीम में रंग और फ़ॉन्ट एक फ़ाइल में होते हैं जिसे आप भेज सकते हैं।
+Uses the colours and fonts from the snippets you turned on in Obsidian.	Usa los colores y fuentes de los fragmentos activados en Obsidian.	Utilise les couleurs et polices des extraits activés dans Obsidian.	Nutzt Farben und Schriften der in Obsidian aktivierten Schnipsel.	Obsidian में चालू किए गए स्निपेट के रंग और फ़ॉन्ट लेता है।
+Built in	Incluido	Intégré	Mitgeliefert	अंतर्निहित
+Import	Importar	Importer	Importieren	आयात
+Share	Compartir	Partager	Teilen	साझा करें
+Interface	Interfaz	Interface	Oberfläche	इंटरफ़ेस
+Headings	Títulos	Titres	Überschriften	शीर्षक
+Notes	Notas	Notes	Notizen	नोट
+Code	Código	Code	Code	कोड
+Text size	Tamaño del texto	Taille du texte	Textgröße	अक्षर का आकार
+Line height	Altura de línea	Interligne	Zeilenhöhe	पंक्ति की ऊँचाई
+Note width	Ancho de la nota	Largeur de la note	Notizbreite	नोट की चौड़ाई
+Check spelling	Revisar ortografía	Vérifier l’orthographe	Rechtschreibung prüfen	वर्तनी जाँचें
+Typewriter mode	Modo máquina de escribir	Mode machine à écrire	Schreibmaschinenmodus	टाइपराइटर मोड
+Keeps the line you are writing in the middle of the window.	Mantiene la línea que escribes en el centro de la ventana.	Garde la ligne en cours au milieu de la fenêtre.	Hält die aktuelle Zeile in der Fenstermitte.	लिखी जा रही पंक्ति को खिड़की के बीच में रखता है।
+Show titles in lists	Mostrar títulos en las listas	Afficher les titres dans les listes	Titel in Listen zeigen	सूचियों में शीर्षक दिखाएँ
+Uses the title inside a note instead of its file name.	Usa el título de la nota en lugar del nombre del archivo.	Utilise le titre de la note au lieu du nom de fichier.	Nutzt den Titel in der Notiz statt des Dateinamens.	फ़ाइल नाम की जगह नोट के अंदर का शीर्षक दिखाता है।
+Open links in a new tab	Abrir enlaces en una pestaña nueva	Ouvrir les liens dans un nouvel onglet	Links in neuem Tab öffnen	लिंक नए टैब में खोलें
+Quick capture adds to	La captura rápida añade a	La saisie rapide ajoute à	Schnellerfassung schreibt in	झटपट नोट इसमें जुड़ता है
+Press Ctrl Shift Space anywhere to jot something down.	Pulsa Ctrl Shift Espacio en cualquier sitio para anotar algo.	Appuyez sur Ctrl Maj Espace n’importe où pour noter.	Überall Strg Umschalt Leertaste drücken, um etwas zu notieren.	कहीं भी Ctrl Shift Space दबाकर कुछ लिखें।
+Today	Hoy	Aujourd’hui	Heute	आज
+Inbox note	Nota de entrada	Note d’arrivée	Eingangsnotiz	इनबॉक्स नोट
+New notes go in	Las notas nuevas van a	Les nouvelles notes vont dans	Neue Notizen landen in	नए नोट यहाँ बनते हैं
+Attachments go in	Los adjuntos van a	Les pièces jointes vont dans	Anhänge landen in	संलग्नक यहाँ जाते हैं
+Pictures and files you add to a note are copied here.	Las imágenes y archivos que añades a una nota se copian aquí.	Les images et fichiers ajoutés à une note sont copiés ici.	Bilder und Dateien einer Notiz werden hierher kopiert.	नोट में जोड़ी गई तस्वीरें और फ़ाइलें यहाँ कॉपी होती हैं।
+Template for new notes	Plantilla para notas nuevas	Modèle des nouvelles notes	Vorlage für neue Notizen	नए नोट का साँचा
+A folder can have its own. Right click the folder to set it.	Cada carpeta puede tener la suya. Haz clic derecho en ella.	Un dossier peut avoir le sien. Faites un clic droit dessus.	Ein Ordner kann eine eigene haben. Rechtsklick auf den Ordner.	हर फ़ोल्डर का अपना हो सकता है। उस पर राइट क्लिक करें।
+Keep devices in step	Mantener los dispositivos al día	Garder les appareils à jour	Geräte auf gleichem Stand halten	डिवाइस एक जैसे रखें
+Through a shared folder or your own Git repository.	Mediante una carpeta compartida o tu repositorio Git.	Par un dossier partagé ou votre dépôt Git.	Über einen geteilten Ordner oder dein Git-Repository.	साझा फ़ोल्डर या आपके Git रिपॉज़िटरी से।
+Help from a model	Ayuda de un modelo	Aide d’un modèle	Hilfe durch ein Modell	मॉडल की मदद
+Off until you set it up.	Apagado hasta que lo configures.	Désactivé tant qu’il n’est pas configuré.	Aus, bis du es einrichtest.	सेट करने तक बंद।
+Web previews	Vistas previas web	Aperçus web	Web-Vorschauen	वेब झलक
+Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.	Mike visita un enlace cuando te detienes en él o haces una tarjeta. Desactívalo para no conectarte.	Mike visite un lien quand vous le survolez ou en faites une carte. Désactivez pour rester hors ligne.	Mike besucht einen Link, wenn du darauf verweilst oder eine Karte erstellst. Aus bleibt alles offline.	लिंक पर रुकने या कार्ड बनाने पर Mike उसे खोलता है। पूरी तरह ऑफ़लाइन रहने के लिए बंद करें।
+System	Sistema	Système	System	सिस्टम
+Light	Claro	Clair	Hell	हल्का
+Dark	Oscuro	Sombre	Dunkel	गहरा
+Off	Apagado	Désactivé	Aus	बंद
+Add	Añadir	Ajouter	Hinzufügen	जोड़ें
+Press keys	Pulsa teclas	Appuyez	Tasten drücken	कुंजियाँ दबाएँ
+Same as interface	Igual que la interfaz	Comme l’interface	Wie Oberfläche	इंटरफ़ेस जैसा
+Inbox	Entrada	Arrivée	Eingang	इनबॉक्स
+Tasks	Tareas	Tâches	Aufgaben	काम
+Calendar	Calendario	Calendrier	Kalender	कैलेंडर
+Cards	Tarjetas	Cartes	Karten	कार्ड
+Graph	Grafo	Graphe	Graph	ग्राफ़
+Starred	Destacadas	Favoris	Markiert	तारांकित
+Tags	Etiquetas	Étiquettes	Tags	टैग
+Properties	Propiedades	Propriétés	Eigenschaften	गुण
+Loose ends	Cabos sueltos	Éléments isolés	Lose Enden	अधूरे सिरे
+Trash	Papelera	Corbeille	Papierkorb	कूड़ेदान
+Search	Buscar	Recherche	Suche	खोज
+Find or create	Buscar o crear	Chercher ou créer	Suchen oder anlegen	खोजें या बनाएँ
+Folders	Carpetas	Dossiers	Ordner	फ़ोल्डर
+Write	Escribir	Écrire	Schreiben	लिखें
+Read	Leer	Lire	Lesen	पढ़ें
+Property	Propiedad	Propriété	Eigenschaft	गुण
+Cancel	Cancelar	Annuler	Abbrechen	रद्द करें
+Done	Hecho	Terminé	Fertig	हो गया
+Save	Guardar	Enregistrer	Speichern	सहेजें
+Remove	Quitar	Retirer	Entfernen	हटाएँ
+Close	Cerrar	Fermer	Schließen	बंद करें
+Open	Abrir	Ouvrir	Öffnen	खोलें
+Replace	Reemplazar	Remplacer	Ersetzen	बदलें
+Accept	Aceptar	Accepter	Übernehmen	स्वीकारें
+Discard	Descartar	Abandonner	Verwerfen	छोड़ें
+Clear	Borrar	Effacer	Leeren	साफ़ करें
+None	Ninguno	Aucun	Keine	कोई नहीं
+Dismiss	Descartar	Ignorer	Ausblenden	हटाएँ
+Back	Atrás	Retour	Zurück	पीछे
+Forward	Adelante	Suivant	Vor	आगे
+More	Más	Plus	Mehr	और
+Show sidebar	Mostrar barra lateral	Afficher la barre latérale	Seitenleiste zeigen	साइडबार दिखाएँ
+Hide sidebar	Ocultar barra lateral	Masquer la barre latérale	Seitenleiste ausblenden	साइडबार छिपाएँ
+New note	Nota nueva	Nouvelle note	Neue Notiz	नया नोट
+New folder	Carpeta nueva	Nouveau dossier	Neuer Ordner	नया फ़ोल्डर
+Sort notes	Ordenar notas	Trier les notes	Notizen sortieren	नोट क्रम में लगाएँ
+Nothing open	Nada abierto	Rien d’ouvert	Nichts geöffnet	कुछ खुला नहीं
+Press Ctrl O to find or create a note.	Pulsa Ctrl O para buscar o crear una nota.	Ctrl O pour chercher ou créer une note.	Strg O, um eine Notiz zu finden oder anzulegen.	नोट खोजने या बनाने के लिए Ctrl O दबाएँ।
+This note is gone	Esta nota ya no está	Cette note n’existe plus	Diese Notiz ist weg	यह नोट नहीं रहा
+It was moved or deleted outside Mike.	Se movió o borró fuera de Mike.	Elle a été déplacée ou supprimée hors de Mike.	Sie wurde außerhalb von Mike verschoben oder gelöscht.	इसे Mike के बाहर हटाया या खिसकाया गया।
+Broken links, notes with no links, and files no note uses.	Enlaces rotos, notas sin enlaces y archivos sin usar.	Liens cassés, notes sans liens et fichiers inutilisés.	Defekte Links, Notizen ohne Links und ungenutzte Dateien.	टूटे लिंक, बिना लिंक वाले नोट और बेकार फ़ाइलें।
+Boards and databases	Tableros y bases de datos	Tableaux et bases	Boards und Datenbanken	बोर्ड और डेटाबेस
+Inside notes	Dentro de las notas	Dans les notes	In Notizen	नोट के अंदर
+Inside PDFs	Dentro de los PDF	Dans les PDF	In PDFs	PDF के अंदर
+Actions	Acciones	Actions	Aktionen	क्रियाएँ
+Recent	Recientes	Récentes	Zuletzt	हाल के
+Nothing found	No se encontró nada	Aucun résultat	Nichts gefunden	कुछ नहीं मिला
+Save this search	Guardar búsqueda	Enregistrer la recherche	Suche speichern	यह खोज सहेजें
+Forget this search	Olvidar búsqueda	Oublier la recherche	Suche vergessen	यह खोज भूलें
+Search by meaning	Buscar por significado	Chercher par le sens	Nach Bedeutung suchen	अर्थ से खोजें
+Saved searches	Búsquedas guardadas	Recherches enregistrées	Gespeicherte Suchen	सहेजी खोजें
+Pin or unpin	Fijar o soltar	Épingler ou non	Anheften oder lösen	पिन करें या हटाएँ
+Move to its own window	Mover a su propia ventana	Déplacer dans sa fenêtre	In eigenes Fenster	अलग खिड़की में ले जाएँ
+Close the others	Cerrar las demás	Fermer les autres	Andere schließen	बाकी बंद करें
+Plain Markdown	Markdown sin formato	Markdown brut	Reines Markdown	सादा Markdown
+Find in this note	Buscar en esta nota	Chercher dans la note	In dieser Notiz suchen	इस नोट में खोजें
+Insert template	Insertar plantilla	Insérer un modèle	Vorlage einfügen	साँचा डालें
+Copy as Markdown	Copiar como Markdown	Copier en Markdown	Als Markdown kopieren	Markdown में कॉपी
+Copy as rich text	Copiar con formato	Copier avec mise en forme	Formatiert kopieren	सजावट सहित कॉपी
+Lock or unlock editing	Bloquear o permitir edición	Verrouiller l’édition ou non	Bearbeiten sperren oder freigeben	संपादन रोकें या खोलें
+Lock with a password	Bloquear con contraseña	Verrouiller par mot de passe	Mit Passwort sperren	पासवर्ड से लॉक
+Change password	Cambiar contraseña	Changer le mot de passe	Passwort ändern	पासवर्ड बदलें
+Remove password	Quitar contraseña	Supprimer le mot de passe	Passwort entfernen	पासवर्ड हटाएँ
+Lock now	Bloquear ahora	Verrouiller	Jetzt sperren	अभी लॉक करें
+Star or unstar	Destacar o quitar	Mettre en favori ou non	Markieren oder nicht	तारांकित करें या हटाएँ
+Change icon	Cambiar icono	Changer l’icône	Symbol ändern	चिह्न बदलें
+Rename	Renombrar	Renommer	Umbenennen	नाम बदलें
+Move to folder	Mover a carpeta	Déplacer vers un dossier	In Ordner verschieben	फ़ोल्डर में ले जाएँ
+Duplicate	Duplicar	Dupliquer	Duplizieren	प्रतिलिपि
+Merge into another note	Unir con otra nota	Fusionner avec une autre note	Mit Notiz zusammenführen	दूसरे नोट में मिलाएँ
+Copy link	Copiar enlace	Copier le lien	Link kopieren	लिंक कॉपी करें
+Show as slides	Ver como diapositivas	Voir en diapositives	Als Folien zeigen	स्लाइड में देखें
+Save as PDF	Guardar como PDF	Enregistrer en PDF	Als PDF speichern	PDF में सहेजें
+Save as Word	Guardar como Word	Enregistrer en Word	Als Word speichern	Word में सहेजें
+Save as a web page	Guardar como página web	Enregistrer en page web	Als Webseite speichern	वेब पेज में सहेजें
+Version history	Historial de versiones	Historique des versions	Versionsverlauf	पुराने संस्करण
+Move to trash	Mover a la papelera	Mettre à la corbeille	In den Papierkorb	कूड़ेदान में डालें
+Show in file manager	Mostrar en archivos	Afficher dans les fichiers	Im Dateimanager zeigen	फ़ाइल प्रबंधक में दिखाएँ
+New note here	Nueva nota aquí	Nouvelle note ici	Neue Notiz hier	यहाँ नया नोट
+New folder inside	Nueva carpeta dentro	Nouveau sous-dossier	Neuer Unterordner	अंदर नया फ़ोल्डर
+Set a reminder	Poner un recordatorio	Créer un rappel	Erinnerung setzen	याद दिलाएँ
+Comment	Comentar	Commenter	Kommentieren	टिप्पणी
+Bold	Negrita	Gras	Fett	गहरा अक्षर
+Italic	Cursiva	Italique	Kursiv	तिरछा
+Highlight	Resaltar	Surligner	Hervorheben	रेखांकित करें
+Link	Enlace	Lien	Link	लिंक
+Move to a new note	Mover a una nota nueva	Déplacer vers une nouvelle note	In neue Notiz verschieben	नए नोट में ले जाएँ
+Summarise	Resumir	Résumer	Zusammenfassen	सार बनाएँ
+Rewrite	Reescribir	Reformuler	Umschreiben	दोबारा लिखें
+Translate	Traducir	Traduire	Übersetzen	अनुवाद
+Show all actions	Mostrar todas las acciones	Toutes les actions	Alle Aktionen	सभी क्रियाएँ
+New database	Base de datos nueva	Nouvelle base	Neue Datenbank	नया डेटाबेस
+New canvas	Lienzo nuevo	Nouveau canevas	Neue Leinwand	नया कैनवस
+New drawing	Dibujo nuevo	Nouveau dessin	Neue Zeichnung	नया रेखाचित्र
+Open today's note	Abrir la nota de hoy	Ouvrir la note du jour	Heutige Notiz öffnen	आज का नोट खोलें
+Search inside notes	Buscar dentro de las notas	Chercher dans les notes	In Notizen suchen	नोट के अंदर खोजें
+Replace in every note	Reemplazar en todas las notas	Remplacer dans toutes les notes	In allen Notizen ersetzen	हर नोट में बदलें
+Switch between writing and reading	Alternar escritura y lectura	Basculer écriture et lecture	Zwischen Schreiben und Lesen wechseln	लिखने और पढ़ने में बदलें
+Show plain Markdown	Ver Markdown sin formato	Afficher le Markdown brut	Reines Markdown zeigen	सादा Markdown दिखाएँ
+Close tab	Cerrar pestaña	Fermer l’onglet	Tab schließen	टैब बंद करें
+Next tab	Pestaña siguiente	Onglet suivant	Nächster Tab	अगला टैब
+Previous tab	Pestaña anterior	Onglet précédent	Vorheriger Tab	पिछला टैब
+Reopen closed tab	Reabrir pestaña cerrada	Rouvrir l’onglet fermé	Geschlossenen Tab öffnen	बंद टैब फिर खोलें
+Pin or unpin tab	Fijar o soltar pestaña	Épingler l’onglet ou non	Tab anheften oder lösen	टैब पिन करें या हटाएँ
+Save now	Guardar ahora	Enregistrer maintenant	Jetzt speichern	अभी सहेजें
+Show or hide sidebar	Mostrar u ocultar barra	Afficher ou masquer la barre	Seitenleiste ein oder aus	साइडबार दिखाएँ या छिपाएँ
+Focus mode	Modo concentración	Mode concentration	Fokusmodus	एकाग्र मोड
+Split view with this note	Dividir vista con esta nota	Vue partagée avec cette note	Ansicht mit Notiz teilen	इस नोट के साथ बाँटें
+Move tab to its own window	Mover pestaña a su ventana	Détacher l’onglet	Tab in eigenes Fenster	टैब अलग खिड़की में
+Window layouts	Disposiciones de ventana	Dispositions de fenêtre	Fensteranordnungen	खिड़की की सजावट
+Save this layout	Guardar esta disposición	Enregistrer cette disposition	Anordnung speichern	यह सजावट सहेजें
+Record audio into this note	Grabar audio en esta nota	Enregistrer un son dans la note	Audio in Notiz aufnehmen	इस नोट में आवाज़ रिकॉर्ड करें
+Sync settings	Ajustes de sincronización	Réglages de synchronisation	Sync-Einstellungen	सिंक सेटिंग
+Ask your notes	Pregunta a tus notas	Interroger vos notes	Frag deine Notizen	अपने नोट से पूछें
+Suggest links and tags	Sugerir enlaces y etiquetas	Proposer liens et étiquettes	Links und Tags vorschlagen	लिंक और टैग सुझाएँ
+Summarise selection	Resumir selección	Résumer la sélection	Auswahl zusammenfassen	चुने हुए का सार
+Rewrite selection	Reescribir selección	Reformuler la sélection	Auswahl umschreiben	चुना हुआ दोबारा लिखें
+Translate selection	Traducir selección	Traduire la sélection	Auswahl übersetzen	चुने हुए का अनुवाद
+Fill a property from the note	Rellenar propiedad desde la nota	Remplir une propriété depuis la note	Eigenschaft aus Notiz füllen	नोट से गुण भरें
+AI settings	Ajustes de IA	Réglages de l’IA	KI-Einstellungen	एआई सेटिंग
+Quick capture	Captura rápida	Saisie rapide	Schnellerfassung	झटपट नोट
+Show or hide comments	Mostrar u ocultar comentarios	Afficher ou masquer les commentaires	Kommentare ein oder aus	टिप्पणियाँ दिखाएँ या छिपाएँ
+Comment on this line	Comentar esta línea	Commenter cette ligne	Diese Zeile kommentieren	इस पंक्ति पर टिप्पणी
+Lock note with a password	Bloquear nota con contraseña	Verrouiller la note	Notiz mit Passwort sperren	नोट पर पासवर्ड लगाएँ
+Change note password	Cambiar contraseña de la nota	Changer le mot de passe	Notizpasswort ändern	नोट का पासवर्ड बदलें
+Remove note password	Quitar contraseña de la nota	Retirer le mot de passe	Notizpasswort entfernen	नोट का पासवर्ड हटाएँ
+Rename note	Renombrar nota	Renommer la note	Notiz umbenennen	नोट का नाम बदलें
+Move note	Mover nota	Déplacer la note	Notiz verschieben	नोट खिसकाएँ
+Insert divider	Insertar separador	Insérer un séparateur	Trennlinie einfügen	विभाजक डालें
+Duplicate note	Duplicar nota	Dupliquer la note	Notiz duplizieren	नोट की प्रतिलिपि
+Move selection to a new note	Mover selección a nota nueva	Sélection vers une nouvelle note	Auswahl in neue Notiz	चुना हुआ नए नोट में
+Move note to trash	Mover nota a la papelera	Note à la corbeille	Notiz in den Papierkorb	नोट कूड़ेदान में
+Undo last move or rename	Deshacer el último cambio	Annuler le dernier déplacement	Letztes Verschieben rückgängig	पिछला बदलाव वापस लें
+Copy note as Markdown	Copiar nota como Markdown	Copier la note en Markdown	Notiz als Markdown kopieren	नोट Markdown में कॉपी
+Copy note as rich text	Copiar nota con formato	Copier la note mise en forme	Notiz formatiert kopieren	नोट सजावट सहित कॉपी
+Copy note as plain text	Copiar nota como texto	Copier la note en texte brut	Notiz als Text kopieren	नोट सादे पाठ में कॉपी
+Copy link to this note	Copiar enlace a la nota	Copier le lien de la note	Link zur Notiz kopieren	इस नोट का लिंक कॉपी
+Open a random note	Abrir una nota al azar	Ouvrir une note au hasard	Zufällige Notiz öffnen	कोई भी नोट खोलें
+Open Inbox	Abrir Entrada	Ouvrir Arrivée	Eingang öffnen	इनबॉक्स खोलें
+Open Tasks	Abrir Tareas	Ouvrir Tâches	Aufgaben öffnen	काम खोलें
+Open Calendar	Abrir Calendario	Ouvrir le calendrier	Kalender öffnen	कैलेंडर खोलें
+Open this week's note	Abrir la nota de la semana	Ouvrir la note de la semaine	Wochennotiz öffnen	इस हफ़्ते का नोट खोलें
+Study flashcards	Repasar tarjetas	Réviser les cartes	Karteikarten lernen	कार्ड दोहराएँ
+Show note as slides	Ver nota como diapositivas	Note en diapositives	Notiz als Folien	नोट स्लाइड में
+Save note as PDF	Guardar nota como PDF	Enregistrer la note en PDF	Notiz als PDF speichern	नोट PDF में सहेजें
+Save note as a Word document	Guardar nota como Word	Enregistrer la note en Word	Notiz als Word speichern	नोट Word में सहेजें
+Save note as a web page	Guardar nota como página web	Enregistrer la note en page web	Notiz als Webseite speichern	नोट वेब पेज में सहेजें
+Open Graph	Abrir Grafo	Ouvrir le graphe	Graph öffnen	ग्राफ़ खोलें
+Open Starred	Abrir Destacadas	Ouvrir les favoris	Markierte öffnen	तारांकित खोलें
+Open Tags	Abrir Etiquetas	Ouvrir les étiquettes	Tags öffnen	टैग खोलें
+Open Properties	Abrir Propiedades	Ouvrir les propriétés	Eigenschaften öffnen	गुण खोलें
+Find notes with no links	Buscar notas sin enlaces	Notes sans liens	Notizen ohne Links finden	बिना लिंक वाले नोट खोजें
+Open Trash	Abrir Papelera	Ouvrir la corbeille	Papierkorb öffnen	कूड़ेदान खोलें
+Open Settings	Abrir Ajustes	Ouvrir les réglages	Einstellungen öffnen	सेटिंग खोलें
+Open this vault in a new window	Abrir en otra ventana	Ouvrir dans une autre fenêtre	In neuem Fenster öffnen	नई खिड़की में खोलें
+Switch light and dark	Alternar claro y oscuro	Basculer clair et sombre	Hell und dunkel wechseln	हल्का या गहरा बदलें
+Strikethrough	Tachado	Barré	Durchgestrichen	काटा हुआ
+Inline code	Código en línea	Code en ligne	Code im Text	पंक्ति में कोड
+Make a link	Crear enlace	Créer un lien	Link erstellen	लिंक बनाएँ
+Tick or untick task	Marcar o desmarcar tarea	Cocher ou décocher	Aufgabe abhaken	काम पूरा चिह्नित करें
+Move line up	Subir línea	Monter la ligne	Zeile nach oben	पंक्ति ऊपर
+Move line down	Bajar línea	Descendre la ligne	Zeile nach unten	पंक्ति नीचे
+Select next match too	Seleccionar siguiente coincidencia	Sélectionner l’occurrence suivante	Nächsten Treffer mitwählen	अगला मिलान भी चुनें
+Fold or unfold	Plegar o desplegar	Replier ou déplier	Ein- oder ausklappen	समेटें या खोलें
+Sync with	Sincronizar con	Synchroniser avec	Synchronisieren mit	किसके साथ सिंक
+Shared folder	Carpeta compartida	Dossier partagé	Geteilter Ordner	साझा फ़ोल्डर
+Git	Git	Git	Git	Git
+Folder	Carpeta	Dossier	Ordner	फ़ोल्डर
+Choose folder	Elegir carpeta	Choisir le dossier	Ordner wählen	फ़ोल्डर चुनें
+Status	Estado	État	Status	स्थिति
+Sync now	Sincronizar ahora	Synchroniser	Jetzt synchronisieren	अभी सिंक करें
+Keep these notes the same on another device, through a folder both can see or your own Git repository.	Mantén estas notas iguales en otro dispositivo, con una carpeta común o tu repositorio Git.	Gardez ces notes identiques sur un autre appareil, par un dossier commun ou votre dépôt Git.	Halte diese Notizen auf einem anderen Gerät gleich, über einen gemeinsamen Ordner oder Git.	दूसरे डिवाइस पर भी यही नोट रखें, साझा फ़ोल्डर या Git से।
+Runs on	Se ejecuta en	Fonctionne sur	Läuft auf	कहाँ चलता है
+This computer	Este equipo	Cet ordinateur	Diesem Rechner	यह कंप्यूटर
+Model	Modelo	Modèle	Modell	मॉडल
+Your key	Tu clave	Votre clé	Dein Schlüssel	आपकी कुंजी
+Server address	Dirección del servidor	Adresse du serveur	Serveradresse	सर्वर का पता
+Embedding model	Modelo de incrustaciones	Modèle de plongement	Einbettungsmodell	एम्बेडिंग मॉडल
+Recordings to text	Grabaciones a texto	Enregistrements en texte	Aufnahmen zu Text	रिकॉर्डिंग से पाठ
+Off until you set it up. Nothing is sent until you ask for something, and locked notes are never sent.	Apagado hasta que lo configures. Nada se envía hasta que lo pidas y las notas bloqueadas nunca.	Désactivé tant qu’il n’est pas configuré. Rien n’est envoyé sans demande, jamais les notes verrouillées.	Aus, bis du es einrichtest. Ohne Anfrage wird nichts gesendet, gesperrte Notizen nie.	सेट करने तक बंद। माँगने तक कुछ नहीं भेजा जाता, लॉक नोट कभी नहीं।
+Kept on this computer, outside your notes.	Se guarda en este equipo, fuera de tus notas.	Gardée sur cet ordinateur, hors des notes.	Bleibt auf diesem Rechner, außerhalb der Notizen.	इसी कंप्यूटर पर, नोट से बाहर रहती है।
+The name your service gives the model.	El nombre que tu servicio da al modelo.	Le nom du modèle chez votre service.	Der Modellname deines Dienstes.	आपकी सेवा में मॉडल का नाम।
+Ollama or LM Studio. Leave empty for Ollama.	Ollama o LM Studio. Vacío para Ollama.	Ollama ou LM Studio. Vide pour Ollama.	Ollama oder LM Studio. Leer für Ollama.	Ollama या LM Studio। Ollama के लिए खाली छोड़ें।
+Turns on search by meaning, all on this computer.	Activa la búsqueda por significado en este equipo.	Active la recherche par le sens, sur cet ordinateur.	Aktiviert die Bedeutungssuche auf diesem Rechner.	इसी कंप्यूटर पर अर्थ से खोज चालू करता है।
+A whisper server address, or a command that prints the words.	La dirección de un servidor whisper o una orden que imprima el texto.	L’adresse d’un serveur whisper ou une commande qui affiche le texte.	Adresse eines Whisper-Servers oder ein Befehl, der den Text ausgibt.	whisper सर्वर का पता या पाठ छापने वाली कमांड।
+Write out the words	Escribir las palabras	Transcrire	Text ausschreiben	शब्द लिखें
+Open in its app	Abrir en su programa	Ouvrir dans son application	In seiner App öffnen	उसके ऐप में खोलें
+Copy link to highlight	Copiar enlace al resaltado	Copier le lien du surlignage	Link zur Markierung kopieren	रेखांकन का लिंक कॉपी
+Missed reminders	Recordatorios perdidos	Rappels manqués	Verpasste Erinnerungen	छूटे हुए रिमाइंडर
+Comments	Comentarios	Commentaires	Kommentare	टिप्पणियाँ
+Unlock editing	Permitir edición	Autoriser l’édition	Bearbeiten freigeben	संपादन खोलें
+Edit	Editar	Modifier	Bearbeiten	संपादित करें
+All properties	Todas las propiedades	Toutes les propriétés	Alle Eigenschaften	सभी गुण
+By name	Por nombre	Par nom	Nach Name	नाम से
+Last edited first	Editadas recientemente	Modifiées d’abord	Zuletzt bearbeitet	हाल में बदले पहले
+Newest first	Más nuevas primero	Plus récentes d’abord	Neueste zuerst	नए पहले
+By hand	A mano	Manuel	Von Hand	हाथ से
+Open another folder	Abrir otra carpeta	Ouvrir un autre dossier	Anderen Ordner öffnen	दूसरा फ़ोल्डर खोलें
+Open a folder	Abrir una carpeta	Ouvrir un dossier	Ordner öffnen	फ़ोल्डर खोलें
+Open in new tab	Abrir en pestaña nueva	Ouvrir dans un onglet	In neuem Tab öffnen	नए टैब में खोलें
+Open beside	Abrir al lado	Ouvrir à côté	Daneben öffnen	बगल में खोलें
+Merge into which note?	¿Unir con qué nota?	Fusionner avec quelle note ?	In welche Notiz zusammenführen?	किस नोट में मिलाएँ?
+What do you want to do?	¿Qué quieres hacer?	Que voulez-vous faire ?	Was möchtest du tun?	आप क्या करना चाहते हैं?
+Find or create a note	Buscar o crear una nota	Chercher ou créer une note	Notiz suchen oder anlegen	नोट खोजें या बनाएँ
+Mentions without a link	Menciones sin enlace	Mentions sans lien	Erwähnungen ohne Link	बिना लिंक के उल्लेख

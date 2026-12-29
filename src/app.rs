@@ -49,6 +49,9 @@ pub struct Settings {
     pub attach_dir: String,
     pub template: String,
     pub capture_inbox: bool,
+    pub language: usize,
+    pub theme: String,
+    pub snippets: bool,
     pub ai: crate::ai::Config,
     pub vaults: HashMap<String, VaultSet>,
     pub win: Option<[f32; 2]>,
@@ -70,6 +73,7 @@ pub struct VaultSet {
     pub dir_tmpl: HashMap<String, String>,
     pub told: Vec<String>,
     pub sync: crate::sync::Config,
+    pub layouts: Vec<crate::layout::Layout>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -106,6 +110,9 @@ impl Default for Settings {
             attach_dir: "Attachments".into(),
             template: String::new(),
             capture_inbox: false,
+            language: 0,
+            theme: String::new(),
+            snippets: true,
             ai: Default::default(),
             vaults: HashMap::new(),
             win: None,
@@ -223,7 +230,7 @@ pub struct MenuItem {
 }
 
 pub fn mi(icon: impl Into<Cow<'static, str>>, title: &str, act: impl Into<String>) -> MenuItem {
-    MenuItem { icon: icon.into(), title: title.into(), keys: String::new(), act: act.into() }
+    MenuItem { icon: icon.into(), title: crate::lang::t(title).into(), keys: String::new(), act: act.into() }
 }
 
 pub enum Ask {
@@ -351,6 +358,9 @@ pub struct App {
     pub armed: Option<i64>,
     pub sync: crate::sync::State,
     pub ai: crate::ai::State,
+    pub peek: bool,
+    pub popped: Vec<String>,
+    pub skin: crate::skin::State,
     pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
     pub media: crate::media::Media,
@@ -407,6 +417,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("focus", "Focus mode", "focus", "ctrl+shift+enter"),
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
+    ("pop-out", "Move tab to its own window", "window", ""),
+    ("layout-menu", "Window layouts", "window", ""),
     ("star", "Star or unstar", "star", ""),
     ("record", "Record audio into this note", "record", ""),
     ("sync-page", "Sync settings", "settings", ""),
@@ -599,6 +611,9 @@ impl App {
             remarks: None,
             armed: None,
             sync: Default::default(),
+            peek: false,
+            popped: Vec::new(),
+            skin: Default::default(),
             ai: Default::default(),
             pdf_hits: Vec::new(),
             capture: Default::default(),
@@ -625,25 +640,26 @@ impl App {
     }
 
     pub fn look(&mut self) {
+        crate::lang::set(self.set.language);
         let dark = match self.set.mode {
             1 => false,
             2 => true,
             _ => self.dark_sys,
         };
-        self.th = if dark { theme::dark() } else { theme::light() }.with_accent(self.set.accent);
-        self.fonts = Fonts { head: families(&self.set.head_font), size: self.set.size };
+        self.th = self.paint(if dark { theme::dark() } else { theme::light() }.with_accent(self.set.accent));
+        self.fonts = Fonts { head: families(self.font(1)), size: self.set.size };
         let ps: Vec<_> = self.docs.keys().cloned().collect();
         ps.iter().for_each(|p| self.restyle(p));
     }
 
     pub fn fonts_changed(&mut self, tx: &mut Tx) {
-        tx.set_font_families(format!("{}, Schibsted Grotesk", self.set.ui_font), format!("{}, Geist Mono", self.set.code_font));
+        tx.set_font_families(format!("{}, Schibsted Grotesk", self.font(0)), format!("{}, Geist Mono", self.font(3)));
         self.look();
         self.store();
     }
 
     pub fn note_family(&self) -> Family {
-        families(&self.set.note_font)
+        families(self.font(2))
     }
 
     pub fn vkey(&self) -> String {
@@ -699,7 +715,8 @@ impl App {
     }
 
     pub fn say_with(&mut self, s: impl Into<String>, act: &str, tx: &mut Tx) {
-        self.toast = Some((s.into(), act.into()));
+        let s: String = s.into();
+        self.toast = Some((crate::lang::t(&s).to_string(), act.into()));
         self.toast_seq += 1;
         let n = self.toast_seq;
         self.later(5.0, tx, move |s, _| {
@@ -827,6 +844,7 @@ impl App {
                 self.pdf_index();
                 self.sync_start();
                 self.ai_close();
+                self.skin_load();
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count();
                 self.set.recents.retain(|r| *r != p);
@@ -1081,7 +1099,7 @@ impl App {
         self.ix.files.iter().filter(|f| dir(f).is_empty() && crate::block::opens(f)).cloned().collect()
     }
 
-    fn ensure(&mut self, p: &str) -> bool {
+    pub fn ensure(&mut self, p: &str) -> bool {
         if self.docs.contains_key(p) {
             return true;
         }
@@ -1204,6 +1222,7 @@ impl App {
             .map(|t| &t.view)
             .chain(&self.side)
             .filter_map(|v| if let View::Note(p) = v { Some(p.clone()) } else { None })
+            .chain(self.popped.iter().cloned())
             .collect();
         self.docs.retain(|k, d| d.dirty || d.saving || used.contains(&**k));
     }
@@ -1794,7 +1813,7 @@ impl App {
         }
         let Some(f) = &mut self.find else { return };
         if f.link_for.is_none() && (f.commands || !q.is_empty()) {
-            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(a.1, q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
+            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(crate::lang::t(a.1), q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
             if !q.is_empty() {
                 v.sort_by_key(|x| std::cmp::Reverse(x.0));
             }
@@ -2267,7 +2286,9 @@ impl App {
                 self.set.typewriter = !self.set.typewriter;
                 self.store();
             }
+            "layout-menu" | "layout-save" | "layout-use" | "layout-drop" | "pop-out" => crate::layout::act(self, id, arg, tx),
             "split" => {
+                self.peek = false;
                 self.side = if self.side.is_some() && arg.is_empty() { None } else { Some(if arg.is_empty() { self.view().clone() } else { View::Note(arg.into()) }) };
                 self.shown(tx);
             }
@@ -2471,6 +2492,7 @@ impl App {
             "sync-page" => crate::sync::open_page(self, tx),
             "ai-page" | "ai-ask" | "ai-links" | "ai-summarise" | "ai-rewrite" | "ai-translate" | "ai-prop" | "ai-words" | "ai-meaning" => crate::ai::act(self, id, arg, tx),
             "sync-now" => self.sync_now(),
+            "theme-menu" | "theme-use" | "theme-save" | "theme-import" | "theme-export" => crate::skin::act(self, id, arg, tx),
             "open" => self.open(View::Note(arg.into()), false, tx),
             "open-tab" => self.open(View::Note(arg.into()), true, tx),
             "open-file" => {
@@ -2653,6 +2675,8 @@ impl App {
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
                     "remind-at" => crate::remind::set(self, arg, &v, tx),
+                    "layout-name" => self.act(&format!("layout-save:{v}"), tx),
+                    "theme-name" => self.act(&format!("theme-save:{v}"), tx),
                     "ai-lang" => self.act(&format!("ai-translate:{v}"), tx),
                     "ai-fill" => self.act(&format!("ai-prop:{v}"), tx),
                     "pad" => crate::pad::answer(self, arg, &v, tx),
