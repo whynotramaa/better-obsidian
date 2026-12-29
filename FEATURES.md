@@ -15,24 +15,24 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 5. Create notes and folders
 - [x] 6. Rename or move a note and update every link that points to it
 - [x] 7. Update links to a heading or block when you rename it
-- [ ] 8. Show a note by its title or first heading instead of its file name
+- [x] 8. Show a note by its title or first heading instead of its file name
 - [x] 9. Move files by dragging them in the tree
 - [x] 10. Delete to the system trash, never permanently
 - [x] 11. Trash page that lists deleted notes and puts them back
 - [x] 12. Notice changes made by other apps and reload them
 - [x] 13. Save automatically and safely, so a crash cannot leave half a file
 - [x] 14. Keep both copies when a note changes on disk while you are editing it
-- [ ] 15. Sort files by date created or edited, or arrange them by hand
-- [ ] 16. Several vaults open in separate windows
+- [x] 15. Sort files by date created or edited, or arrange them by hand
+- [x] 16. Several vaults open in separate windows
 - [x] 17. Star notes, headings and searches
 - [x] 18. Inbox for notes that have no folder yet
 - [x] 19. Duplicate a note, merge two notes, or split one in two
 - [x] 20. Lock a note so it cannot be edited by accident
-- [ ] 21. Choose where new notes and attachments go
+- [x] 21. Choose where new notes and attachments go
 - [x] 22. Open a random note
 - [x] 23. Recently opened notes
 - [x] 24. Undo a move, rename or delete
-- [ ] 25. List notes with no links and files nothing uses
+- [x] 25. List notes with no links and files nothing uses
 - [x] 26. Lock a note with a password, stored encrypted
 
 ## Writing
@@ -41,17 +41,17 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 28. Source view with plain Markdown
 - [x] 29. Reading view
 - [x] 30. Headings, bold, italic, strikethrough, highlight, quotes, lists and rules
-- [ ] 31. Text and background colors
+- [x] 31. Text and background colors
 - [x] 32. Smart paste that turns web pages and tables into Markdown
 - [x] 33. Paste a link over selected text to turn it into a link
-- [ ] 34. Copy a note or selection as Markdown, rich text or plain text
-- [ ] 35. Fold headings and lists
+- [x] 34. Copy a note or selection as Markdown, rich text or plain text
+- [x] 35. Fold headings and lists
 - [ ] 36. Several cursors, and find and replace in a note
 - [x] 37. Slash menu for inserting any block
-- [ ] 38. Drag a block by its handle to move it
-- [ ] 39. Drag list items to reorder them, with everything under them
-- [ ] 40. Turn one kind of block into another
-- [ ] 41. Select several blocks and move, copy or delete them together
+- [x] 38. Drag a block by its handle to move it
+- [x] 39. Drag list items to reorder them, with everything under them
+- [x] 40. Turn one kind of block into another
+- [x] 41. Select several blocks and move, copy or delete them together
 - [x] 42. Spell check
 - [x] 43. Vim keys
 - [x] 44. Word count and reading time
@@ -65,7 +65,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 49. Callouts in Obsidian's format, with icons and colors
 - [x] 50. Columns side by side
 - [x] 51. Code blocks with syntax colors and a language picker
-- [ ] 52. Copy button on every code block, ASCII drawing and Mermaid diagram
+- [x] 52. Copy button on every code block, ASCII drawing and Mermaid diagram
 - [x] 53. ASCII drawings that keep their shape and never wrap
 - [x] 54. Tables shown as tables
 - [x] 55. Edit tables cell by cell
@@ -75,7 +75,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 59. Paste Mermaid code and get the diagram, with no extra step
 - [x] 60. Clear message when Mermaid code has a mistake
 - [ ] 61. Open a diagram full size, copy it as a picture, or save it as SVG
-- [ ] 62. Footnotes
+- [x] 62. Footnotes
 - [x] 63. Comments that only show while editing
 - [ ] 64. Images from the vault, with captions and sizes
 - [ ] 65. Resize an image by dragging, and click it to see it full size
@@ -96,7 +96,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 77. Edit properties with proper fields for text, numbers, dates, lists and checkboxes
 - [ ] 78. Status, select and multi-select properties with colors
 - [x] 79. Link, email, phone and file properties
-- [ ] 80. Rename or change the type of a property across the vault
+- [x] 80. Rename or change the type of a property across the vault
 - [x] 81. Page listing every property in use
 
 ## Links
@@ -109,14 +109,14 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 87. Backlinks at the end of a note, with the sentence around each link
 - [ ] 88. Mentions of a note's name that are not links yet
 - [x] 89. Outgoing links, and a list of broken ones
-- [ ] 90. Show another note, or part of it, inside a note, and edit it there
+- [x] 90. Show another note, or part of it, inside a note, and edit it there
 - [x] 91. Links to a single block
 - [x] 92. Preview a note by hovering over its link
 - [ ] 93. Hover card for web links, with title, text and picture
-- [ ] 94. Hover over a footnote or tag to see what is behind it
+- [x] 94. Hover over a footnote or tag to see what is behind it
 - [x] 95. Notes inside notes, with the path shown at the top
-- [ ] 96. Outline of the current note
-- [ ] 97. Focus on one heading or list item and hide the rest
+- [x] 96. Outline of the current note
+- [x] 97. Focus on one heading or list item and hide the rest
 - [x] 98. Graph of the whole vault
 - [ ] 99. Graph around the current note
 
@@ -124,10 +124,10 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 - [x] 100. One box that finds notes, text inside notes and actions
 - [x] 101. Preview beside the results
-- [ ] 102. Search by tag, folder, file name, property or exact phrase
+- [x] 102. Search by tag, folder, file name, property or exact phrase
 - [x] 103. Saved searches, and search results shown inside a note
 - [x] 104. Tag list with counts, and nested tags
-- [ ] 105. Pick an icon and color for a tag, and pin it to the sidebar
+- [x] 105. Pick an icon and color for a tag, and pin it to the sidebar
 - [x] 106. Rename a tag everywhere
 - [x] 107. Search and replace across the vault
 - [ ] 108. Search text inside PDFs and images
@@ -139,7 +139,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 111. Tabs, restored when you reopen the app
 - [x] 112. Pin tabs, and move a tab to its own window
 - [x] 113. Back and forward
-- [ ] 114. Reopen a note where you left off, with the same scroll and cursor position
+- [x] 114. Reopen a note where you left off, with the same scroll and cursor position
 - [x] 115. Command menu for every action
 - [x] 116. Keyboard shortcuts for main actions
 - [x] 117. Change any shortcut
@@ -154,7 +154,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 
 - [x] 124. Light and dark mode that follow the system
 - [ ] 125. Separate fonts for the interface, headings, note text and code
-- [ ] 126. Ten fonts built in
+- [x] 126. Ten fonts built in
 - [ ] 127. Use any font on your computer, or add a font file
 - [x] 128. Text size, line spacing and line width
 - [ ] 129. Accent color and eight label colors
@@ -196,7 +196,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 159. Put a database inside a note, or show a view of it elsewhere
 - [x] 160. Edit many rows at once
 - [x] 161. Forms that add a row
-- [ ] 162. Simple rules, such as set the date when the status changes
+- [x] 162. Simple rules, such as set the date when the status changes
 - [x] 163. Open Obsidian `.base` files
 - [x] 164. Import and export CSV
 
