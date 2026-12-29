@@ -47,7 +47,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
     body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
-    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a)).child(crate::media::bar(a, w, h)).child(crate::ai::card(a, w, h));
+    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a, h)).child(toast(a)).child(crate::media::bar(a, w, h)).child(crate::ai::card(a, w, h));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
     }
@@ -1678,7 +1678,7 @@ pub fn suggestions(a: &App, cx: &mut Cx<App>) -> El {
     m.child(l)
 }
 
-fn menu(a: &App) -> El {
+fn menu(a: &App, h: f32) -> El {
     let Some(m) = &a.menu else { return el() };
     let long = m.items.iter().map(|x| x.title.chars().count() + if x.keys.is_empty() { 0 } else { x.keys.chars().count() + 2 }).max().unwrap_or(0);
     let icons = m.items.iter().any(|x| !x.icon.is_empty());
@@ -1687,9 +1687,14 @@ fn menu(a: &App) -> El {
         Some(k) if k.starts_with("rail") => b.anchored(k.clone(), Side::Right, Align::Start, 14.0),
         Some(k) if k == PALETTE => b.anchored(k.clone(), Side::Bottom, Align::Center, 0.0),
         Some(k) => b.anchored(k.clone(), Side::Bottom, Align::Start, 6.0),
-        None => b.anchored_rect(m.at, Side::Bottom, Align::Start, 2.0),
+        None => {
+            let tall = (m.items.len() as f32 * 34.0 + 12.0).min(638.0);
+            let mut at = m.at;
+            at[1] = at[1].min(h - tall - 10.0).max(8.0);
+            b.anchored_rect(at, Side::Bottom, Align::Start, 2.0)
+        }
     };
-    let mut l = col().w_full().max_h(626.0).scroll(ScrollSpec::default());
+    let mut l = col().w_full().max_h(626.0_f32.min(h - 28.0)).scroll(ScrollSpec::default());
     for (i, x) in m.items.iter().enumerate() {
         let act = x.act.clone();
         l = l.child(menu_row(a, format!("menu:{i}"), if !icons { el() } else if x.icon.is_empty() { el().size(18.0, 18.0) } else { note_icon(a, &x.icon, 18.0) }, &x.title, &x.keys, i == m.sel).on_press(move |s: &mut App, tx: &mut Tx| {

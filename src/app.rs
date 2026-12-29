@@ -2002,6 +2002,9 @@ impl App {
     pub fn edit_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
         self.hover = None;
         self.hover_seq += 1;
+        if self.menu.is_some() && matches!(ev.key, Key::Down | Key::Up | Key::Enter | Key::Escape) {
+            return self.key(ev, tx);
+        }
         if let Some(s) = &mut self.sug
             && matches!(ev.key, Key::Down | Key::Up | Key::Enter | Key::Tab | Key::Escape)
         {
@@ -2022,7 +2025,7 @@ impl App {
         }
         let Some(d) = self.docs.get_mut(p) else { return false };
         let plain = !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
-        if plain && d.mode != Mode::Read && !self.set.vim {
+        if plain && d.mode != Mode::Read && !self.set.vim && self.bar.is_none() && !self.focus_mode {
             let (a, b) = d.edit.range();
             let to = match ev.key {
                 Key::Escape => editor::unit_at(&d.edit.text, d.edit.focus).map(|u| (u.at.start, u.at.end)),
