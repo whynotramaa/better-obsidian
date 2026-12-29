@@ -80,7 +80,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 64. Images from the vault, with captions and sizes
 - [ ] 65. Resize an image by dragging, and click it to see it full size
 - [ ] 66. Paste or drop an image straight into a note
-- [ ] 67. Audio, video and PDF embeds
+- [x] 67. Audio, video and PDF embeds
 - [x] 68. Record audio into a note
 - [ ] 69. Web links shown as a card with title and picture
 - [x] 70. Sums that work themselves out as you type, such as `120 * 4 =`
@@ -131,7 +131,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 106. Rename a tag everywhere
 - [ ] 107. Search and replace across the vault
 - [ ] 108. Search text inside PDFs and images
-- [ ] 109. Highlight a PDF and link to the highlight from a note
+- [x] 109. Highlight a PDF and link to the highlight from a note
 - [ ] 110. Search by meaning, running on your computer
 
 ## Workspace

@@ -325,6 +325,7 @@ pub struct App {
     pub armed: Option<i64>,
     pub capture: TextEdit,
     pub media: crate::media::Media,
+    pub reader: crate::reader::Reader,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -537,6 +538,7 @@ impl App {
             armed: None,
             capture: Default::default(),
             media: Default::default(),
+            reader: Default::default(),
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -724,6 +726,7 @@ impl App {
                     let open: Vec<_> = self.docs.keys().map(|k| k.to_string()).collect();
                     open.iter().for_each(|p| self.restyle(p));
                 }
+                self.pdf_reindexed();
                 if !self.loading && self.root.is_some() {
                     crate::remind::arm(self, false, tx);
                 }
@@ -1055,6 +1058,7 @@ impl App {
         self.bar = None;
         self.gate = Default::default();
         self.media.stop_all();
+        self.reader.clear();
         if self.remarks.is_some() {
             self.remarks = Some(Default::default());
         }
@@ -1171,7 +1175,10 @@ impl App {
                     }
                     Some(Hit::File(i)) => {
                         let f = ix.files[i as usize].to_string();
-                        self.open(View::File(f), new, tx);
+                        self.open(View::File(f.clone()), new, tx);
+                        if let Some(page) = crate::reader::page_of(sub) {
+                            self.reader.jump(&f, page);
+                        }
                     }
                     None => {
                         let d = if t.contains('/') { String::new() } else { self.new_dir(from) };

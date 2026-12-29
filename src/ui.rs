@@ -299,6 +299,7 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::Note(path) => note_page(a, cx, path),
         View::File(f) if f.ends_with(".base") => crate::grid::page(a, f),
         View::File(f) if f.ends_with(".csv") || f.ends_with(".tsv") => crate::grid::sheet(a, f),
+        View::File(f) if f.to_ascii_lowercase().ends_with(".pdf") => col().w_full().grow(1.0).flex_basis(0.0).min_h(0.0).px(24.0).pb(24.0).child(crate::reader::view(a, f, 0, None, None)),
         View::File(f) => file_page(a, f),
         View::Graph => crate::ui::graph(a),
         View::Settings => page("settings-page", settings(a)),

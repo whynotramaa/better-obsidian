@@ -23,6 +23,7 @@ mod more;
 mod note;
 mod pad;
 mod pdf;
+mod reader;
 mod rel;
 mod remind;
 mod rules;
