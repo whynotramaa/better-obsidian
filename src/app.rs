@@ -317,6 +317,7 @@ pub struct App {
     pub drawer: bool,
     pub resize: Option<(u64, f32, f32)>,
     pub tops: HashMap<usize, f32>,
+    pub inline: Option<(Arc<str>, usize, String, TextEdit)>,
     pub grab: Option<(usize, usize, i32)>,
     pub face: std::cell::Cell<Face>,
     pub added_fonts: Vec<String>,
@@ -588,6 +589,7 @@ impl App {
             drawer: false,
             resize: None,
             tops: HashMap::new(),
+            inline: None,
             grab: None,
             face: Default::default(),
             added_fonts: Vec::new(),
@@ -2999,6 +3001,14 @@ impl App {
         d.focused = true;
         self.restyle(p);
         tx.focus(format!("edit:{p}"), false);
+    }
+
+    pub fn inline_done(&mut self, tx: &mut Tx) {
+        let Some((p, at, was, new)) = self.inline.take().filter(|x| x.2 != x.3.text) else { return };
+        self.change_text(&p, |t| {
+            let here = if t.get(at..at + was.len()) == Some(&*was) { Some(at) } else { t.find(&*was) };
+            here.map_or_else(|| t.into(), |i| format!("{}{}{}", &t[..i], new.text, &t[i + was.len()..]))
+        }, tx);
     }
 
     pub fn focus_on(&mut self, p: &str, at: Option<usize>) {

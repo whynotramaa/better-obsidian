@@ -700,6 +700,7 @@ fn embed(a: &App, s: &str, src: &Src, at: usize) -> El {
             let (st, body) = if sub.is_empty() { (md::front(live), &live[md::front(live)..]) } else { md::section(live, sub).map_or((0, ""), |r| (r.start, &live[r])) };
             let p = n.path.to_string();
             let inner = Src { path: n.path.clone(), map: [(0, st)].into(), depth: src.depth + 1, key: hash(&p) };
+            let editing = a.inline.as_ref().filter(|x| x.0 == n.path && x.1 == st && src.depth == 0);
             col()
                 .w_full()
                 .radius(14.0)
@@ -708,8 +709,26 @@ fn embed(a: &App, s: &str, src: &Src, at: usize) -> El {
                 .pt(10.0)
                 .pb(16.0)
                 .gap(4.0)
-                .child(row().key(format!("em{}{}", src.key, hash(s))).role("button").label(format!("Open {}", a.name_of(n))).gap(8.0).h(28.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(format!("{}{}", a.name_of(n), if sub.is_empty() { String::new() } else { format!(", {}", sub.trim_start_matches('^')) })).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx)))
-                .child(blocks(a, body, &inner, &[]))
+                .child(row().w_full().gap(8.0).center_y().child(row().grow(1.0).key(format!("em{}{}", src.key, hash(s))).role("button").label(format!("Open {}", a.name_of(n))).gap(8.0).h(28.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(format!("{}{}", a.name_of(n), if sub.is_empty() { String::new() } else { format!(", {}", sub.trim_start_matches('^')) })).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx))).child(row().key(format!("ed{}{}", src.key, hash(s))).role("button").label("Edit here").h(28.0).px(8.0).radius(8.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(text(if editing.is_some() { "Done" } else { "Edit" }).font(SMALL).color(th.faint)).on_press({
+                    let (p, was, done) = (n.path.clone(), body.trim_end().to_string(), editing.is_some());
+                    move |s: &mut App, tx: &mut Tx| {
+                        s.inline_done(tx);
+                        if !done {
+                            s.inline = Some((p.clone(), st, was.clone(), rune::TextEdit::new(was.clone())));
+                            tx.focus_when_shown("inline", false);
+                        }
+                    }
+                })))
+                .child(match editing {
+                    Some(x) => text_input(&x.3, style(a)).return_inserts_newline(true).key("inline").label("Embedded note").color(th.text).w_full().on_edit_opt(|s: &mut App| s.inline.as_mut().map(|x| &mut x.3)).on_focus_lost(App::inline_done).on_input_key(|s: &mut App, ev, tx| {
+                        let out = ev.key == rune::Key::Escape;
+                        if out {
+                            s.inline_done(tx);
+                        }
+                        out
+                    }),
+                    None => blocks(a, body, &inner, &[]),
+                })
         }
         Some(Hit::Note(_)) => text("This note is already shown above.").font(SMALL).color(th.faint),
         None => {
