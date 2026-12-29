@@ -569,7 +569,7 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
         })
     };
     let head = col().w_full().gap(12.0).pb(18.0).child(tile).child(title).child(chips(a, n, d.lock));
-    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }) } else { editor(a, cx, p) };
+    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { editor(a, cx, p) };
     let wide = a.set.width + 64.0;
     let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).child(body);
     c = c.child(el().key(format!("tail:{p}")).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
@@ -1428,7 +1428,7 @@ fn preview(a: &App, n: &Arc<Note>, at: Option<usize>) -> El {
     }
     let src = Src { path: n.path.clone(), map: [(0, from)].into(), depth: 2, key: vault::hash(&n.path) };
     let n = n.clone();
-    col().w_full().gap(8.0).child(text(a.name_of(&n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(block::blocks(a, &n.text[from..to], &src))
+    col().w_full().gap(8.0).child(text(a.name_of(&n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(block::blocks(a, &n.text[from..to], &src, &[]))
 }
 
 fn hover_card(a: &App) -> El {
@@ -1704,7 +1704,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let src = Src { path: path.clone(), map: [(0, 0)].into(), depth: 1, key: *sel as u64 };
             let body = &t[md::front(t)..];
             let now = a.docs.get(path).map(|d| d.edit.text.clone()).or_else(|| a.ix.get(path).map(|n| n.text.to_string())).unwrap_or_default();
-            let inner = if a.diff { changes(a, t, &now) } else { block::blocks(a, body, &src) };
+            let inner = if a.diff { changes(a, t, &now) } else { block::blocks(a, body, &src, &[]) };
             let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(inner.padding(24.0));
             let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
             overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)

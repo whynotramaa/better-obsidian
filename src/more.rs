@@ -130,7 +130,7 @@ pub fn slides(a: &App, p: &Arc<str>, i: usize) -> El {
     let i = i.min(v.len() - 1);
     let (x, z) = v[i];
     a.big.set(1.55);
-    let body = blocks(a, &t[x..z], &Src { depth: 1, ..Src::at(p.clone(), x) });
+    let body = blocks(a, &t[x..z], &Src { depth: 1, ..Src::at(p.clone(), x) }, &[]);
     a.big.set(1.0);
     let go = |n: isize| move |s: &mut App| step(s, n);
     let bar = row().w_full().h(56.0).px(16.0).gap(4.0).center_y().child(text(format!("{} of {}", i + 1, v.len())).font(SMALL).color(th.faint)).child(spacer()).child(icon_btn(a, "back", "Previous slide", "slprev").on_press(go(-1))).child(icon_btn(a, "forward", "Next slide", "slnext").on_press(go(1))).child(icon_btn(a, "close", "Stop", "slstop").on_press(|s: &mut App| s.slides = None));
@@ -316,7 +316,7 @@ pub fn study(a: &App) -> El {
         }
         return mid(b);
     };
-    let show = |t: &str| blocks(a, t, &Src { depth: 1, ..Src::at(c.path.clone(), 0) });
+    let show = |t: &str| blocks(a, t, &Src { depth: 1, ..Src::at(c.path.clone(), 0) }, &[]);
     let mut b = col().w_full().padding(28.0).gap(18.0).radius(16.0).border(1.0, th.line).fill(th.panel).child(show(&c.q));
     if a.flip {
         b = b.child(el().w_full().h(1.0).fill(th.line)).child(show(&c.a));
