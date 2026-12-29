@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
-use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, Row, SugKind, View, cap, mi, prop_icon, today};
+use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, PALETTE, Row, SugKind, View, cap, mi, prop_icon, today};
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
 use crate::{server, vim};
@@ -44,6 +44,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if side && narrow {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
+    body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
     body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
@@ -1336,6 +1337,10 @@ pub fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl
     )
 }
 
+fn palette_top(h: f32) -> f32 {
+    (h * 0.1).max(16.0)
+}
+
 fn finder(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
     let f = a.find.as_ref().unwrap();
@@ -1402,7 +1407,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
         }
         body = body.child(p);
     }
-    overlay(a, w, h, 900.0, (h * 0.1).max(16.0), col().w_full().child(head).child(body), |s| s.find = None)
+    overlay(a, w, h, 900.0, palette_top(h), col().w_full().child(head).child(body), |s| s.find = None)
 }
 
 fn preview(a: &App, n: &Arc<Note>, at: Option<usize>) -> El {
@@ -1518,6 +1523,7 @@ fn menu(a: &App) -> El {
     let b = menu_box(a).key("menu").role("menu").w((long as f32 * 7.6 + if icons { 70.0 } else { 52.0 }).clamp(120.0, 300.0));
     let b = match &m.key {
         Some(k) if k.starts_with("rail") => b.anchored(k.clone(), Side::Right, Align::Start, 14.0),
+        Some(k) if k == PALETTE => b.anchored(k.clone(), Side::Bottom, Align::Center, 0.0),
         Some(k) => b.anchored(k.clone(), Side::Bottom, Align::Start, 6.0),
         None => b.anchored_rect(m.at, Side::Bottom, Align::Start, 2.0),
     };

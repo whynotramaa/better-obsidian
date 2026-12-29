@@ -347,6 +347,8 @@ pub struct App {
     pub graph: crate::graph::Graph,
 }
 
+pub const PALETTE: &str = "palette-spot";
+
 pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("find", "Find or create a note", "find", "ctrl+o"),
     ("commands", "Show all actions", "commands", "ctrl+p"),
@@ -2233,6 +2235,7 @@ impl App {
             "app-link" => self.copy_app_link(&me, tx),
             "clip" => self.input("Clip a web page", "Address of the page", "", "clip-now:", tx),
             "clip-now" => self.clip(arg.to_string(), tx),
+            "link-new" => self.link_new(arg, tx),
             "plugins" => self.plugin_menu(),
             "plugin-run" => self.run_plugin(arg),
             "plugin-folder" => self.plugin_folder(tx),
@@ -2262,8 +2265,7 @@ impl App {
                     return self.say("Add notes to a folder called Templates first", tx);
                 }
                 let items = v.iter().map(|n| mi("", &self.name_of(n), format!("use-template:{}", n.path))).collect();
-                let c = [self.mouse[0], self.mouse[1], 1.0, 1.0];
-                self.menu = Some(Menu { key: None, at: c, items, sel: 0 });
+                self.menu = Some(Menu { key: Some(PALETTE.into()), at: [0.0; 4], items, sel: 0 });
             }
             "use-template" => {
                 if let (Some(t), Some(p)) = (self.ix.get(arg).map(|n| n.text.to_string()), self.note_path()) {
