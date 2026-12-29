@@ -32,6 +32,9 @@ rustybuzz = "0.20"
 lto = "thin"
 strip = true
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package.argon2]
 opt-level = 3
 
