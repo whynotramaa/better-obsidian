@@ -1514,7 +1514,8 @@ fn menu_row(a: &App, key: String, icon: El, title: &str, end: &str, on: bool) ->
 fn suggestions(a: &App, cx: &mut Cx<App>) -> El {
     let (Some(s), Some(p)) = (&a.sug, a.note_path()) else { return el() };
     let Some(r) = cx.caret(&format!("edit:{p}")) else { return el() };
-    let m = menu_box(a).key("sug").anchored_rect(r, Side::Bottom, Align::Start, 6.0).w(if s.kind == SugKind::Slash { 260.0 } else { 340.0 });
+    let from = [s.spot.map_or(r[0], |x| x[0]), r[1], 1.0, r[3]];
+    let m = menu_box(a).key("sug").anchored_rect(from, Side::Bottom, Align::Start, 4.0).w(if s.kind == SugKind::Slash { 260.0 } else { 340.0 });
     let mut l = col().w_full().max_h(318.0).scroll(ScrollSpec::default());
     for (i, (ic, t, _)) in s.items.iter().enumerate() {
         l = l.child(menu_row(a, format!("sug:{i}"), note_icon(a, ic, 18.0), t, "", i == s.sel).on_press(move |s: &mut App, tx: &mut Tx| s.take_sug(i, tx)));

@@ -191,6 +191,7 @@ pub enum SugKind {
 pub struct Sug {
     pub kind: SugKind,
     pub at: R,
+    pub spot: Option<[f32; 4]>,
     pub items: Vec<(String, String, String)>,
     pub sel: usize,
 }
@@ -1320,7 +1321,7 @@ impl App {
             d.edit.insert(&v);
         }
         self.restyle(p);
-        self.suggest(p);
+        self.suggest(p, tx);
         self.centre(p, tx);
         if !std::mem::replace(&mut self.save_due, true) {
             self.later(0.8, tx, |s, _| {
@@ -1401,7 +1402,7 @@ impl App {
         }
         self.restyle(p);
         if self.sug.is_some() {
-            self.suggest(p);
+            self.suggest(p, tx);
         }
         self.centre(p, tx);
     }
@@ -1427,8 +1428,8 @@ impl App {
         });
     }
 
-    pub fn suggest(&mut self, p: &str) {
-        self.sug = None;
+    pub fn suggest(&mut self, p: &str, tx: &mut Tx) {
+        let was = self.sug.take();
         let Some(d) = self.docs.get(p) else { return };
         let (a, b) = d.edit.range();
         if a != b || d.mode == Mode::Read {
@@ -1493,7 +1494,14 @@ impl App {
             return;
         };
         if !items.is_empty() {
-            self.sug = Some(Sug { kind, at, items, sel: 0 });
+            let spot = was.filter(|s| s.at.start == at.start).and_then(|s| s.spot);
+            let start = at.start;
+            self.sug = Some(Sug { kind, at, spot, items, sel: 0 });
+            tx.text_caret_geometry(format!("edit:{p}"), start, rune::text::Affinity::Downstream, move |s: &mut App, g, _| {
+                if let (Some(g), Some(sug)) = (g, s.sug.as_mut().filter(|x| x.at.start == start)) {
+                    sug.spot = Some(g.rect);
+                }
+            });
         }
     }
 
