@@ -808,9 +808,9 @@ pub fn note_row(a: &App, id: u32, sub: &str, key: &str) -> El {
     let n = &a.ix.notes[id as usize];
     let th = &a.th;
     let (p, q) = (n.path.to_string(), n.path.to_string());
-    let mut c = col().grow(1.0).min_w(0.0).child(text(a.name_of(n)).font(UI).color(th.text).truncate());
+    let mut c = col().grow(1.0).min_w(0.0).child(marked(a, &a.name_of(n), "", UI).color(th.text));
     if !sub.is_empty() {
-        c = c.child(text(sub.to_string()).font(SMALL).color(th.mut_).truncate());
+        c = c.child(marked(a, sub, "", SMALL).color(th.mut_));
     }
     row()
         .key(format!("{key}:{p}"))
@@ -831,6 +831,7 @@ pub fn note_row(a: &App, id: u32, sub: &str, key: &str) -> El {
 }
 
 pub fn marked(a: &App, t: &str, q: &str, st: TextStyle) -> El {
+    let t = &format!("\u{200e}{t}");
     let spans = crate::find::all(t, q)
         .take(if q.is_empty() { 0 } else { 8 })
         .map(|i| {
