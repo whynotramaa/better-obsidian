@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::clip;
 use crate::vault::{data_dir, write_atomic};
 
 pub const PORT: u16 = 27141;
@@ -54,7 +55,11 @@ fn answer(head: &str, body: &[u8], key: &str, port: u16, run: &mut impl Run) -> 
         return fail(405, "Use POST.");
     }
     let args = if body.is_empty() { Ok(json!({})) } else { serde_json::from_slice(body) };
-    match args.map_err(|e| e.to_string()).and_then(|a| run(path.trim_start_matches('/'), &a)) {
+    let done = args.map_err(|e| e.to_string()).and_then(|a| match path.trim_start_matches('/') {
+        "clip" => run("new", &clip::note(&a)?),
+        op => run(op, &a),
+    });
+    match done {
         Ok(v) => (200, json!({ "ok": v })),
         Err(e) => fail(400, &e),
     }

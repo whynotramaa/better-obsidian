@@ -115,7 +115,7 @@ fn convert(h: &str, local: bool) -> (String, bool) {
         let end = tag.starts_with('/');
         let name = tag.trim_start_matches('/').split([' ', '/', '\n', '\t']).next().unwrap_or("").to_ascii_lowercase();
         match name.as_str() {
-            "script" | "style" | "head" | "svg" | "noscript" | "title" => skip = if end { skip.saturating_sub(1) } else { skip + 1 },
+            "script" | "style" | "head" | "svg" | "noscript" | "title" | "nav" | "footer" | "aside" => skip = if end { skip.saturating_sub(1) } else { skip + 1 },
             _ if skip > 0 => {}
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 rich = true;

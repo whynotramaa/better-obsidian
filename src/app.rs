@@ -392,6 +392,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("copy-plain", "Copy note as plain text", "copy-plain", ""),
     ("copy-link", "Copy link to this note", "copy-link", ""),
     ("app-link", "Copy link for other apps", "copy-link", ""),
+    ("clip", "Clip a web page", "globe", ""),
     ("import-file", "Import notes from a file", "note", ""),
     ("import-folder", "Import notes from a folder", "note", ""),
     ("reveal", "Show in file manager", "reveal", ""),
@@ -745,9 +746,6 @@ impl App {
                 self.form.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
-                if let Some(url) = self.pending_link.take() {
-                    self.open_link(&url, tx);
-                }
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count_due();
                 self.set.recents.retain(|r| *r != p);
@@ -768,6 +766,9 @@ impl App {
                 self.shown(tx);
                 tx.set_title(format!("{} - Mike", p.file_name().unwrap_or_default().to_string_lossy()));
                 self.store();
+                if let Some(url) = self.pending_link.take() {
+                    self.open_link(&url, tx);
+                }
             }
             Event::Saved { path, text } => {
                 if let Some(d) = self.docs.get_mut(&path) {
@@ -2225,6 +2226,8 @@ impl App {
                 }
             }
             "app-link" => self.copy_app_link(&me, tx),
+            "clip" => self.input("Clip a web page", "Address of the page", "", "clip-now:", tx),
+            "clip-now" => self.clip(arg.to_string(), tx),
             "import-file" => tx.open_file(FileDialogOptions { title: "Choose an export to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
                 if let Ok(Some(p)) = r {
                     s.import(p, tx);
@@ -2488,6 +2491,7 @@ impl App {
                         let to = join(dir(arg), &if vault::is_note(arg) { format!("{n}.md") } else { n });
                         self.move_to(arg, &to);
                     }
+                    "clip-now" => self.clip(v, tx),
                     "new-prop-named" => self.act(&format!("new-prop:{v}"), tx),
                     "dir-is" => {
                         let d = v.split('/').map(clean).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("/");

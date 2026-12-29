@@ -6,6 +6,7 @@ mod base;
 mod bits;
 mod block;
 mod cli;
+mod clip;
 mod comment;
 mod docx;
 mod editor;

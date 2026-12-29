@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use rune::Tx;
 
-use crate::app::{App, View};
+use crate::app::{App, Ask, View};
 use crate::note::{Hit, unesc};
 
 pub const SCHEME: &str = "mike";
@@ -77,6 +77,10 @@ impl App {
             "new" => {
                 let path = crate::api::free(&self.ix, link.get("name"));
                 self.create(&path, Some(link.get("text").to_string()), tx);
+            }
+            "clip" => {
+                let url = link.get("url").to_string();
+                self.ask = Some(Ask::Sure { title: "Clip this page?".into(), body: url.clone(), yes: "Clip".into(), act: format!("clip-now:{url}") });
             }
             a => self.say(format!("Mike does not know the link \"{a}\""), tx),
         }

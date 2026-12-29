@@ -1301,6 +1301,10 @@ fn settings(a: &App) -> El {
             }
             Err(e) => s.say(e, tx),
         })))
+        .child(setting(a, "Web clipper", "Add this as a bookmark in your browser, then click it to save the page you are on. Needs links from other apps.", button(a, "bookmarklet", "Copy bookmark", false).on_press(|s: &mut App, tx: &mut Tx| {
+            tx.copy("javascript:location.href='mike://clip?url='+encodeURIComponent(location.href)".to_string());
+            s.say("Bookmark address copied", tx);
+        })))
         .child(setting(a, "Links from other apps", "Makes links that start with mike:// open in this app.", button(a, "uselinks", "Set up", false).on_press(|s: &mut App| s.set_up_links())))
         .child(sect("Shortcuts"));
     for (id, name, ..) in ACTIONS {

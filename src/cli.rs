@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::api::{self, How};
 use crate::server;
 use crate::bits::{self, Desk};
+use crate::clip;
 use crate::import;
 use crate::mcp;
 use crate::note::{Hit, Index};
@@ -24,6 +25,7 @@ mike append NOTE TEXT         Add text to the end of a note
 mike write NOTE TEXT          Replace the text of a note
 mike import PATH              Bring in notes from Notion, Evernote, Keep, Bear or files
 mike export NOTE FILE         Save a note as .pdf, .docx or .html
+mike clip ADDRESS             Save a web page as a note
 mike mcp [--write]            Let AI tools read the vault over MCP, and change it with --write
 mike serve [--port NUMBER]    Run the local API for other apps
 mike help                     Show this text
@@ -168,6 +170,10 @@ pub fn run(args: &[String]) -> Option<i32> {
         "import" => match rest {
             [from] => Store::open(root).and_then(|mut s| s.import(Path::new(from))),
             _ => Err("Say which file or folder to import".into()),
+        },
+        "clip" => match rest {
+            [url] => clip::note(&json!({ "url": url })).and_then(|n| Store::open(root)?.run("new", &n)).map(|v| println!("{}", shown(&v))),
+            _ => Err("Say which web address".into()),
         },
         "mcp" => Store::open(root).and_then(|mut s| mcp::serve(writes, |op, args| s.run(op, args))),
         n if n == "export" || api::OPS.iter().any(|o| o.name == n) => command(n, rest, root),
