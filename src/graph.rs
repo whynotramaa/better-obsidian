@@ -15,7 +15,8 @@ pub struct Graph {
     pub zoom: f32,
     pub over: Option<u32>,
     pub hold: Option<u32>,
-    pub local: Option<Arc<str>>,
+    pub note: Option<Arc<str>>,
+    pub around: bool,
     pub size: [f32; 2],
     pub last: [f32; 2],
 }
@@ -23,10 +24,10 @@ pub struct Graph {
 const MAX: usize = 4000;
 
 impl Graph {
-    pub fn build(&mut self, x: &Index, local: Option<&str>) {
+    pub fn build(&mut self, x: &Index) {
         let old: HashMap<Arc<str>, [f32; 2]> = self.nodes.iter().cloned().zip(self.at.iter().copied()).collect();
         let mut pick: Vec<u32> = (0..x.notes.len() as u32).collect();
-        if let Some(p) = local.and_then(|p| x.ids.get(p)) {
+        if let Some(p) = self.note.as_deref().filter(|_| self.around).and_then(|p| x.ids.get(p)) {
             let mut set: HashSet<u32> = HashSet::from([*p]);
             let n = &x.notes[*p as usize];
             set.extend(n.links.iter().filter_map(|l| if let Some(Hit::Note(i)) = x.resolve(&n.path, l) { Some(i) } else { None }));
@@ -70,7 +71,6 @@ impl Graph {
         self.vel = vec![[0.0; 2]; self.nodes.len()];
         self.heat = 1.0;
         self.zoom = if self.zoom == 0.0 { 1.0 } else { self.zoom };
-        self.local = local.map(Into::into);
         (0..60).for_each(|_| self.step());
     }
 

@@ -1086,7 +1086,7 @@ impl App {
         }
         match self.view() {
             View::Trash => self.send(Cmd::TrashList),
-            View::Graph => self.graph.build(&self.ix, None),
+            View::Graph => self.graph.build(&self.ix),
             View::Search(q) => {
                 let q = q.clone();
                 self.swap = None;
@@ -2314,7 +2314,11 @@ impl App {
             "export-html" => crate::more::export(self, &me, "html", tx),
             "export-pdf" => crate::more::export(self, &me, "pdf", tx),
             "export-docx" => crate::more::export(self, &me, "docx", tx),
-            "graph" => self.open(View::Graph, false, tx),
+            "graph" => {
+                self.graph.around = !arg.is_empty();
+                self.graph.note = path.map(Into::into).or(self.graph.note.take());
+                self.open(View::Graph, false, tx);
+            }
             "starred" => self.open(View::Starred, false, tx),
             "tags" => self.open(View::Tags, false, tx),
             "tag" => self.open(View::Tag(arg.into()), false, tx),

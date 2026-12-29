@@ -169,6 +169,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("merge", "Merge into another note", "merge"),
         i("copy-link", "Copy link", "copy-link"),
         i("app-link", "Copy link for other apps", "copy-link"),
+        i("graph", "Graph around this note", "graph"),
         i("slides", "Show as slides", "slides"),
         i("export-pdf", "Save as PDF", "file"),
         i("export-docx", "Save as Word", "note"),
@@ -1164,15 +1165,23 @@ fn graph(a: &App) -> El {
             b = b.child(row().absolute(s[0] - 80.0, s[1] + g.radius(i) + 3.0).w(160.0).justify_center().inert().child(text(n).font(SMALL).color(th.mut_).truncate()));
         }
     }
-    b = b.child(row().absolute(16.0, 6.0).child(text(format!("{} notes, {} links", g.nodes.len(), g.edges.len())).font(SMALL).color(th.faint)));
-    b.on_layout(|s: &mut App, r| s.graph.size = [r[2], r[3]]).on_pointer_move_local(|s: &mut App, p, _| {
+    let mut bar = row().w_full().h(44.0).px(16.0).center_y().child(text(format!("{} notes, {} links", g.nodes.len(), g.edges.len())).font(SMALL).color(th.faint).grow(1.0));
+    if let Some(n) = g.note.as_deref().and_then(|p| a.ix.get(p)) {
+        let name = format!("Around {}", a.name_of(n));
+        bar = bar.child(seg(a, &[("All notes", !g.around), (&name, g.around)], |s: &mut App, i, _| {
+            s.graph.around = i == 1;
+            s.graph.build(&s.ix.clone());
+        }, "gmode"));
+    }
+    let b = b.on_layout(|s: &mut App, r| s.graph.size = [r[2], r[3]]).on_pointer_move_local(|s: &mut App, p, _| {
         s.graph.over = s.graph.hit(p.x, p.y);
     })
     .on_wheel(|s: &mut App, w, _| {
         s.graph.wheel(w.x, w.y, (w.dy * 0.0025).exp());
         true
     })
-    .on_drag(|s: &mut App, d, tx| graph_drag(s, d, tx))
+    .on_drag(|s: &mut App, d, tx| graph_drag(s, d, tx));
+    col().w_full().grow(1.0).flex_basis(0.0).min_h(0.0).child(bar).child(b)
 }
 
 fn graph_drag(s: &mut App, d: &mut rune::Drag, tx: &mut Tx) {
