@@ -186,7 +186,10 @@ fn pretty(v: &Val) -> String {
 }
 
 pub fn pill(a: &App, s: &str) -> El {
-    let (icon, bg, ic, fg) = a.th.status(s);
+    let (icon, mut bg, mut ic, mut fg) = a.th.status(s);
+    if let Some((b, f)) = a.colour_of(s) {
+        (bg, ic, fg) = (b, f, f);
+    }
     row().h(28.0).shrink().min_w(0.0).radius(9.0).pl(8.0).pr(10.0).gap(6.0).center_y().fill(bg).child(a.th.icm(icon, 16.0, ic)).child(text(s.to_string()).font(SMALL_M.wt(600.0)).color(fg).truncate())
 }
 

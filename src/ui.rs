@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
-use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, PALETTE, Row, SugKind, View, cap, mi, prop_icon, today};
+use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, PALETTE, Row, SugKind, VaultSet, View, cap, mi, prop_icon, today};
+use crate::icons;
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
 use crate::{server, vim};
@@ -454,7 +455,7 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
     let l = k.to_lowercase();
     let s = v.show();
     let base = row().h(28.0).radius(9.0).px(10.0).gap(7.0).center_y();
-    if l == "status" {
+    if l == "status" || a.colour_of(&s).is_some() {
         return crate::grid::pill(a, &s);
     }
     let shown = if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
@@ -469,7 +470,7 @@ fn chips(a: &App, n: &Note, lock: bool) -> El {
             r = r.child(prop_field(a, k, e));
             continue;
         }
-        let (p, k1, v1, k2) = (n.path.clone(), k.clone(), v.clone(), k.clone());
+        let (p, k1, v1, k2, v2) = (n.path.clone(), k.clone(), v.clone(), k.clone(), v.clone());
         r = r.child(chip(a, k, v).key(format!("chip{k}")).role("button").label(format!("{}: {}", cap(k), v.show())).help(cap(k)).cursor(Cursor::Pointer).hover_fill(th.sunk).on_press(move |s: &mut App, tx: &mut Tx| {
             if lock {
                 return;
@@ -494,7 +495,7 @@ fn chips(a: &App, n: &Note, lock: bool) -> El {
             e.set_selection(0, e.text.len());
             s.prop_edit = Some((p.clone(), k1.clone(), e));
             tx.focus_when_shown("prop", false);
-        }).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("edit-value", "Edit", format!("new-prop:{k2}")), mi("remove", "Remove from this note", format!("set-prop:{k2}=")), mi("props", "All properties", "props")], sel: 0 })));
+        }).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("edit-value", "Edit", format!("new-prop:{k2}")), mi("highlight", "Label colour", format!("colour:{}", v2.show())), mi("remove", "Remove from this note", format!("set-prop:{k2}=")), mi("props", "All properties", "props")], sel: 0 })));
     }
     if let Some((_, k, e)) = a.prop_edit.as_ref().filter(|e| *e.0 == *n.path && !n.props.iter().any(|p| p.0 == e.1)) {
         r = r.child(prop_field(a, k, e));
@@ -1053,13 +1054,20 @@ fn saved_search(a: &App, q: &str) -> El {
 
 fn tags(a: &App) -> El {
     let th = &a.th;
-    let pins = a.vs().tag_pins;
+    let VaultSet { tag_pins: pins, tag_looks: looks, .. } = a.vs();
     let mut v: Vec<(&Box<str>, &u32)> = a.ix.tags.iter().collect();
     v.sort_by_key(|t| (!pins.iter().any(|p| **p == **t.0), t.0.to_lowercase()));
     let mut c = col().w_full().child(heading(a, "Tags", if v.is_empty() { "Type # and a word in any note to make a tag." } else { "" }));
     for (t, n) in v {
         let (t1, t2) = (t.to_string(), t.to_string());
-        c = c.child(row().key(format!("tg{t}")).role("link").label(format!("#{t}")).w_full().h(40.0).pl(10.0 + t.matches('/').count() as f32 * 22.0).pr(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(if pins.iter().any(|p| **p == **t) { "pin" } else { "tags" }, 18.0)).child(text(t.rsplit('/').next().unwrap_or(t).to_string()).font(UI).color(th.text).grow(1.0)).child(text(n.to_string()).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Tag(t1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("rename", "Rename everywhere", format!("tag-rename:{t2}")), mi("pin", "Pin or unpin", format!("tag-pin:{t2}"))], sel: 0 })));
+        let name = t.rsplit('/').next().unwrap_or(t).to_string();
+        let icon = looks.get(&**t).map_or("tags", |i| i.as_str());
+        let icon = match a.colour_of(&format!("#{t}")) {
+            Some((_, fg)) if icons::ICONS.iter().any(|i| i.0 == icon) => th.icm(icon, 18.0, fg),
+            _ => note_icon(a, icon, 18.0),
+        };
+        let pinned = pins.iter().any(|p| **p == **t);
+        c = c.child(row().key(format!("tg{t}")).role("link").label(format!("#{t}")).w_full().h(40.0).pl(10.0 + t.matches('/').count() as f32 * 22.0).pr(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(icon).child(text(name).font(UI).color(th.text).grow(1.0)).child(if pinned { th.icm("pin", 14.0, th.faint) } else { el() }).child(text(n.to_string()).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Tag(t1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("swap-icon", "Change icon", format!("icon:#{t2}")), mi("highlight", "Label colour", format!("colour:#{t2}")), mi("rename", "Rename everywhere", format!("tag-rename:{t2}")), mi("pin", "Pin or unpin", format!("tag-pin:{t2}"))], sel: 0 })));
     }
     c
 }
@@ -1670,7 +1678,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
         Ask::Icon { path, edit } => {
             let mut g = row().w_full().flex_wrap().gap(6.0);
             let q = &edit.text;
-            let is_dir = !vault::is_note(path);
+            let is_dir = !vault::is_note(path) && !path.starts_with('#');
             for (i, n) in a.pics().into_iter().enumerate().filter(|(_, n)| crate::find::has(n, q)) {
                 let p = path.clone();
                 g = g.child(el().key(format!("pic{i}")).role("button").label(stem(&n).to_string()).help(stem(&n).to_string()).size(48.0, 48.0).radius(12.0).center().hover_fill(th.sel).cursor(Cursor::Pointer).child(note_icon(a, &n, 26.0)).on_press(move |s: &mut App, tx: &mut Tx| {
@@ -1678,7 +1686,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
                     s.set_icon(&p, Some(&n), tx);
                 }));
             }
-            for (n, ..) in crate::icons::ICONS.iter().filter(|i| i.0.starts_with("p-") || (is_dir && i.0.starts_with("f-")) || matches!(i.0, "note" | "people" | "person" | "date" | "chart" | "code" | "image" | "audio" | "video" | "globe" | "table" | "board" | "star" | "tasks" | "callout" | "heading")).filter(|i| crate::find::has(i.0, q)) {
+            for (n, ..) in icons::ICONS.iter().filter(|i| i.0.starts_with("p-") || (is_dir && i.0.starts_with("f-")) || matches!(i.0, "note" | "people" | "person" | "date" | "chart" | "code" | "image" | "audio" | "video" | "globe" | "table" | "board" | "star" | "tasks" | "callout" | "heading")).filter(|i| crate::find::has(i.0, q)) {
                 let (p, v) = (path.clone(), n.to_string());
                 g = g.child(el().key(format!("ic{n}")).role("button").label(n.trim_start_matches("p-").trim_start_matches("f-").to_string()).help(cap(n.trim_start_matches("p-").trim_start_matches("f-"))).size(48.0, 48.0).radius(12.0).center().hover_fill(th.sel).cursor(Cursor::Pointer).child(th.ic(n, 26.0)).on_press(move |s: &mut App, tx: &mut Tx| {
                     s.ask = None;
@@ -1718,6 +1726,19 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(inner.padding(24.0));
             let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
             overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
+        }
+        Ask::Colour { key } => {
+            let now = a.set.vaults.get(&a.vkey()).and_then(|v| v.colours.get(key)).cloned();
+            let mut g = row().w_full().gap(8.0).flex_wrap();
+            for c in crate::theme::LABELS {
+                let (bg, fg) = th.label(c);
+                let on = now.as_deref() == Some(c);
+                let k = key.clone();
+                g = g.child(el().key(format!("col-{c}")).role("button").label(cap(c)).help(cap(c)).checked(on).size(40.0, 40.0).radius(12.0).center().fill(bg).border(1.0, if on { fg } else { bg }).cursor(Cursor::Pointer).child(el().size(14.0, 14.0).radius(7.0).fill(fg)).on_press(move |s: &mut App, tx: &mut Tx| s.set_colour(&k, Some(c), tx)));
+            }
+            let k = key.clone();
+            let none = button(a, "nocolour", "No colour", false).on_press(move |s: &mut App, tx: &mut Tx| s.set_colour(&k, None, tx));
+            overlay(a, w, h, 420.0, top, pad(col()).child(title(&format!("Colour of \"{key}\""))).child(g).child(row().w_full().child(spacer()).child(none)), close)
         }
         Ask::Zoom { src, k, pan, .. } => {
             let (s, s2) = (src.clone(), src.clone());

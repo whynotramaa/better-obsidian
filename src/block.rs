@@ -55,7 +55,10 @@ pub fn style(a: &App) -> TextStyle {
     ts(a.px(), a.px() * a.set.leading, 400.0).family(a.note_family())
 }
 
-pub fn painted(a: &App, t: &str, p: Paint, st: TextStyle, src: &Src) -> El {
+pub fn painted(a: &App, t: &str, mut p: Paint, st: TextStyle, src: &Src) -> El {
+    if let Some(v) = a.set.vaults.get(&a.vkey()) {
+        editor::tint(&a.th, &v.colours, &mut p);
+    }
     let mut e = rich(t.to_string(), p.spans).font(st).color(a.th.text).wrap().conceal(p.hide).selectable(true).min_w(0.0);
     if !p.swap.is_empty() {
         e = e.replace_ranges(p.swap);

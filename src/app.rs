@@ -63,6 +63,7 @@ pub struct VaultSet {
     pub recent: Vec<String>,
     pub tag_pins: Vec<String>,
     pub tag_looks: HashMap<String, String>,
+    pub colours: HashMap<String, String>,
     pub dir_looks: HashMap<String, String>,
     pub dir_tmpl: HashMap<String, String>,
 }
@@ -220,6 +221,7 @@ pub enum Ask {
     Text { title: String, label: String, edit: TextEdit, act: String },
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
+    Colour { key: String },
     Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
@@ -593,6 +595,10 @@ impl App {
 
     pub fn vkey(&self) -> String {
         self.root.as_ref().map(|r| r.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    pub fn colour_of(&self, key: &str) -> Option<(rune::Color, rune::Color)> {
+        self.set.vaults.get(&self.vkey())?.colours.get(&key.to_lowercase()).map(|c| self.th.label(c))
     }
 
     pub fn vs(&self) -> VaultSet {
@@ -1038,12 +1044,12 @@ impl App {
     }
 
     pub fn restyle(&mut self, p: &str) {
-        let (th, fonts, ix) = (self.th, self.fonts.clone(), self.ix.clone());
+        let (th, fonts, ix, key) = (self.th, self.fonts.clone(), self.ix.clone(), self.vkey());
         let Some(d) = self.docs.get_mut(p) else { return };
         let mut sel = d.edit.range();
         let body = d.body();
         sel = (sel.0.max(body), sel.1.max(body));
-        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some() };
+        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some(), colours: self.set.vaults.get(&key).map(|v| &v.colours) };
         d.sheet = Rc::new(editor::sheet(&d.edit.text, sel, &k));
         if !d.sheet.paint.math.is_empty() || !d.edit.marks().is_empty() {
             d.edit.set_marks(d.sheet.paint.math.iter().map(|(r, k)| MarkRange { start: r.start, end: r.end, mark: Mark::Pill(format!("{k}{}", &d.edit.text[r.clone()])) }).collect());
@@ -2459,6 +2465,7 @@ impl App {
                 let a = arg.to_string();
                 self.input("Rename tag", "Tag", &a, &format!("tag-to:{a}"), tx);
             }
+            "colour" => self.ask = Some(Ask::Colour { key: arg.to_lowercase() }),
             "tag-pin" => {
                 let v = self.vs_mut();
                 if let Some(i) = v.tag_pins.iter().position(|t| t == arg) {
@@ -3087,11 +3094,29 @@ impl App {
         });
     }
 
+    pub fn set_colour(&mut self, key: &str, colour: Option<&str>, tx: &mut Tx) {
+        self.ask = None;
+        let c = &mut self.vs_mut().colours;
+        match colour {
+            Some(x) => c.insert(key.into(), x.into()),
+            None => c.remove(key),
+        };
+        self.store();
+        for p in self.docs.keys().cloned().collect::<Vec<_>>() {
+            self.restyle(&p);
+        }
+        tx.request_poll();
+    }
+
     pub fn set_icon(&mut self, p: &str, v: Option<&str>, tx: &mut Tx) {
         if vault::is_note(p) {
             return self.set_prop(p, "icon", v.map(|v| Val::Text(v.into())), tx);
         }
-        let l = &mut self.vs_mut().dir_looks;
+        let s = self.vs_mut();
+        let (l, p) = match p.strip_prefix('#') {
+            Some(tag) => (&mut s.tag_looks, tag),
+            None => (&mut s.dir_looks, p),
+        };
         match v {
             Some(v) => l.insert(p.into(), v.into()),
             None => l.remove(p),
