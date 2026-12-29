@@ -213,7 +213,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 170. Compare two versions
 - [x] 171. Restore an old version
 - [x] 172. Sync through your own Git repo or storage
-- [ ] 173. Encrypted sync between devices (server)
+- [x] 173. Encrypted sync between devices, through a shared folder
 - [x] 174. Merge edits from two devices, and show anything that clashes
 
 ## Working with other people

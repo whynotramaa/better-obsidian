@@ -54,11 +54,15 @@ pub fn sealed(t: &str) -> bool {
     t.starts_with(START)
 }
 
-fn cipher(pass: &str, salt: &[u8]) -> Option<XChaCha20Poly1305> {
+pub fn derive(pass: &str, salt: &[u8]) -> Option<Zeroizing<[u8; 32]>> {
     let mut key = Zeroizing::new([0u8; 32]);
     let params = Params::new(19_456, 2, 1, Some(key.len())).ok()?;
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params).hash_password_into(pass.as_bytes(), salt, &mut *key).ok()?;
-    XChaCha20Poly1305::new_from_slice(&*key).ok()
+    Some(key)
+}
+
+fn cipher(pass: &str, salt: &[u8]) -> Option<XChaCha20Poly1305> {
+    XChaCha20Poly1305::new_from_slice(&*derive(pass, salt)?).ok()
 }
 
 pub fn seal(plain: &str, pass: &str) -> Option<String> {

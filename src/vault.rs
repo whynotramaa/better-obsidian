@@ -688,7 +688,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     let root = v.root.clone();
                     let mut before = |rel: &str| v.remember(rel);
                     let result = match &folder {
-                        Some(other) => sync::folder(&root, other, &state, &mut before).map_err(|e| e.to_string()),
+                        Some(other) => sync::password(&root).and_then(|pass| sync::folder(&root, other, &state, pass.as_deref(), &mut before)).map_err(|e| e.to_string()),
                         None => sync::git_join(&root, &state, &mut before),
                     };
                     if let Ok(r) = &result

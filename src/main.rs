@@ -40,6 +40,7 @@ mod remind;
 mod rules;
 mod server;
 mod skin;
+mod shared;
 mod sync;
 mod tex;
 mod theme;
