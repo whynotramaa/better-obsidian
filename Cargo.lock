@@ -792,6 +792,7 @@ dependencies = [
  "memchr",
  "notify",
  "resvg",
+ "roxmltree",
  "rune",
  "rune-deflate",
  "rune-font",

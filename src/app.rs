@@ -12,7 +12,7 @@ use rune::{AppHandle, ClipboardContent, FileDialogOptions, Image, ImageCache, Ke
 use serde::{Deserialize, Serialize};
 
 use crate::vim;
-use crate::{api, server};
+use crate::{api, import, server};
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::lock::{self, Secret};
@@ -392,6 +392,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("copy-plain", "Copy note as plain text", "copy-plain", ""),
     ("copy-link", "Copy link to this note", "copy-link", ""),
     ("app-link", "Copy link for other apps", "copy-link", ""),
+    ("import-file", "Import notes from a file", "note", ""),
+    ("import-folder", "Import notes from a folder", "note", ""),
     ("reveal", "Show in file manager", "reveal", ""),
     ("template", "Insert template", "template", ""),
     ("random", "Open a random note", "random", ""),
@@ -2223,6 +2225,16 @@ impl App {
                 }
             }
             "app-link" => self.copy_app_link(&me, tx),
+            "import-file" => tx.open_file(FileDialogOptions { title: "Choose an export to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
+                if let Ok(Some(p)) = r {
+                    s.import(p, tx);
+                }
+            }),
+            "import-folder" => tx.open_folder(FileDialogOptions { title: "Choose a folder to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
+                if let Ok(Some(p)) = r {
+                    s.import(p, tx);
+                }
+            }),
             "copy-link" => {
                 tx.copy(format!("[[{}]]", self.ix.link_name(&me)));
                 self.say("Link copied", tx);
@@ -2572,6 +2584,19 @@ impl App {
             None => {}
         }
         Ok(value)
+    }
+
+    pub fn import(&mut self, from: PathBuf, tx: &mut Tx) {
+        let Some(me) = self.me.clone().filter(|_| self.root.is_some()) else { return };
+        let (ix, cmd) = (self.ix.clone(), self.tx.clone());
+        self.say("Importing", tx);
+        std::thread::spawn(move || {
+            let done = import::run(&from, |d| ix.dirs.iter().any(|x| x.eq_ignore_ascii_case(d)), &cmd);
+            me.update(move |a: &mut App, tx| match done {
+                Ok((n, into)) => a.say(format!("Imported {n} {} into {into}", if n == 1 { "note" } else { "notes" }), tx),
+                Err(e) => a.say(e, tx),
+            });
+        });
     }
 
     pub fn open_vault(&mut self, p: PathBuf) {

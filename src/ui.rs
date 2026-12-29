@@ -1283,6 +1283,7 @@ fn settings(a: &App) -> El {
         .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
         .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
         .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
+        .child(setting(a, "Import notes", "Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages.", row().gap(8.0).child(button(a, "impfile", "File", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", "Folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
         .child(sect("Internet"))
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;

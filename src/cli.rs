@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::api::{self, How};
 use crate::server;
 use crate::bits::{self, Desk};
+use crate::import;
 use crate::mcp;
 use crate::note::{Hit, Index};
 use crate::vault::{self, Cmd, Event};
@@ -21,6 +22,7 @@ mike tasks                    List the tasks that are not done
 mike new NAME [TEXT]          Make a note
 mike append NOTE TEXT         Add text to the end of a note
 mike write NOTE TEXT          Replace the text of a note
+mike import PATH              Bring in notes from Notion, Evernote, Keep, Bear or files
 mike export NOTE FILE         Save a note as .pdf, .docx or .html
 mike mcp [--write]            Let AI tools read the vault over MCP, and change it with --write
 mike serve [--port NUMBER]    Run the local API for other apps
@@ -82,6 +84,14 @@ impl Store {
             value["path"] = p.into();
         }
         Ok(value)
+    }
+
+    fn import(&mut self, from: &Path) -> Result<(), String> {
+        let ix = self.ix.clone();
+        let (n, into) = import::run(from, |d| ix.dirs.iter().any(|x| x.eq_ignore_ascii_case(d)), &self.cmd)?;
+        self.refresh()?;
+        println!("Imported {n} notes into {into}");
+        Ok(())
     }
 
     fn export(&self, note: &str, file: &str) -> Result<(), String> {
@@ -155,6 +165,10 @@ pub fn run(args: &[String]) -> Option<i32> {
             Ok(())
         }
         "serve" => serve(root, port),
+        "import" => match rest {
+            [from] => Store::open(root).and_then(|mut s| s.import(Path::new(from))),
+            _ => Err("Say which file or folder to import".into()),
+        },
         "mcp" => Store::open(root).and_then(|mut s| mcp::serve(writes, |op, args| s.run(op, args))),
         n if n == "export" || api::OPS.iter().any(|o| o.name == n) => command(n, rest, root),
         _ => return None,
