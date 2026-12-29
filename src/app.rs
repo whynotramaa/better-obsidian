@@ -339,6 +339,7 @@ pub struct App {
     pub mouse: [f32; 2],
     pub tmpl_dir: String,
     pub due: usize,
+    pub unfiled: usize,
     pub font_list: Vec<String>,
     pub search: TextEdit,
     pub hits: Vec<Found>,
@@ -553,6 +554,7 @@ impl App {
             mouse: [0.0; 2],
             tmpl_dir: String::new(),
             due: 0,
+            unfiled: 0,
             font_list: Vec::new(),
             search: TextEdit::new(""),
             hits: Vec::new(),
@@ -724,10 +726,14 @@ impl App {
             Event::Index(x) => {
                 let first = self.ix.notes.is_empty();
                 let same = Arc::ptr_eq(&self.ix.ids, &x.ids);
+                let icons = !same || self.ix.notes.iter().zip(&x.notes).any(|(a, b)| !Arc::ptr_eq(a, b) && a.icon() != b.icon());
                 self.ix = x;
                 self.sync_docs();
                 self.tree();
-                self.count_due();
+                self.count();
+                if icons {
+                    self.auto_icon();
+                }
                 crate::pad::refresh(self);
                 if !same {
                     let open: Vec<_> = self.docs.keys().map(|k| k.to_string()).collect();
@@ -752,7 +758,7 @@ impl App {
                 self.root = Some(p.clone());
                 self.loading = false;
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
-                self.count_due();
+                self.count();
                 self.set.recents.retain(|r| *r != p);
                 self.set.recents.insert(0, p.clone());
                 self.set.recents.truncate(12);
@@ -934,37 +940,50 @@ impl App {
         }
         go("", 0, &kids, self, &mut rows);
         self.rows = rows;
-        self.auto_icon();
     }
 
     fn auto_icon(&mut self) {
-        let mut by: HashMap<&str, Vec<&Arc<Note>>> = HashMap::new();
+        let word_of = |set: &'static [(&'static str, &'static [&'static str])]| {
+            let mut m: HashMap<&str, usize> = HashMap::new();
+            set.iter().enumerate().flat_map(|(i, x)| x.1.iter().map(move |w| (*w, i))).for_each(|(w, i)| {
+                m.entry(w).or_insert(i);
+            });
+            move |l: &str| l.split(|c: char| !c.is_alphanumeric()).filter_map(|w| m.get(w).copied()).min()
+        };
         let ix = self.ix.clone();
-        ix.notes.iter().for_each(|n| by.entry(dir(&n.path)).or_default().push(n));
-        self.auto_icons.clear();
-        for v in by.values_mut() {
-            v.sort_by(|a, b| a.path.cmp(&b.path));
-            let mut used: HashSet<String> = v.iter().map(|n| n.icon()).filter(|i| !i.is_empty()).collect();
-            for n in v.iter().filter(|n| n.icon().is_empty()) {
-                let l = stem(&n.path).to_lowercase();
-                let word = NOTE_ICONS.iter().position(|i| i.1.iter().any(|w| l.split(|c: char| !c.is_alphanumeric()).any(|x| x == *w)));
-                let at = word.unwrap_or(vault::hash(&l) as usize % NOTE_ICONS.len());
-                let pick = (0..NOTE_ICONS.len()).map(|k| NOTE_ICONS[(at + k) % NOTE_ICONS.len()].0).find(|i| !used.contains(*i)).unwrap_or(NOTE_ICONS[at].0);
-                used.insert(pick.into());
-                self.auto_icons.insert(n.path.clone(), pick);
+        let place: HashMap<&str, usize> = NOTE_ICONS.iter().enumerate().map(|(i, x)| (x.0, i)).collect();
+        let mut used: HashMap<&str, (Vec<bool>, usize)> = HashMap::new();
+        let own: Vec<String> = ix.notes.iter().map(|n| n.icon()).collect();
+        let take = |u: &mut (Vec<bool>, usize), i: usize| u.1 += usize::from(!std::mem::replace(&mut u.0[i], true));
+        let none = || (vec![false; NOTE_ICONS.len()], 0);
+        for (n, icon) in ix.notes.iter().zip(&own) {
+            if let Some(i) = place.get(icon.as_str()) {
+                take(used.entry(dir(&n.path)).or_insert_with(none), *i);
             }
         }
-        let mut last: HashMap<String, &'static str> = HashMap::new();
+        let find = word_of(NOTE_ICONS);
+        self.auto_icons.clear();
+        for (n, _) in ix.notes.iter().zip(&own).filter(|x| x.1.is_empty()) {
+            let u = used.entry(dir(&n.path)).or_insert_with(none);
+            let l = stem(&n.path).to_lowercase();
+            let at = find(&l).unwrap_or(vault::hash(&l) as usize % NOTE_ICONS.len());
+            let free = if u.1 < NOTE_ICONS.len() { (0..NOTE_ICONS.len()).map(|k| (at + k) % NOTE_ICONS.len()).find(|i| !u.0[*i]) } else { None };
+            let pick = free.unwrap_or(at);
+            take(u, pick);
+            self.auto_icons.insert(n.path.clone(), NOTE_ICONS[pick].0);
+        }
+        let any: Vec<_> = DIR_ICONS.iter().filter(|i| i.1.is_empty()).map(|i| i.0).collect();
+        let find = word_of(DIR_ICONS);
+        let mut taken: HashMap<&str, (HashSet<&str>, Option<usize>)> = HashMap::new();
         self.dir_icons.clear();
         for d in ix.dirs.iter() {
             let l = stem(d).to_lowercase();
-            let up = dir(d).to_string();
-            let known = DIR_ICONS.iter().find(|i| i.1.iter().any(|w| l.split(|c: char| !c.is_alphanumeric()).any(|x| x == *w))).map(|i| i.0);
-            let taken = |i: &str, m: &HashMap<Arc<str>, &'static str>| m.iter().any(|(p, x)| dir(p) == up && *x == i);
-            let any = DIR_ICONS.iter().filter(|i| i.1.is_empty()).map(|i| i.0).collect::<Vec<_>>();
-            let from = last.get(&up).and_then(|x| any.iter().position(|y| y == x)).map_or(vault::hash(&l) as usize % any.len(), |i| i + 1);
-            let pick = known.filter(|i| !taken(i, &self.dir_icons)).or_else(|| (0..any.len()).map(|k| any[(from + k) % any.len()]).find(|i| !taken(i, &self.dir_icons))).unwrap_or(any[from % any.len()]);
-            last.insert(up, pick);
+            let (taken, last) = taken.entry(dir(d)).or_default();
+            let from = last.map_or(vault::hash(&l) as usize % any.len(), |i| i + 1);
+            let known = find(&l).map(|i| DIR_ICONS[i].0).filter(|i| !taken.contains(i));
+            let pick = known.or_else(|| (0..any.len()).map(|k| any[(from + k) % any.len()]).find(|i| !taken.contains(i))).unwrap_or(any[from % any.len()]);
+            *last = any.iter().position(|i| *i == pick);
+            taken.insert(pick);
             self.dir_icons.insert(d.clone(), pick);
         }
     }
@@ -1027,8 +1046,9 @@ impl App {
         self.tmpl_dir.len() > 1 && p.get(..self.tmpl_dir.len()).is_some_and(|d| d.eq_ignore_ascii_case(&self.tmpl_dir))
     }
 
-    fn count_due(&mut self) {
+    fn count(&mut self) {
         let t = today().to_string();
+        self.unfiled = self.ix.notes.iter().filter(|n| dir(&n.path).is_empty()).count() + self.inbox_files().len();
         self.due = self.ix.notes.iter().filter(|n| !self.is_tmpl(&n.path)).flat_map(|n| &n.tasks).filter(|k| !k.done() && !k.due.is_empty() && *k.due <= *t).count();
     }
 
