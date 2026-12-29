@@ -995,9 +995,9 @@ fn search(a: &App) -> El {
     }
     c = c.child(bar);
     c = c.child(text(match a.hits.len() {
-        0 => "Nothing found".into(),
+        0 if a.pdf_hits.is_empty() => "Nothing found".into(),
         500 => "First 500 matches".into(),
-        n => format!("{n} found"),
+        n => format!("{} found", n + a.pdf_hits.len()),
     }).font(SMALL).color(th.faint).py(10.0));
     let word = q.split_whitespace().find(|w| !w.contains(':') && !w.starts_with('-')).unwrap_or("").trim_matches('"');
     for h in a.hits.iter().take(200) {
@@ -1013,6 +1013,15 @@ fn search(a: &App) -> El {
             if let Some(i) = at {
                 s.jump_to(&p, i as usize, tx);
             }
+        }));
+    }
+    for (f, page, found) in &a.pdf_hits {
+        let name = f.rsplit('/').next().unwrap_or(f);
+        let x = col().grow(1.0).min_w(0.0).child(marked(a, name, word, UI)).child(marked(a, found, word, SMALL).color(th.mut_).truncate());
+        let (f1, page) = (f.clone(), *page);
+        c = c.child(row().key(format!("sp{f}:{page}")).role("link").label(format!("{name}, page {page}")).w_full().min_h(52.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(x).child(text(format!("Page {page}")).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| {
+            s.open(View::File(f1.to_string()), false, tx);
+            s.reader.jump(&f1, page);
         }));
     }
     c
@@ -1344,6 +1353,14 @@ fn finder(a: &App, w: f32, h: f32) -> El {
                 i += 1;
             }
         }
+    }
+    if !f.pdfs.is_empty() {
+        l = l.child(sect("Inside PDFs"));
+    }
+    for (p, page, found) in &f.pdfs {
+        let name = p.rsplit('/').next().unwrap_or(p);
+        l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(text(name.to_string()).font(UI).color(th.text).truncate()).child(marked(a, found, word, SMALL).color(th.mut_).truncate()), text(format!("Page {page}")).font(SMALL).color(th.faint)));
+        i += 1;
     }
     if !f.acts.is_empty() && !f.commands {
         l = l.child(sect("Actions"));

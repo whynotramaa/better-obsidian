@@ -167,6 +167,7 @@ pub struct Finder {
     pub names: Vec<Found>,
     pub files: Vec<Arc<str>>,
     pub inside: Vec<Found>,
+    pub pdfs: Vec<(Arc<str>, usize, String)>,
     pub acts: Vec<usize>,
     pub sel: usize,
     pub commands: bool,
@@ -323,6 +324,7 @@ pub struct App {
     pub gate: lock::Gate,
     pub remarks: Option<crate::comment::Side>,
     pub armed: Option<i64>,
+    pub pdf_hits: Vec<(Arc<str>, usize, String)>,
     pub capture: TextEdit,
     pub media: crate::media::Media,
     pub reader: crate::reader::Reader,
@@ -536,6 +538,7 @@ impl App {
             gate: Default::default(),
             remarks: None,
             armed: None,
+            pdf_hits: Vec::new(),
             capture: Default::default(),
             media: Default::default(),
             reader: Default::default(),
@@ -727,6 +730,7 @@ impl App {
                     open.iter().for_each(|p| self.restyle(p));
                 }
                 self.pdf_reindexed();
+                self.pdf_index();
                 if !self.loading && self.root.is_some() {
                     crate::remind::arm(self, false, tx);
                 }
@@ -748,6 +752,8 @@ impl App {
                 self.form.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
+                self.reader.text = Default::default();
+                self.pdf_index();
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count_due();
                 self.set.recents.retain(|r| *r != p);
@@ -1635,7 +1641,7 @@ impl App {
     pub fn finder(&mut self, commands: bool, link: Option<Arc<str>>, tx: &mut Tx) {
         self.menu = None;
         self.sug = None;
-        self.find = Some(Finder { edit: TextEdit::new(""), names: vec![], files: vec![], inside: vec![], acts: vec![], sel: 0, commands, link_for: link, seq: 0 });
+        self.find = Some(Finder { edit: TextEdit::new(""), names: vec![], files: vec![], inside: vec![], pdfs: vec![], acts: vec![], sel: 0, commands, link_for: link, seq: 0 });
         self.finder_query("");
         tx.focus_when_shown("finder", false);
     }
@@ -1649,6 +1655,7 @@ impl App {
         f.names.clear();
         f.files.clear();
         f.inside.clear();
+        f.pdfs.clear();
         f.acts.clear();
         if !f.commands {
             if q.trim().is_empty() {
@@ -1659,14 +1666,16 @@ impl App {
                     let mut v: Vec<_> = ix.files.iter().filter(|p| crate::block::opens(p)).filter_map(|p| find::fuzzy(crate::pad::title(p), q).map(|s| (std::cmp::Reverse(s), p))).collect();
                     v.sort();
                     f.files = v.into_iter().take(4).map(|x| x.1.clone()).collect();
-                    let (seq, q, me) = (f.seq, q.to_string(), self.me.clone());
+                    let (seq, q, me, pdfs) = (f.seq, q.to_string(), self.me.clone(), self.reader.text.clone());
                     if q.len() > 1
                         && let Some(me) = me
                     {
                         std::thread::spawn(move || {
                             let v = find::search(&ix, &q, 30);
+                            let pdfs = crate::reader::hits(&pdfs, &q, 12);
                             me.update(move |s, _| {
                                 if let Some(f) = s.find.as_mut().filter(|f| f.seq == seq) {
+                                    f.pdfs = pdfs;
                                     f.inside = v.into_iter().filter(|x| !f.names.iter().any(|n| n.id == x.id && x.at.is_none())).collect();
                                 }
                             });
@@ -1686,7 +1695,7 @@ impl App {
     }
 
     pub fn finder_len(&self) -> usize {
-        self.find.as_ref().map_or(0, |f| f.names.len() + f.files.len() + f.inside.len() + f.acts.len() + (!f.commands && f.link_for.is_none() && !f.edit.text.trim().is_empty()) as usize)
+        self.find.as_ref().map_or(0, |f| f.names.len() + f.files.len() + f.inside.len() + f.pdfs.len() + f.acts.len() + (!f.commands && f.link_for.is_none() && !f.edit.text.trim().is_empty()) as usize)
     }
 
     pub fn finder_pick(&mut self, i: usize, new: bool, tx: &mut Tx) {
@@ -1698,6 +1707,11 @@ impl App {
         }
         let i = if i < n { i } else { i - f.files.len() };
         let (a, b, c) = (n, f.inside.len(), f.acts.len());
+        if let Some((p, page, _)) = i.checked_sub(a + b).and_then(|i| f.pdfs.get(i)) {
+            self.open(View::File(p.to_string()), new, tx);
+            return self.reader.jump(p, *page);
+        }
+        let i = if i < a + b { i } else { i - f.pdfs.len() };
         let ix = self.ix.clone();
         if i < a + b {
             let x = if i < a { &f.names[i] } else { &f.inside[i - a] };
@@ -1753,6 +1767,8 @@ impl App {
     pub fn run_search(&mut self) {
         let q = self.search.text.clone();
         self.hits.clear();
+        let plain = !q.split_whitespace().any(|w| w.contains(':') || w.starts_with('-'));
+        self.pdf_hits = if plain { crate::reader::hits(&self.reader.text, q.trim_matches('"'), 100) } else { Vec::new() };
         let (ix, me) = (self.ix.clone(), self.me.clone());
         let Some(me) = me else { return };
         std::thread::spawn(move || {

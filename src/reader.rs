@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
+use std::time::UNIX_EPOCH;
 
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::{BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image as PdfImage, ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, TransformExt, interpret_page};
@@ -106,6 +108,52 @@ pub fn load(path: &Path) -> Result<Pdf, String> {
     Pdf::new(bytes).map_err(|_| "This PDF cannot be read. It may be damaged or locked".to_string())
 }
 
+pub type PdfText = Vec<(Arc<str>, Arc<Vec<String>>)>;
+type Stamp = (u64, u64);
+
+pub fn page_texts(path: &Path) -> Vec<String> {
+    let Ok(pdf) = load(path) else { return Vec::new() };
+    let cache = InterpreterCache::new();
+    pdf.pages().iter().map(|p| letters(p, &cache).s).collect()
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64, m.len()))
+}
+
+fn texts(path: &Path, cache: &Path, stamp: Stamp) -> Arc<Vec<String>> {
+    let file = cache.join(format!("{:x}.json", crate::vault::hash(&path.to_string_lossy())));
+    if let Some(old) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<(Stamp, Vec<String>)>(&b).ok()).filter(|o| o.0 == stamp) {
+        return Arc::new(old.1);
+    }
+    let pages = page_texts(path);
+    if std::fs::create_dir_all(cache).is_ok()
+        && let Ok(b) = serde_json::to_vec(&(stamp, &pages))
+        && let Err(e) = crate::vault::write_atomic(&file, &b, true)
+    {
+        eprintln!("mike: PDF text not cached: {e}");
+    }
+    Arc::new(pages)
+}
+
+pub fn hits(all: &PdfText, q: &str, max: usize) -> Vec<(Arc<str>, usize, String)> {
+    let words: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
+    let Some(first) = words.first() else { return Vec::new() };
+    all.iter()
+        .flat_map(|(f, pages)| pages.iter().enumerate().map(move |(i, t)| (f, i, t)))
+        .filter_map(|(f, i, t)| {
+            let low = t.to_lowercase();
+            if !words.iter().all(|w| low.contains(w)) {
+                return None;
+            }
+            let line = low.lines().position(|l| l.contains(first)).and_then(|n| t.lines().nth(n)).unwrap_or("");
+            Some((f.clone(), i + 1, line.trim().to_string()))
+        })
+        .take(max)
+        .collect()
+}
+
 enum Req {
     Open(String, PathBuf),
     Page(String, PathBuf, usize, f32),
@@ -146,6 +194,8 @@ pub struct Reader {
     worker: RefCell<Option<Sender<Req>>>,
     sel: Option<(String, usize, usize, usize)>,
     jumps: RefCell<Vec<(String, String, usize)>>,
+    indexer: Option<Sender<(PathBuf, Vec<Arc<str>>)>>,
+    pub text: Arc<PdfText>,
 }
 
 impl Reader {
@@ -250,6 +300,39 @@ pub fn link(file: &str, page: usize, map: Affine, lines: &[[f32; 4]]) -> String 
 }
 
 impl App {
+    pub fn pdf_index(&mut self) {
+        let Some(root) = self.root.clone() else { return };
+        let files: Vec<Arc<str>> = self.ix.files.iter().filter(|f| f.to_ascii_lowercase().ends_with(".pdf")).cloned().collect();
+        if self.reader.indexer.is_none() {
+            self.reader.indexer = self.me.clone().map(|me| {
+                let (tx, rx) = channel::<(PathBuf, Vec<Arc<str>>)>();
+                std::thread::spawn(move || {
+                    let cache = crate::vault::data_dir().join("pdftext");
+                    let mut known: HashMap<PathBuf, (Stamp, Arc<Vec<String>>)> = HashMap::new();
+                    for mut job in rx.iter() {
+                        while let Ok(newer) = rx.try_recv() {
+                            job = newer;
+                        }
+                        let (root, files) = job;
+                        let mut all = PdfText::new();
+                        for f in files {
+                            let path = root.join(&*f);
+                            let Some(now) = stamp(&path) else { continue };
+                            let t = known.get(&path).filter(|k| k.0 == now).map_or_else(|| texts(&path, &cache, now), |k| k.1.clone());
+                            all.push((f, t.clone()));
+                            known.insert(path, (now, t));
+                        }
+                        me.update(move |a, _| a.reader.text = Arc::new(all));
+                    }
+                });
+                tx
+            });
+        }
+        if let Some(i) = &self.reader.indexer {
+            let _ = i.send((root, files));
+        }
+    }
+
     fn pdf_marks(&self, file: &str) -> Vec<(usize, [f64; 4])> {
         let name = file.rsplit('/').next().unwrap_or(file);
         self.ix.notes.iter().filter(|n| n.text.contains("&rect=")).flat_map(|n| marks_in(&n.text, name)).collect()
@@ -432,6 +515,14 @@ pub fn page_of(sub: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_words_on_the_page_that_holds_them_all() {
+        let all: PdfText = vec![("a.pdf".into(), Arc::new(vec!["Old harbour\nThe Quartz lamp".into(), "quartz only".into()]))];
+        assert_eq!(hits(&all, "quartz harbour", 9), [("a.pdf".into(), 1, "The Quartz lamp".into())]);
+        assert_eq!(hits(&all, "QUARTZ", 9).iter().map(|h| (h.1, h.2.clone())).collect::<Vec<_>>(), [(1, "The Quartz lamp".into()), (2, "quartz only".into())]);
+        assert!(hits(&all, "lantern", 9).is_empty());
+    }
 
     #[test]
     fn a_highlight_link_is_read_back_as_the_same_place() {
