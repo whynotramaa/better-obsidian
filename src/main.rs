@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 
+mod api;
 mod app;
 mod base;
 mod bits;
 mod block;
 mod cli;
+mod clip;
 mod comment;
 mod docx;
 mod editor;
@@ -14,19 +16,25 @@ mod graph;
 mod grid;
 mod html;
 mod icons;
+mod import;
+mod links;
 mod lock;
+mod mcp;
 mod md;
 mod merge;
 mod more;
 mod note;
 mod pad;
 mod pdf;
+mod plugin;
 mod rel;
 mod rules;
+mod server;
 mod tex;
 mod theme;
 mod ui;
 mod vault;
+mod vim;
 mod web;
 
 use std::path::PathBuf;
@@ -60,6 +68,7 @@ fn setup(a: &mut App, w: Waker) {
         a.loading = true;
         a.send(vault::Cmd::Open(p));
     }
+    a.api_sync();
 }
 
 fn poll(a: &mut App, now: f64, tx: &mut Tx) -> bool {
@@ -89,6 +98,12 @@ fn main() {
     if let Some(code) = cli::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         std::process::exit(code);
     }
+    if !rune::is_headless() {
+        rune::url_schemes([links::SCHEME]);
+        if !rune::single_instance("app.mike") {
+            return;
+        }
+    }
     let spec = AppSpec::<App> {
         fonts: FONTS,
         min_size: Some((380.0, 420.0)),
@@ -107,6 +122,7 @@ fn main() {
         App::new(tx, app::load_settings())
     })
     .app_id("mike")
+    .on_open_url(|a, url, tx| a.open_link(url, tx))
     .on_close_request(|a, _| {
         a.finish();
         CloseResponse::Close

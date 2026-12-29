@@ -33,6 +33,14 @@ fn meta(h: &str, name: &str) -> Option<String> {
     })
 }
 
+pub fn title(h: &str) -> Option<String> {
+    meta(h, "og:title").or_else(|| {
+        let i = h.find("<title")?;
+        let s = &h[i + h[i..].find('>')? + 1..];
+        Some(crate::html::unescape(s[..s.find("</title")?].trim()))
+    })
+}
+
 pub fn site(u: &str) -> String {
     u.split("://").nth(1).unwrap_or(u).split('/').next().unwrap_or(u).trim_start_matches("www.").to_string()
 }
@@ -64,11 +72,7 @@ pub fn card(u: &str) -> Card {
         return Card { title: u.rsplit('/').next().unwrap_or(u).into(), text: String::new(), image: Some(u.into()), site };
     }
     let h = String::from_utf8_lossy(&b);
-    let title = meta(&h, "og:title").or_else(|| {
-        let i = h.find("<title")?;
-        let s = &h[i + h[i..].find('>')? + 1..];
-        Some(crate::html::unescape(s[..s.find("</title")?].trim()))
-    });
+    let title = title(&h);
     let text = meta(&h, "og:description").or_else(|| meta(&h, "description")).unwrap_or_default();
     let image = meta(&h, "og:image").map(|i| absolute(u, &i));
     Card { title: title.filter(|t| !t.is_empty()).unwrap_or_else(|| site.clone()), text, image: image.filter(|i| i.starts_with("http")), site }

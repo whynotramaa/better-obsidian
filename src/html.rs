@@ -57,6 +57,14 @@ fn attr(tag: &str, k: &str) -> Option<String> {
 }
 
 pub fn to_md(h: &str) -> Option<String> {
+    Some(convert(h, false)).filter(|(s, rich)| *rich && !s.is_empty()).map(|x| x.0)
+}
+
+pub fn markdown(h: &str) -> String {
+    convert(h, true).0
+}
+
+fn convert(h: &str, local: bool) -> (String, bool) {
     let mut o = String::with_capacity(h.len() / 2);
     let mut lists: Vec<Option<u32>> = Vec::new();
     let mut hrefs: Vec<(String, usize)> = Vec::new();
@@ -107,7 +115,7 @@ pub fn to_md(h: &str) -> Option<String> {
         let end = tag.starts_with('/');
         let name = tag.trim_start_matches('/').split([' ', '/', '\n', '\t']).next().unwrap_or("").to_ascii_lowercase();
         match name.as_str() {
-            "script" | "style" | "head" | "svg" | "noscript" | "title" => skip = if end { skip.saturating_sub(1) } else { skip + 1 },
+            "script" | "style" | "head" | "svg" | "noscript" | "title" | "nav" | "footer" | "aside" => skip = if end { skip.saturating_sub(1) } else { skip + 1 },
             _ if skip > 0 => {}
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 rich = true;
@@ -160,6 +168,7 @@ pub fn to_md(h: &str) -> Option<String> {
                     lists.push((name == "ol").then_some(0));
                 }
             }
+            "en-todo" if !end => o.push_str(if attr(tag, "checked").is_some_and(|v| v == "true") { "- [x] " } else { "- [ ] " }),
             "li" if !end => {
                 nl(&mut o, 1);
                 o.push_str(&"    ".repeat(lists.len().saturating_sub(1)));
@@ -186,9 +195,9 @@ pub fn to_md(h: &str) -> Option<String> {
                 }
             }
             "img" => {
-                if let Some(u) = attr(tag, "src").filter(|u| u.starts_with("http")) {
+                if let Some(u) = attr(tag, "src").filter(|u| u.starts_with("http") || local && !u.starts_with("data:")) {
                     rich = true;
-                    o.push_str(&format!("![{}]({u})", attr(tag, "alt").unwrap_or_default().replace(['[', ']'], "")));
+                    o.push_str(&format!("![{}]({})", attr(tag, "alt").unwrap_or_default().replace(['[', ']'], ""), u.replace(' ', "%20")));
                 }
             }
             "tr" => {
@@ -222,8 +231,7 @@ pub fn to_md(h: &str) -> Option<String> {
             rows = 0;
         }
     }
-    let s = o.trim().to_string();
-    (rich && !s.is_empty()).then_some(s)
+    (o.trim().to_string(), rich)
 }
 
 fn mark(o: &mut String, m: &str, end: bool) {

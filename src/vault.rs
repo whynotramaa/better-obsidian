@@ -18,6 +18,7 @@ pub enum Cmd {
     Create { path: String, text: String, open: bool },
     Bytes { path: String, bytes: Vec<u8> },
     Import { from: PathBuf, to: String },
+    Add(Vec<(String, Vec<u8>)>),
     Mkdir(String),
     Move { from: String, to: String },
     Merge { from: String, into: String },
@@ -669,6 +670,19 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     }
                     write_new(&full, &fs::read(from)?)?;
                     v.touched(vec![full]);
+                    v.reindex();
+                }
+                Cmd::Add(all) => {
+                    let mut made = Vec::new();
+                    for (path, bytes) in all {
+                        let full = v.safe(&path)?;
+                        if let Some(d) = full.parent() {
+                            fs::create_dir_all(d)?;
+                        }
+                        write_new(&full, &bytes)?;
+                        made.push(full);
+                    }
+                    v.touched(made);
                     v.reindex();
                 }
                 Cmd::Mkdir(p) => {

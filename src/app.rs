@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -10,6 +11,8 @@ use rune::tok::Family;
 use rune::{AppHandle, ClipboardContent, FileDialogOptions, Image, ImageCache, Key, KeyEvent, Mark, MarkRange, TextEdit, Tx};
 use serde::{Deserialize, Serialize};
 
+use crate::vim;
+use crate::{api, import, plugin, server};
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::lock::{self, Secret};
@@ -36,6 +39,9 @@ pub struct Settings {
     pub web: bool,
     pub spell: bool,
     pub typewriter: bool,
+    pub vim: bool,
+    pub api: bool,
+    pub grants: plugin::Grants,
     pub titles: bool,
     pub sort: String,
     pub slim: bool,
@@ -85,6 +91,9 @@ impl Default for Settings {
             web: true,
             spell: true,
             typewriter: false,
+            vim: false,
+            api: false,
+            grants: Default::default(),
             titles: true,
             sort: "name".into(),
             slim: false,
@@ -313,6 +322,11 @@ pub struct App {
     pub code_view: HashSet<u64>,
     pub folds: HashSet<u64>,
     pub db_fold: HashSet<Arc<str>>,
+    pub vim: vim::Vim,
+    api: Option<(u16, Arc<AtomicBool>)>,
+    pub api_error: Option<String>,
+    pub pending_link: Option<String>,
+    pub asking: Option<(String, plugin::Grant)>,
     pub form: HashMap<String, TextEdit>,
     pub form_tried: bool,
     pub save_due: bool,
@@ -380,6 +394,11 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("copy-rich", "Copy note as rich text", "copy-rich", ""),
     ("copy-plain", "Copy note as plain text", "copy-plain", ""),
     ("copy-link", "Copy link to this note", "copy-link", ""),
+    ("app-link", "Copy link for other apps", "copy-link", ""),
+    ("clip", "Clip a web page", "globe", ""),
+    ("plugins", "Run a plugin", "commands", ""),
+    ("import-file", "Import notes from a file", "note", ""),
+    ("import-folder", "Import notes from a folder", "note", ""),
     ("reveal", "Show in file manager", "reveal", ""),
     ("template", "Insert template", "template", ""),
     ("random", "Open a random note", "random", ""),
@@ -517,6 +536,11 @@ impl App {
             code_view: HashSet::new(),
             folds: HashSet::new(),
             db_fold: HashSet::new(),
+            vim: vim::Vim::default(),
+            api: None,
+            api_error: None,
+            pending_link: None,
+            asking: None,
             form: HashMap::new(),
             form_tried: false,
             save_due: false,
@@ -747,6 +771,9 @@ impl App {
                 self.shown(tx);
                 tx.set_title(format!("{} - Mike", p.file_name().unwrap_or_default().to_string_lossy()));
                 self.store();
+                if let Some(url) = self.pending_link.take() {
+                    self.open_link(&url, tx);
+                }
             }
             Event::Saved { path, text } => {
                 if let Some(d) = self.docs.get_mut(&path) {
@@ -1022,6 +1049,7 @@ impl App {
         self.drawer = false;
         self.db_sel.clear();
         self.form_tried = false;
+        self.vim.rest();
         self.prop_edit = None;
         self.db_month = 0;
         self.hover = None;
@@ -1377,15 +1405,21 @@ impl App {
     }
 
     pub fn centre(&mut self, p: &str, tx: &mut Tx) {
-        if !self.set.typewriter {
-            return;
+        if self.set.typewriter {
+            self.reveal(p, true, tx);
         }
+    }
+
+    fn reveal(&mut self, p: &str, always: bool, tx: &mut Tx) {
         let Some(d) = self.docs.get(p).filter(|d| d.edit.selected().is_empty()) else { return };
         let (at, k) = (d.edit.focus, p.to_string());
         tx.text_caret_geometry(format!("edit:{p}"), at, rune::text::Affinity::Downstream, move |s: &mut App, g, tx| {
             let Some(g) = g else { return };
             let y = s.vs().spots.get(&k).map_or(0.0, |v| v.0);
             let [_, top, _, h] = g.rect;
+            if !always && top >= 80.0 && top + h <= s.tall.get() - 40.0 {
+                return;
+            }
             let mid = s.tall.get() * 0.46;
             tx.scroll_to(format!("page:{k}"), 0.0, (y + top + h / 2.0 - mid).max(0.0));
         });
@@ -1712,6 +1746,56 @@ impl App {
                 }
             });
         });
+    }
+
+    pub fn vim_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        let insert = self.vim.mode == vim::Mode::Insert;
+        let chord = ev.mods.ctrl || ev.mods.cmd || ev.mods.alt;
+        let keys: Vec<vim::Key> = match &ev.key {
+            Key::Escape if self.sug.is_none() => vec![vim::Key::Esc],
+            _ if insert => return false,
+            Key::Command('r') => vec![vim::Key::Redo],
+            Key::Text(s) if ev.mods.ctrl && s.eq_ignore_ascii_case("r") => vec![vim::Key::Redo],
+            Key::Text(s) if !chord => s.chars().map(vim::Key::Ch).collect(),
+            Key::Enter if !chord => vec![vim::Key::Enter],
+            Key::Backspace if !chord => vec![vim::Key::Back],
+            _ => return false,
+        };
+        for k in keys {
+            self.vim_press(p, k, tx);
+        }
+        true
+    }
+
+    fn vim_press(&mut self, p: &str, key: vim::Key, tx: &mut Tx) {
+        let Some(d) = self.docs.get_mut(p) else { return };
+        let body = d.body();
+        let sel = (d.edit.anchor.saturating_sub(body), d.edit.focus.saturating_sub(body));
+        let old = d.edit.text.clone();
+        let out = vim::press(&mut self.vim, &old[body..], sel, key);
+        match out.act {
+            Some(vim::Act::Undo) => d.edit.undo(),
+            Some(vim::Act::Redo) => d.edit.redo(),
+            None => d.edit.undo_group(|e| {
+                let (was, new) = (&old[body..], out.text.as_str());
+                if was != new {
+                    let head: usize = was.chars().zip(new.chars()).take_while(|x| x.0 == x.1).map(|x| x.0.len_utf8()).sum();
+                    let tail: usize = was[head..].chars().rev().zip(new[head..].chars().rev()).take_while(|x| x.0 == x.1).map(|x| x.0.len_utf8()).sum();
+                    e.set_selection(body + head, old.len() - tail);
+                    e.insert(&new[head..new.len() - tail]);
+                }
+                e.set_selection(body + out.anchor, body + out.focus);
+            }),
+        }
+        if d.edit.text == old {
+            self.restyle(p);
+        } else {
+            self.changed(p, tx);
+        }
+        if self.vim.mode != vim::Mode::Insert {
+            self.sug = None;
+        }
+        self.reveal(p, self.set.typewriter, tx);
     }
 
     pub fn edit_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -2146,6 +2230,23 @@ impl App {
                     self.say("Copied", tx);
                 }
             }
+            "app-link" => self.copy_app_link(&me, tx),
+            "clip" => self.input("Clip a web page", "Address of the page", "", "clip-now:", tx),
+            "clip-now" => self.clip(arg.to_string(), tx),
+            "plugins" => self.plugin_menu(),
+            "plugin-run" => self.run_plugin(arg),
+            "plugin-folder" => self.plugin_folder(tx),
+            "plugin-allow" => self.allow_plugin(),
+            "import-file" => tx.open_file(FileDialogOptions { title: "Choose an export to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
+                if let Ok(Some(p)) = r {
+                    s.import(p, tx);
+                }
+            }),
+            "import-folder" => tx.open_folder(FileDialogOptions { title: "Choose a folder to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
+                if let Ok(Some(p)) = r {
+                    s.import(p, tx);
+                }
+            }),
             "copy-link" => {
                 tx.copy(format!("[[{}]]", self.ix.link_name(&me)));
                 self.say("Link copied", tx);
@@ -2399,6 +2500,7 @@ impl App {
                         let to = join(dir(arg), &if vault::is_note(arg) { format!("{n}.md") } else { n });
                         self.move_to(arg, &to);
                     }
+                    "clip-now" => self.clip(v, tx),
                     "new-prop-named" => self.act(&format!("new-prop:{v}"), tx),
                     "dir-is" => {
                         let d = v.split('/').map(clean).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("/");
@@ -2451,6 +2553,68 @@ impl App {
             self.undo.push((from.into(), to.into()));
             self.send(Cmd::Move { from: from.into(), to: to.into() });
         }
+    }
+
+    pub fn api_sync(&mut self) {
+        if !self.set.api {
+            if let Some((port, stop)) = self.api.take() {
+                stop.store(true, Ordering::Relaxed);
+                let _ = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port));
+            }
+            return;
+        }
+        self.api_error = None;
+        let Some(me) = self.me.clone().filter(|_| self.api.is_none()) else { return };
+        let port = std::env::var("MIKE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(server::PORT);
+        match server::listen(port).and_then(|l| Ok((l, server::key()?))) {
+            Ok((l, key)) => {
+                let stop = Arc::new(AtomicBool::new(false));
+                self.api = Some((port, stop.clone()));
+                std::thread::spawn(move || {
+                    server::serve(l, key, stop, move |op: &str, args: &serde_json::Value| {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let (op, args) = (op.to_string(), args.clone());
+                        me.update(move |a: &mut App, ui| drop(tx.send(a.api_run(&op, &args, ui))));
+                        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "Mike did not answer in time.".to_string())?
+                    });
+                });
+            }
+            Err(e) => {
+                self.set.api = false;
+                self.api_error = Some(e);
+            }
+        }
+    }
+
+    pub fn api_run(&mut self, op: &str, args: &serde_json::Value, tx: &mut Tx) -> Result<serde_json::Value, String> {
+        if self.root.is_none() {
+            return Err("Open a folder of notes in Mike first.".into());
+        }
+        let (value, write) = api::call(&self.ix, op, args)?;
+        if let Some(w) = write {
+            self.apply(w, tx);
+        }
+        Ok(value)
+    }
+
+    pub fn apply(&mut self, w: api::Write, tx: &mut Tx) {
+        match w.how {
+            api::How::New => self.send(Cmd::Create { path: w.path, text: w.text, open: false }),
+            how => self.change_text(&w.path, |old| if how == api::How::Append { api::appended(old, &w.text) } else { w.text.clone() }, tx),
+        }
+    }
+
+    pub fn import(&mut self, from: PathBuf, tx: &mut Tx) {
+        let Some(me) = self.me.clone().filter(|_| self.root.is_some()) else { return };
+        let (ix, cmd) = (self.ix.clone(), self.tx.clone());
+        self.say("Importing", tx);
+        std::thread::spawn(move || {
+            let done = import::run(&from, |d| ix.dirs.iter().any(|x| x.eq_ignore_ascii_case(d)), &cmd);
+            me.update(move |a: &mut App, tx| match done {
+                Ok((n, into)) => a.say(format!("Imported {n} {} into {into}", if n == 1 { "note" } else { "notes" }), tx),
+                Err(e) => a.say(e, tx),
+            });
+        });
     }
 
     pub fn open_vault(&mut self, p: PathBuf) {

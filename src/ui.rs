@@ -1,11 +1,12 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use rune::{Align, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
+use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
 use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, Row, SugKind, View, cap, mi, prop_icon, today};
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
+use crate::{server, vim};
 use crate::note::{Hit, Note, Task, Val, date_in, dir, join, stem};
 use crate::theme::{Wt, ACCENTS, NAV, SMALL, SMALL_M, UI, UI_R, mono, ts};
 use crate::vault;
@@ -166,6 +167,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("duplicate", "Duplicate", "duplicate"),
         i("merge", "Merge into another note", "merge"),
         i("copy-link", "Copy link", "copy-link"),
+        i("app-link", "Copy link for other apps", "copy-link"),
         i("slides", "Show as slides", "slides"),
         i("export-pdf", "Save as PDF", "file"),
         i("export-docx", "Save as Word", "note"),
@@ -371,6 +373,9 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
     }
     if doc.dirty || doc.saving {
         r = r.child(el().size(6.0, 6.0).radius(3.0).fill(th.icon).key("unsaved").label("Saving").mr(8.0));
+    }
+    if a.set.vim && !doc.lock && doc.mode != Mode::Read {
+        r = r.child(text(a.vim.label()).font(SMALL).color(th.faint).pr(10.0));
     }
     if doc.lock {
         r = r.child(icon_btn(a, "unlock", "Unlock editing", "lock").on_press(|s: &mut App, tx: &mut Tx| s.act("lock", tx)));
@@ -647,6 +652,15 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             };
             (*at, LineWidgetHeight::Auto, el().w_full().py(7.0).child(w))
         }));
+    }
+    if a.set.vim && !d.lock {
+        if a.vim.mode != vim::Mode::Insert {
+            let mut block = CaretStyle::DEFAULT;
+            block.shape = CaretShape::Block;
+            e = e.caret_style(block);
+        }
+        let q = k.clone();
+        e = e.on_key_preview(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| s.vim_key(&q, ev, tx));
     }
     let ks: [Arc<str>; 9] = std::array::from_fn(|_| k.clone());
     let [a1, a2, a3, a4, a5, a6, a7, a8, a9] = ks;
@@ -1256,6 +1270,10 @@ fn settings(a: &App) -> El {
         .child(sect("Writing"))
         .child(setting(a, "Check spelling", "", switch(a, "Check spelling", s.spell, |s| s.set.spell = !s.set.spell)))
         .child(setting(a, "Typewriter mode", "Keeps the line you are writing in the middle of the window.", switch(a, "Typewriter mode", s.typewriter, |s| s.set.typewriter = !s.set.typewriter)))
+        .child(setting(a, "Vim keys", "Normal, insert and visual modes in the note editor.", switch(a, "Vim keys", s.vim, |s| {
+            s.set.vim = !s.set.vim;
+            s.vim.rest();
+        })))
         .child(setting(a, "Show titles in lists", "Uses the title inside a note instead of its file name.", switch(a, "Show titles in lists", s.titles, |s| {
             s.set.titles = !s.set.titles;
             s.tree();
@@ -1265,10 +1283,35 @@ fn settings(a: &App) -> El {
         .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
         .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
         .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
+        .child(setting(a, "Import notes", "Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages.", row().gap(8.0).child(button(a, "impfile", "File", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", "Folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
         .child(sect("Internet"))
         .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
             s.set.web = !s.set.web;
             s.cards.clear();
+        })))
+        .child(sect("Other apps"))
+        .child(setting(a, "Local API", a.api_error.as_deref().unwrap_or("Programs on this computer that have the key can read and change your notes."), switch(a, "Local API", s.api, |s| {
+            s.set.api = !s.set.api;
+            s.api_sync();
+        })))
+        .child(setting(a, "Key", "Give it only to programs you trust.", button(a, "apikey", "Copy key", false).on_press(|s: &mut App, tx: &mut Tx| match server::key() {
+            Ok(k) => {
+                tx.copy(k);
+                s.say("Key copied", tx);
+            }
+            Err(e) => s.say(e, tx),
+        })))
+        .child(setting(a, "Web clipper", "Add this as a bookmark in your browser, then click it to save the page you are on. Needs links from other apps.", button(a, "bookmarklet", "Copy bookmark", false).on_press(|s: &mut App, tx: &mut Tx| {
+            tx.copy("javascript:location.href='mike://clip?url='+encodeURIComponent(location.href)".to_string());
+            s.say("Bookmark address copied", tx);
+        })))
+        .child(setting(a, "Links from other apps", "Makes links that start with mike:// open in this app.", button(a, "uselinks", "Set up", false).on_press(|s: &mut App| s.set_up_links())))
+        .child(sect("Plugins"))
+        .child(setting(a, "Plugins", "Small scripts that run in a sandbox. Each one asks before it reads or changes your notes.", button(a, "plugfolder", "Open folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("plugin-folder", tx))))
+        .child(setting(a, "Permissions", "Make every plugin ask again.", button(a, "plugforget", "Forget", false).on_press(|s: &mut App, tx: &mut Tx| {
+            s.set.grants.clear();
+            s.store();
+            s.say("Plugins will ask again", tx);
         })))
         .child(sect("Shortcuts"));
     for (id, name, ..) in ACTIONS {
