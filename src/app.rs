@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::lang::{date, tr, trf, trn};
 use crate::vim;
 use crate::{api, import, plugin, server};
+use crate::face::Face;
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::lock::{self, Secret};
@@ -25,6 +26,8 @@ use crate::vault::{self, Cmd, Event, Gone, Version};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(skip)]
+    pub damaged: bool,
     pub mode: u8,
     pub accent: usize,
     pub ui_font: String,
@@ -88,6 +91,7 @@ pub struct SavedTab {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            damaged: false,
             mode: 0,
             accent: 0,
             ui_font: "Matter VF".into(),
@@ -176,6 +180,7 @@ pub struct Doc {
     pub head: Option<(usize, String)>,
     pub focused: bool,
     pub placed: bool,
+    pub only: Option<usize>,
     pub lock: bool,
     pub secret: Option<Arc<Secret>>,
 }
@@ -243,6 +248,8 @@ pub enum Ask {
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
     Colour { key: String },
+    Tint { back: bool },
+    Face { path: Arc<str> },
     Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
@@ -315,6 +322,11 @@ pub struct App {
     pub sidebar: bool,
     pub drawer: bool,
     pub resize: Option<(u64, f32, f32)>,
+    pub tops: HashMap<usize, f32>,
+    pub inline: Option<(Arc<str>, usize, String, TextEdit)>,
+    pub grab: Option<(usize, usize, i32)>,
+    pub face: std::cell::Cell<Face>,
+    pub added_fonts: Vec<String>,
     pub cover_width: Rc<std::cell::Cell<f32>>,
     pub narrow: std::cell::Cell<bool>,
     pub tall: std::cell::Cell<f32>,
@@ -442,6 +454,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
     ("cover", "Cover picture", "image", ""),
+    ("outline", "Outline", "toc", ""),
+    ("face", "Font, width and size of this note", "text", ""),
     ("lock", "Lock or unlock editing", "lock", ""),
     ("encrypt", "Lock note with a password", "lock", ""),
     ("lock-now", "Lock now", "lock", ""),
@@ -463,6 +477,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("app-link", "Copy link for other apps", "copy-link", ""),
     ("clip", "Clip a web page", "globe", ""),
     ("plugins", "Run a plugin", "commands", ""),
+    ("add-font", "Add a font file", "fontfile", ""),
     ("import-file", "Import notes from a file", "note", ""),
     ("import-folder", "Import notes from a folder", "note", ""),
     ("reveal", "Show in file manager", "reveal", ""),
@@ -492,6 +507,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("italic", "Italic", "italic", "ctrl+i"),
     ("strike", "Strikethrough", "strike", "ctrl+shift+x"),
     ("highlight", "Highlight", "highlight", "ctrl+shift+h"),
+    ("tint:text", "Text colour", "highlight", ""),
+    ("tint:back", "Background colour", "highlight", ""),
     ("inline-code", "Inline code", "inline-code", "ctrl+`"),
     ("link", "Make a link", "link", "ctrl+k"),
     ("tick", "Tick or untick task", "tick", "ctrl+enter"),
@@ -499,6 +516,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("line-down", "Move line down", "line-down", "alt+down"),
     ("next-match", "Select next match too", "next-match", "ctrl+d"),
     ("fold", "Fold or unfold", "fold", "ctrl+."),
+    ("zoom-here", "Focus on this heading or item", "focus", ""),
 ];
 
 pub const SLASH: &[(&str, &str, &str, &str)] = &[
@@ -518,6 +536,8 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("database", "Database", "```base\nviews:\n  - type: table\n    name: Table\n@```\n", "text"),
     ("columns", "Columns", "> [!columns]\n> Left@\n> ---\n> Right\n", "text"),
     ("math", "Math", "$$\n@\n$$", "text"),
+    ("colour", "Text colour", "", "tint:text"),
+    ("background", "Background colour", "", "tint:back"),
     ("image", "Image or file", "", "image"),
     ("link", "Link to a note", "[[", "text"),
     ("webcard", "Web card", "```card\n@\n```", "text"),
@@ -530,14 +550,19 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("template", "Template", "", "template"),
 ];
 
-const BUILT_IN: [&str; 10] = ["Atkinson Hyperlegible Next", "Geist", "Geist Mono", "Hanken Grotesk", "Inter", "JetBrains Mono", "Literata", "Newsreader", "Schibsted Grotesk", "Source Serif 4"];
+pub const BUILT_IN: [&str; 10] = ["Atkinson Hyperlegible Next", "Geist", "Geist Mono", "Hanken Grotesk", "Inter", "JetBrains Mono", "Literata", "Newsreader", "Schibsted Grotesk", "Source Serif 4"];
 
 pub fn settings_file() -> PathBuf {
     vault::data_dir().join("settings.json")
 }
 
 pub fn load_settings() -> Settings {
-    std::fs::read(settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    read_settings(&settings_file())
+}
+
+fn read_settings(f: &Path) -> Settings {
+    let Ok(b) = std::fs::read(f) else { return Settings::default() };
+    serde_json::from_slice(&b).unwrap_or_else(|_| Settings { damaged: std::fs::rename(f, f.with_extension("json.damaged")).is_ok(), ..Default::default() })
 }
 
 fn families(s: &str) -> Family {
@@ -572,6 +597,11 @@ impl App {
             sidebar: !set.slim,
             drawer: false,
             resize: None,
+            tops: HashMap::new(),
+            inline: None,
+            grab: None,
+            face: Default::default(),
+            added_fonts: Vec::new(),
             cover_width: Rc::new(std::cell::Cell::new(700.0)),
             narrow: Default::default(),
             tall: Default::default(),
@@ -669,7 +699,11 @@ impl App {
     }
 
     pub fn note_family(&self) -> Family {
-        families(self.font(2))
+        self.face.get().family.unwrap_or_else(|| families(self.font(2)))
+    }
+
+    pub fn width(&self) -> f32 {
+        self.face.get().width.unwrap_or(self.set.width)
     }
 
     pub fn vkey(&self) -> String {
@@ -797,7 +831,7 @@ impl App {
     }
 
     pub fn px(&self) -> f32 {
-        self.set.size * self.big.get()
+        self.face.get().size.unwrap_or(self.set.size) * self.big.get()
     }
 
     pub fn name_of(&self, n: &Note) -> String {
@@ -1041,11 +1075,7 @@ impl App {
             match a.set.sort.as_str() {
                 "edited" => ns.sort_by_key(|i| std::cmp::Reverse(x[*i as usize].mtime)),
                 "created" => ns.sort_by_key(|i| std::cmp::Reverse(x[*i as usize].ctime)),
-                "hand" => ns.sort_by_cached_key(|i| {
-                    let n = &x[*i as usize];
-                    let o = n.prop("order").and_then(|v| if let Val::Num(n) = v { Some((*n * 1000.0) as i64) } else { None });
-                    (o.unwrap_or(i64::MAX), a.name_of(n).to_lowercase())
-                }),
+                "hand" => ns.sort_by_cached_key(|i| a.hand_key(&x[*i as usize])),
                 _ => ns.sort_by_cached_key(|i| a.name_of(&x[*i as usize]).to_lowercase()),
             }
             if depth == 0 {
@@ -1148,6 +1178,7 @@ impl App {
             head: None,
             focused: false,
             placed: false,
+            only: None,
             lock,
             secret,
         };
@@ -1170,12 +1201,15 @@ impl App {
     }
 
     pub fn restyle(&mut self, p: &str) {
-        let (th, fonts, ix, key) = (self.th, self.fonts.clone(), self.ix.clone(), self.vkey());
+        let (th, mut fonts, ix, key) = (self.th, self.fonts.clone(), self.ix.clone(), self.vkey());
+        if let Some(size) = self.ix.get(p).and_then(|n| crate::face::of(n).size) {
+            fonts.size = size;
+        }
         let Some(d) = self.docs.get_mut(p) else { return };
         let mut sel = d.edit.range();
         let body = d.body();
         sel = (sel.0.max(body), sel.1.max(body));
-        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some(), colours: self.set.vaults.get(&key).map(|v| &v.colours) };
+        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, only: d.only.map(|at| editor::within(d.text(), at)), finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some(), colours: self.set.vaults.get(&key).map(|v| &v.colours) };
         d.sheet = Rc::new(editor::sheet(&d.edit.text, sel, &k));
         if !d.sheet.paint.math.is_empty() || !d.edit.marks().is_empty() {
             d.edit.set_marks(d.sheet.paint.math.iter().map(|(r, k)| MarkRange { start: r.start, end: r.end, mark: Mark::Pill(format!("{k}{}", &d.edit.text[r.clone()])) }).collect());
@@ -1306,11 +1340,15 @@ impl App {
             "u" => self.web(v, tx),
             "t" => self.open(View::Tag(v.into()), new, tx),
             "k" => crate::comment::show(self, from, v, tx),
-            "f" => {
-                if let Some(d) = self.docs.get_mut(from)
-                    && let Some(i) = d.edit.text.find(&format!("[^{v}]:"))
-                {
-                    d.edit.set_caret(i);
+            "f" | "b" => {
+                let Some(d) = self.docs.get(from) else { return };
+                let (t, mark) = (&d.edit.text, format!("[^{v}]"));
+                let is_def = |i: usize| t[i + mark.len()..].starts_with(':');
+                let Some(at) = t.match_indices(&mark).map(|x| x.0).find(|i| is_def(*i) == (k == "f")) else { return };
+                if d.mode == Mode::Read {
+                    tx.scroll_into_view(format!("at{}", crate::block::start_of(t, at)));
+                } else {
+                    self.jump_to(from, at, tx);
                 }
             }
             "n" | "m" => {
@@ -1702,6 +1740,7 @@ impl App {
                 }
             }
             "template" => self.act("template", tx),
+            x if x.starts_with("tint:") => self.act(x, tx),
             "remind" => self.act("remind", tx),
             "record" => self.act("record", tx),
             "image" => self.pick_file(tx),
@@ -2000,7 +2039,12 @@ impl App {
     pub fn edit_key(&mut self, p: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
         self.hover = None;
         self.hover_seq += 1;
-        if let Some(s) = &mut self.sug {
+        if self.menu.is_some() && matches!(ev.key, Key::Down | Key::Up | Key::Enter | Key::Escape) {
+            return self.key(ev, tx);
+        }
+        if let Some(s) = &mut self.sug
+            && matches!(ev.key, Key::Down | Key::Up | Key::Enter | Key::Tab | Key::Escape)
+        {
             let n = s.items.len();
             match ev.key {
                 Key::Down => s.sel = (s.sel + 1) % n,
@@ -2009,8 +2053,7 @@ impl App {
                     let i = s.sel;
                     self.take_sug(i, tx);
                 }
-                Key::Escape => self.sug = None,
-                _ => return false,
+                _ => self.sug = None,
             }
             if let Some(s) = &self.sug {
                 tx.scroll_into_view(format!("sug:{}", s.sel));
@@ -2019,9 +2062,26 @@ impl App {
         }
         let Some(d) = self.docs.get_mut(p) else { return false };
         let plain = !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
+        if plain && d.mode != Mode::Read && !self.set.vim && self.bar.is_none() && !self.focus_mode {
+            let (a, b) = d.edit.range();
+            let to = match ev.key {
+                Key::Escape => editor::unit_at(&d.edit.text, d.edit.focus).map(|u| (u.at.start, u.at.end)),
+                Key::Up | Key::Down if ev.mods.shift && a != b && editor::units(&d.edit.text).iter().any(|u| u.at.start == a) && editor::units(&d.edit.text).iter().any(|u| u.at.end == b) => editor::grow(&d.edit.text, a, b, d.edit.focus, ev.key == Key::Down),
+                _ => None,
+            };
+            if let Some((from, to)) = to {
+                d.edit.set_selection(from, to);
+                self.restyle(p);
+                return true;
+            }
+        }
         let raw = d.sheet.blocks.iter().any(|b| b.kind == Kind::Code && b.at.start < d.edit.focus && d.edit.focus <= b.at.end);
         let done = match &ev.key {
             Key::Enter if plain && !ev.mods.shift && !raw && d.mode == Mode::Write => editor::enter(&mut d.edit),
+            Key::Up | Key::Down if ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift && d.mode != Mode::Read => {
+                editor::move_block(&mut d.edit, ev.key == Key::Up);
+                true
+            }
             Key::Tab if plain && ev.mods.shift => editor::outdent(&mut d.edit),
             Key::Tab if plain => {
                 if !editor::indent(&mut d.edit) {
@@ -2443,8 +2503,13 @@ impl App {
             "plugin-run" => self.run_plugin(arg),
             "plugin-folder" => self.plugin_folder(tx),
             "plugin-allow" => self.allow_plugin(),
+            "add-font" => tx.open_file(FileDialogOptions { title: tr("Choose a font file").into(), filters: vec![(tr("Fonts").to_string(), ["ttf", "otf", "ttc"].map(String::from).to_vec())], ..Default::default() }, |s: &mut App, r, _| {
+                if let Ok(Some(p)) = r {
+                    s.add_fonts(Some(p));
+                }
+            }),
             "import-file" => tx.open_file(FileDialogOptions { title: tr("Choose an export to import").into(), ..Default::default() }, |s: &mut App, r, tx| {
-                if let Some(p) = s.picked(r, tx) {
+                if let Ok(Some(p)) = r {
                     s.import(p, tx);
                 }
             }),
@@ -2479,7 +2544,9 @@ impl App {
                     self.changed(&p, tx);
                 }
             }
+            "outline" => self.panel = Some("outline"),
             "cover" => crate::cover::choose(self, &me),
+            "face" => self.ask = Some(Ask::Face { path: me.into() }),
             "cover-pick" => crate::cover::pick(me, tx),
             "cover-off" => crate::cover::set(self, &me, None, tx),
             "cover-is" | "cover-move" => {
@@ -2564,8 +2631,17 @@ impl App {
             "strike" => self.wrap("~~", "~~", tx),
             "highlight" => self.wrap("==", "==", tx),
             "inline-code" => self.wrap("`", "`", tx),
-            "color" => self.wrap(&format!("<span style=\"color:{arg}\">"), "</span>", tx),
-            "back-color" => self.wrap(&format!("<mark style=\"background:{arg}\">"), "</mark>", tx),
+            "zoom-here" => {
+                if let Some(p) = self.note_path() {
+                    let d = &self.docs[&p];
+                    let at = editor::units(d.text()).into_iter().rfind(|u| u.at.start <= d.edit.focus && (matches!(u.kind, Kind::Head(_)) || u.kind == Kind::Item && d.edit.focus <= u.at.end)).map(|u| u.at.start);
+                    match at {
+                        Some(at) => self.focus_on(&p, Some(at)),
+                        None => self.say(tr("Put the cursor under a heading or on a list item first"), tx),
+                    }
+                }
+            }
+            "tint" => self.ask = Some(Ask::Tint { back: arg == "back" }),
             "link" => self.wrap("[[", "]]", tx),
             "turn" => self.edit(tx, |e| editor::turn(e, arg)),
             "tick" => self.edit(tx, |e| {
@@ -2681,6 +2757,12 @@ impl App {
             "prop-rename" => {
                 let a = arg.to_string();
                 self.input(tr("Rename property"), tr("Name"), &a, &format!("prop-to:{a}"), tx);
+            }
+            "prop-type" => {
+                if let Some((kind, key)) = arg.split_once(':') {
+                    self.settle();
+                    self.send(Cmd::Retype { key: key.into(), kind: kind.into() });
+                }
             }
             "prop-drop" => self.send(Cmd::Prop { old: arg.into(), new: None }),
             _ => {}
@@ -2923,6 +3005,77 @@ impl App {
             },
             tx,
         );
+    }
+
+    pub fn drag_block(&mut self, p: &str, at: usize, d: &mut rune::Drag, tx: &mut Tx) {
+        use rune::Phase::*;
+        let Some(doc) = self.docs.get(p) else { return };
+        let us = editor::units(doc.text());
+        let y = self.tops.get(&at).map_or(0.0, |t| t + d.dy);
+        let to = us.iter().find(|u| self.tops.get(&u.at.start).is_some_and(|t| t + 12.0 > y)).map_or(doc.text().len(), |u| u.at.start);
+        let shift = if us.iter().any(|u| u.at.start == at && u.kind == Kind::Item) { (d.dx / 28.0).round() as i32 } else { 0 };
+        let moved = d.dx.hypot(d.dy) > 4.0;
+        match d.phase {
+            Down => {}
+            Move => self.grab = moved.then_some((at, to, shift)),
+            _ if moved => {
+                self.grab = None;
+                let Some((text, _)) = editor::move_unit(doc.text(), at, to, shift) else { return };
+                if let Some(doc) = self.docs.get_mut(p) {
+                    let end = doc.edit.text.len();
+                    editor::put(&mut doc.edit, 0..end, &text, at);
+                    doc.folded.clear();
+                    doc.only = None;
+                    self.changed(p, tx);
+                }
+            }
+            _ => self.pick_block(p, at, tx),
+        }
+    }
+
+    fn pick_block(&mut self, p: &str, at: usize, tx: &mut Tx) {
+        let Some(d) = self.docs.get_mut(p).filter(|d| d.mode != Mode::Read) else { return };
+        let Some(u) = editor::unit_at(&d.edit.text, at) else { return };
+        d.edit.set_selection(u.at.start, u.at.end);
+        d.focused = true;
+        self.restyle(p);
+        tx.focus(format!("edit:{p}"), false);
+    }
+
+    pub fn inline_done(&mut self, tx: &mut Tx) {
+        let Some((p, at, was, new)) = self.inline.take().filter(|x| x.2 != x.3.text) else { return };
+        self.change_text(&p, |t| {
+            let here = if t.get(at..at + was.len()) == Some(&*was) { Some(at) } else { t.find(&*was) };
+            here.map_or_else(|| t.into(), |i| format!("{}{}{}", &t[..i], new.text, &t[i + was.len()..]))
+        }, tx);
+    }
+
+    fn hand_key(&self, n: &Note) -> (i64, String) {
+        let o = n.prop("order").and_then(|v| if let Val::Num(n) = v { Some((*n * 1000.0) as i64) } else { None });
+        (o.unwrap_or(i64::MAX), self.name_of(n).to_lowercase())
+    }
+
+    pub fn arrange(&mut self, from: &str, before: &str, tx: &mut Tx) {
+        let mut ns: Vec<_> = self.ix.notes.iter().filter(|n| dir(&n.path) == dir(before)).collect();
+        ns.sort_by_cached_key(|n| self.hand_key(n));
+        let Some(i) = ns.iter().position(|n| *n.path == *from) else { return };
+        let moved = ns.remove(i);
+        let Some(to) = ns.iter().position(|n| *n.path == *before) else { return };
+        ns.insert(to, moved);
+        let todo: Vec<_> = ns.iter().enumerate().map(|(i, n)| (n.path.clone(), Val::Num(i as f64 + 1.0), n.prop("order").cloned())).filter(|x| x.2.as_ref() != Some(&x.1)).collect();
+        for (p, v, _) in todo {
+            self.set_prop(&p, "order", Some(v), tx);
+        }
+    }
+
+    pub fn focus_on(&mut self, p: &str, at: Option<usize>) {
+        if let Some(d) = self.docs.get_mut(p) {
+            d.only = at;
+            if let Some(at) = at {
+                d.edit.set_caret(at);
+            }
+            self.restyle(p);
+        }
     }
 
     pub fn fold(&mut self, p: &str, at: usize) {
@@ -3262,11 +3415,40 @@ impl App {
     pub fn load_fonts(&mut self) {
         if self.font_list.is_empty() {
             let out = std::process::Command::new("fc-list").args([":", "family"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-            let mut v: Vec<String> = out.lines().filter_map(|l| l.split(',').next()).map(|s| s.replace('\\', "")).chain(BUILT_IN.map(String::from)).filter(|s| !s.is_empty() && !s.starts_with('.') && !s.starts_with("Noto Sans ") && s != "Mike Glyphs").collect();
+            let mut v: Vec<String> = out.lines().filter_map(|l| l.split(',').next()).map(|s| s.replace('\\', "")).chain(BUILT_IN.map(String::from)).chain(self.added_fonts.iter().cloned()).filter(|s| !s.is_empty() && !s.starts_with('.') && !s.starts_with("Noto Sans ") && s != "Mike Glyphs").collect();
             v.sort_by_key(|s| s.to_lowercase());
             v.dedup();
             self.font_list = v;
         }
+    }
+
+    pub fn add_fonts(&mut self, pick: Option<PathBuf>) {
+        let Some(me) = self.me.clone() else { return };
+        std::thread::spawn(move || {
+            let dir = vault::data_dir().join("fonts");
+            let files = match &pick {
+                Some(f) => vec![f.clone()],
+                None => std::fs::read_dir(&dir).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default(),
+            };
+            let read: Vec<(PathBuf, std::io::Result<Vec<u8>>)> = files.into_iter().map(|f| (f.clone(), std::fs::read(&f))).collect();
+            me.update(move |s, tx| {
+                for (f, bytes) in read {
+                    let names = bytes.as_ref().map(|b| tx.add_font(b.clone())).unwrap_or_default();
+                    if pick.is_some() {
+                        match (names.first(), bytes) {
+                            (Some(n), Ok(b)) => {
+                                s.say(trf("Added {}", &[&n]), tx);
+                                let to = dir.join(f.file_name().unwrap_or_default());
+                                std::thread::spawn(move || std::fs::create_dir_all(to.parent().unwrap_or(&to)).and_then(|_| std::fs::write(&to, b)));
+                            }
+                            _ => s.say(tr("That file is not a font"), tx),
+                        }
+                    }
+                    s.added_fonts.extend(names);
+                }
+                s.font_list.clear();
+            });
+        });
     }
 
     pub fn pick_font(&mut self, i: usize, name: &str, tx: &mut Tx) {
@@ -3281,6 +3463,12 @@ impl App {
         self.fonts_changed(tx);
     }
 
+    pub fn copy_picture(&mut self, src: &str, tx: &mut Tx) {
+        let Some(p) = crate::block::svg(self, src).and_then(|s| crate::bits::svg(s.as_bytes())) else { return self.say(tr("This diagram cannot be copied"), tx) };
+        tx.copy_formats(rune::ClipboardOffer::new().mime("image/png", p.data));
+        self.say(tr("Picture copied"), tx);
+    }
+
     pub fn save_svg(&mut self, src: &str, tx: &mut Tx) {
         let Some(s) = crate::block::svg(self, src) else { return self.say(tr("This diagram cannot be saved"), tx) };
         tx.save_file(FileDialogOptions { title: tr("Save diagram").into(), ..Default::default() }, move |a: &mut App, r, tx| {
@@ -3292,6 +3480,11 @@ impl App {
                 }
             }
         });
+    }
+
+    pub fn tint(&mut self, back: bool, to: Option<&str>, tx: &mut Tx) {
+        self.ask = None;
+        self.edit(tx, |e| editor::colour(e, back, to));
     }
 
     pub fn set_colour(&mut self, key: &str, colour: Option<&str>, tx: &mut Tx) {
@@ -3322,5 +3515,19 @@ impl App {
             None => l.remove(p),
         };
         self.store();
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    #[test]
+    fn a_damaged_settings_file_is_kept_aside() {
+        let d = std::env::temp_dir().join(format!("mike-set-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("settings.json");
+        std::fs::write(&f, "{oops").unwrap();
+        assert!(super::read_settings(&f).damaged && !f.exists());
+        assert_eq!(std::fs::read_to_string(d.join("settings.json.damaged")).unwrap(), "{oops");
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

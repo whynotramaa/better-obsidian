@@ -84,6 +84,14 @@ pub fn ink(t: &str, r: R, raw: bool, th: &Theme, p: &mut Paint) {
                 continue;
             }
             Ink::Foot => {
+                let def = t[..k.at.start].chars().next_back().is_none_or(|c| c == '\n') && t[k.at.end..].starts_with(':');
+                if def && !raw {
+                    let mark = k.at.start..k.at.end + 1;
+                    p.links.push((mark.clone(), format!("b:{}", &t[k.dest.clone()])));
+                    p.spans.push(Span::new(mark.start, mark.end).color(th.acc));
+                    p.swap.push((mark, format!("{}. \u{21a9}", &t[k.dest.clone()])));
+                    continue;
+                }
                 p.links.push((k.at.clone(), format!("f:{}", &t[k.dest.clone()])));
                 p.spans.push(Span::new(k.at.start, k.at.end).size(if raw { 14.0 } else { 19.0 }).color(th.mut_));
                 if !raw && t[k.at.clone()].starts_with("[^") {
@@ -264,11 +272,32 @@ pub fn tucked(fold: &mut Option<(u8, u16)>, b: &Block, folded: &[usize]) -> bool
     false
 }
 
+pub fn folds(bs: &[Block], folded: &[usize]) -> Vec<(usize, bool)> {
+    let mut fold = None;
+    let mut out = Vec::new();
+    for (i, b) in bs.iter().enumerate() {
+        if tucked(&mut fold, b, folded) {
+            continue;
+        }
+        let next = || bs[i + 1..].iter().find(|n| n.kind != Kind::Blank);
+        let holds = match b.kind {
+            Kind::Head(n) => next().is_some_and(|x| !matches!(x.kind, Kind::Head(m) if m <= n)),
+            Kind::Item => next().is_some_and(|x| x.indent > b.indent),
+            _ => false,
+        };
+        if holds {
+            out.push((b.at.start, folded.contains(&b.at.start)));
+        }
+    }
+    out
+}
+
 pub struct Look<'a> {
     pub th: &'a Theme,
     pub fonts: &'a Fonts,
     pub source: bool,
     pub folded: &'a [usize],
+    pub only: Option<R>,
     pub finds: &'a [R],
     pub focused: bool,
     pub found: &'a dyn Fn(&str, bool) -> bool,
@@ -309,7 +338,7 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
         }
         let mut fold: Option<(u8, u16)> = None;
         for b in &bs {
-            if tucked(&mut fold, b, k.folded) {
+            if tucked(&mut fold, b, k.folded) || k.only.as_ref().is_some_and(|r| !r.contains(&b.at.start)) {
                 p.hide.push(b.at.start.saturating_sub(1)..b.at.end);
                 continue;
             }
@@ -322,7 +351,7 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
                             f = f.mono().size(14.0);
                         }
                         p.spans.push(f);
-                        p.fills.push(LineFill::new(b.at.start, b.at.end).bg(th.sunk).radius(10.0).outset(12.0, 4.0));
+                        p.fills.push(LineFill::new(b.at.start, b.at.end).bg(th.sunk).radius(14.0).outset(crate::block::OUT, 4.0));
                     }
                     let live = b.kind == Kind::Math || (b.kind == Kind::Code && &t[b.lang.clone()] == "mermaid");
                     if live {
@@ -529,7 +558,128 @@ pub fn turn(e: &mut TextEdit, to: &str) {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unit {
+    pub at: R,
+    pub indent: u16,
+    pub kind: Kind,
+}
+
+pub fn units(t: &str) -> Vec<Unit> {
+    let bs = md::blocks(t, md::front(t));
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bs.len() {
+        let b = &bs[i];
+        i += 1;
+        if b.kind == Kind::Blank {
+            continue;
+        }
+        let mut end = b.at.end;
+        if b.kind == Kind::Para {
+            while bs.get(i).is_some_and(|n| n.kind == Kind::Para) {
+                end = bs[i].at.end;
+                i += 1;
+            }
+        } else if b.kind == Kind::Item {
+            end = bs[i..].iter().take_while(|n| n.kind != Kind::Blank && n.indent > b.indent).last().map_or(end, |n| n.at.end);
+        }
+        let end = b.at.start + t[b.at.start..end].trim_end().len();
+        out.push(Unit { at: b.at.start..end, indent: b.indent, kind: b.kind });
+    }
+    out
+}
+
+fn join(a: &str, b: &str) -> String {
+    let (a, b) = (a.trim_end_matches('\n'), b.trim_start_matches('\n'));
+    if a.is_empty() || b.is_empty() {
+        return format!("{a}{b}");
+    }
+    let item = |l: Option<&str>| l.is_some_and(|l| md::item(l).is_some());
+    let gap = if item(a.lines().last()) && item(b.lines().next()) { "\n" } else { "\n\n" };
+    format!("{a}{gap}{b}")
+}
+
+pub fn move_unit(t: &str, from: usize, to: usize, shift: i32) -> Option<(String, usize)> {
+    let us = units(t);
+    let u = us.iter().find(|u| u.at.start == from)?;
+    if to > u.at.start && to <= u.at.end {
+        return None;
+    }
+    let (before, after) = (t[..u.at.start].trim_end_matches('\n'), t[u.at.end..].trim_start_matches('\n'));
+    let rest = join(before, after);
+    let at = match to {
+        _ if to == u.at.start => before.len(),
+        _ if to < u.at.start => to,
+        _ => rest.len().saturating_sub(t.len() - to),
+    };
+    let head = rest[..at].trim_end_matches('\n');
+    let mut block = t[u.at.clone()].to_string();
+    if u.kind == Kind::Item && shift != 0 {
+        let top = head.lines().last().and_then(md::item).map_or(0, |(i, ..)| i as i32 + 4);
+        let delta = (u.indent as i32 + shift * 4).clamp(0, top) - u.indent as i32;
+        block = block.split('\n').map(|l| if delta >= 0 { format!("{}{l}", " ".repeat(delta as usize)) } else { l[l.len().min(l.len() - l.trim_start().len()).min(-delta as usize)..].to_string() }).collect::<Vec<_>>().join("\n");
+    }
+    let start = join(head, &block).len() - block.len();
+    let mut out = join(&join(head, &block), &rest[at..]);
+    if t.ends_with('\n') && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    (out != t).then_some((out, start))
+}
+
+pub fn unit_at(t: &str, at: usize) -> Option<Unit> {
+    units(t).into_iter().rfind(|u| u.at.start <= at && at <= u.at.end)
+}
+
+pub fn grow(t: &str, a: usize, b: usize, focus: usize, down: bool) -> Option<(usize, usize)> {
+    let us = units(t);
+    let (from, to) = (unit_at(t, a)?.at, unit_at(t, b)?.at);
+    let (lo, hi) = (from.start.min(to.start), from.end.max(to.end));
+    let many = us.iter().any(|u| u.at.start >= lo && u.at.start <= hi && u.at.end < hi);
+    let next = || us.iter().find(|u| u.at.start > hi).map_or(hi, |u| u.at.end);
+    let prev = || us.iter().rev().find(|u| u.at.end < lo).map_or(lo, |u| u.at.start);
+    Some(match (down, focus >= hi || !many) {
+        (true, true) => (lo, next()),
+        (true, false) if focus <= lo => (hi, us.iter().find(|u| u.at.start > lo).map_or(lo, |u| u.at.start)),
+        (true, false) => (lo, next()),
+        (false, _) if focus >= hi && many => (lo, us.iter().rev().find(|u| u.at.end < hi).map_or(hi, |u| u.at.end)),
+        (false, _) => (hi, prev()),
+    })
+}
+
+pub fn within(t: &str, at: usize) -> R {
+    let us = units(t);
+    let Some(u) = us.iter().find(|u| u.at.start == at) else { return 0..t.len() };
+    match u.kind {
+        Kind::Head(n) => u.at.start..us.iter().find(|x| x.at.start > at && matches!(x.kind, Kind::Head(m) if m <= n)).map_or(t.len(), |x| x.at.start),
+        _ => u.at.clone(),
+    }
+}
+
+fn hop(e: &mut TextEdit, up: bool) -> bool {
+    let (a, b) = e.range();
+    let us = units(&e.text);
+    let whole = us.iter().any(|u| u.at.start == a) && us.iter().any(|u| u.at.end == b);
+    if a == b || !whole {
+        return false;
+    }
+    let other = if up { us.iter().rev().find(|u| u.at.end < a) } else { us.iter().find(|u| u.at.start > b) };
+    let Some(o) = other else { return true };
+    let to = if up { us.iter().find(|u| u.at.start > b).map_or(e.text.len(), |u| u.at.start) } else { a };
+    let picked = e.text[a..b].to_string();
+    if let Some((text, _)) = move_unit(&e.text, o.at.start, to, 0) {
+        let at = text.match_indices(&picked).map(|x| x.0).min_by_key(|&i| i.abs_diff(a)).unwrap_or(a);
+        put(e, 0..e.text.len(), &text, at);
+        e.set_selection(at, at + picked.len());
+    }
+    true
+}
+
 pub fn move_block(e: &mut TextEdit, up: bool) {
+    if hop(e, up) {
+        return;
+    }
     let r = lines_in(e);
     let (a, b) = e.range();
     if up && r.start > 0 {
@@ -545,6 +695,34 @@ pub fn move_block(e: &mut TextEdit, up: bool) {
         put(e, r.start..n.end, &s, 0);
         e.set_selection(a + d, b + d);
     }
+}
+
+pub fn colour(e: &mut TextEdit, back: bool, to: Option<&str>) {
+    let (open, shut) = if back { ("<mark style=\"background:", "</mark>") } else { ("<span style=\"color:", "</span>") };
+    let (mut a, mut b) = e.range();
+    b = a + e.text[a..b].trim_end().len();
+    e.set_selection(a, b);
+    if e.text[a..b].starts_with(open) && e.text[a..b].ends_with(shut) {
+        a += e.text[a..b].find('>').map_or(0, |i| i + 1);
+        b -= shut.len();
+    }
+    let mut inner = e.text[a..b].to_string();
+    let lead = e.text[..a].rfind(open).filter(|&i| e.text[i..a].find('>') == Some(a - i - 1) && e.text[b..].starts_with(shut));
+    let r = lead.map_or(e.range().0..e.range().1, |i| i..b + shut.len());
+    if lead.is_none() && inner.is_empty() && to.is_none() {
+        return;
+    }
+    let start = match to {
+        Some(c) => {
+            let tag = format!("{open}{c}\">");
+            inner = format!("{tag}{inner}{shut}");
+            r.start + tag.len()
+        }
+        None => r.start,
+    };
+    let len = b - a;
+    put(e, r, &inner, start);
+    e.set_selection(start, start + len);
 }
 
 pub fn next_state(s: u8) -> u8 {
@@ -694,5 +872,55 @@ mod tests {
         let mut fold = None;
         let shown: Vec<&str> = md::blocks(t, 0).iter().filter(|b| !tucked(&mut fold, b, &[at("# A"), at("- p")])).map(|b| t[b.at.clone()].trim()).filter(|s| !s.is_empty()).collect();
         assert_eq!(shown, ["# A", "# C", "- p", "- r"]);
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use rune::TextEdit;
+
+    #[test]
+    fn a_new_colour_replaces_the_old_one_and_none_removes_it() {
+        let mut e = TextEdit::new("a word here");
+        e.set_selection(2, 7);
+        super::colour(&mut e, false, Some("red"));
+        assert_eq!(e.text, "a <span style=\"color:red\">word</span> here");
+        super::colour(&mut e, false, Some("blue"));
+        assert_eq!(e.text, "a <span style=\"color:blue\">word</span> here");
+        super::colour(&mut e, false, None);
+        assert_eq!((e.text.as_str(), e.selected()), ("a word here", "word"));
+    }
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::{move_unit, units};
+
+    #[test]
+    fn a_block_moves_whole_and_an_item_takes_what_is_under_it() {
+        assert_eq!(move_unit("one\n\ntwo\n", 5, 0, 0).unwrap().0, "two\n\none\n");
+        assert_eq!(move_unit("one\n\ntwo\n", 0, 9, 0).unwrap().0, "two\n\none\n");
+        let list = "- a\n    - b\n- c\n";
+        assert_eq!(units(list)[0].at, 0..11);
+        assert_eq!(move_unit(list, 12, 0, 0).unwrap().0, "- c\n- a\n    - b\n");
+        assert_eq!(move_unit(list, 12, 12, 1).unwrap().0, "- a\n    - b\n    - c\n");
+        assert_eq!(move_unit(list, 0, 4, 0), None);
+    }
+}
+
+#[cfg(test)]
+mod select_tests {
+    use rune::TextEdit;
+
+    #[test]
+    fn a_selection_grows_by_blocks_and_moves_as_one() {
+        let t = "one\n\ntwo\n\nsix\n";
+        assert_eq!(super::grow(t, 0, 3, 3, true), Some((0, 8)));
+        assert_eq!(super::grow(t, 0, 8, 8, false), Some((0, 3)));
+        let mut e = TextEdit::new(t);
+        e.set_selection(5, 13);
+        super::move_block(&mut e, true);
+        assert_eq!((e.text.as_str(), e.selected()), ("two\n\nsix\n\none\n", "two\n\nsix"));
+        assert_eq!(super::within("# a\nx\n## b\ny\n# c\n", 0), 0..13);
     }
 }

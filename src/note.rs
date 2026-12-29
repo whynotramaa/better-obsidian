@@ -159,6 +159,24 @@ pub fn set_prop(t: &str, key: &str, val: Option<&Val>) -> String {
     o
 }
 
+pub fn retype(t: &str, key: &str, v: &Val, kind: &str) -> Option<String> {
+    let text = v.show();
+    let new = match kind {
+        "Number" => Val::Num(text.trim().parse().ok()?),
+        "Checkbox" => Val::Bool(match text.to_lowercase().as_str() {
+            "yes" | "true" => true,
+            "no" | "false" | "" => false,
+            _ => return None,
+        }),
+        "List" => Val::List(match v {
+            Val::List(l) => l.clone(),
+            _ => text.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+        }),
+        _ => Val::Text(text),
+    };
+    (new != *v).then(|| set_prop(t, key, Some(&new)))
+}
+
 pub fn rename_prop(t: &str, key: &str, to: &str) -> String {
     let Some(r) = prop_span(t, key) else { return t.to_string() };
     let Some(c) = t[r.clone()].find(':') else { return t.to_string() };
@@ -552,5 +570,19 @@ mod tests {
     fn patch_gives_up_when_names_change() {
         let x = Index::build(notes(&[("A.md", "a"), ("B.md", "[[Other]]")]), Vec::new(), Vec::new(), 1);
         assert!(x.patch(&[(0, notes(&[("A.md", "---\naliases: [Other]\n---\n")])[0].clone())], 2).is_none());
+    }
+}
+
+#[cfg(test)]
+mod retype_tests {
+    use super::{Val, retype};
+
+    #[test]
+    fn a_property_changes_type_only_when_the_value_fits() {
+        let t = "---\nn: \"12\"\n---\n";
+        assert_eq!(retype(t, "n", &Val::Text("12".into()), "Number").as_deref(), Some("---\nn: 12\n---\n"));
+        assert_eq!(retype(t, "n", &Val::Text("soon".into()), "Number"), None);
+        assert_eq!(retype(t, "n", &Val::Text("yes".into()), "Checkbox").as_deref(), Some("---\nn: true\n---\n"));
+        assert_eq!(retype(t, "n", &Val::Text("a, b".into()), "List").as_deref(), Some("---\nn:\n  - a\n  - b\n---\n"));
     }
 }

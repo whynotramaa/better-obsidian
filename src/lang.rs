@@ -129,6 +129,7 @@ mod tests {
             .chain(crate::ui::FONT_FIELDS);
         keys.extend(named.filter(|k| !k.is_empty()).map(String::from));
         keys.extend(crate::theme::LABELS.iter().map(|l| crate::app::cap(l)));
+        keys.extend(crate::face::SIZES.iter().chain(&crate::face::WIDTHS).map(|x| x.0.to_string()));
         let mut day = jiff::civil::date(2026, 1, 1);
         while day.year() == 2026 {
             keys.extend(["%B", "%b", "%a"].map(|f| day.strftime(f).to_string()));

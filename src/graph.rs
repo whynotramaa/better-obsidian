@@ -153,3 +153,22 @@ impl Graph {
         self.zoom = z;
     }
 }
+
+pub fn claim(taken: &mut Vec<[f32; 4]>, b: [f32; 4]) -> bool {
+    let free = !taken.iter().any(|t| b[0] < t[0] + t[2] && t[0] < b[0] + b[2] && b[1] < t[1] + t[3] && t[1] < b[1] + b[3]);
+    if free {
+        taken.push(b);
+    }
+    free
+}
+
+#[cfg(test)]
+mod claim_tests {
+    #[test]
+    fn a_label_gives_way_to_one_already_placed() {
+        let mut taken = Vec::new();
+        assert!(super::claim(&mut taken, [0.0, 0.0, 50.0, 15.0]));
+        assert!(!super::claim(&mut taken, [40.0, 10.0, 50.0, 15.0]));
+        assert!(super::claim(&mut taken, [50.0, 0.0, 50.0, 15.0]));
+    }
+}

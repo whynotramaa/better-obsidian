@@ -38,6 +38,7 @@ pub enum Cmd {
     Head { path: Arc<str>, old: String, new: String },
     Tag { old: String, new: String },
     Prop { old: String, new: Option<String> },
+    Retype { key: String, kind: String },
     Replace { find: String, with: String, paths: Vec<Arc<str>> },
     Touched(Vec<PathBuf>),
     Flush(Sender<()>),
@@ -857,6 +858,10 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                         })
                     })?;
                     later.push(Event::Toast(trf("Changed {} in {}", &[&old, &trn(n, "{} note", "{} notes")])));
+                }
+                Cmd::Retype { key, kind } => {
+                    let n = v.edit_all(|n, _| note::retype(&n.text, &key, n.prop(&key)?, &kind))?;
+                    later.push(Event::Toast(trf("Changed {} in {}", &[&key, &trn(n, "{} note", "{} notes")])));
                 }
                 Cmd::Replace { find, with, paths } => {
                     let set: BTreeSet<_> = paths.into_iter().collect();

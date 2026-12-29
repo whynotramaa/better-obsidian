@@ -976,3 +976,36 @@ Download	Descargar	Télécharger	Herunterladen	डाउनलोड करे�
 New in Mike {}	Novedades de Mike {}	Nouveau dans Mike {}	Neu in Mike {}	Mike {} में नया
 Check for updates	Buscar actualizaciones	Rechercher les mises à jour	Nach Updates suchen	अपडेट जाँचें
 Once a day, asks GitHub for the newest version and sends nothing about you. Mike never replaces itself; you download it.	Una vez al día pregunta a GitHub por la versión más reciente, sin enviar nada sobre ti. Mike nunca se sustituye solo; tú lo descargas.	Une fois par jour, demande à GitHub la dernière version, sans rien envoyer sur vous. Mike ne se remplace jamais lui-même ; vous le téléchargez.	Fragt GitHub einmal am Tag nach der neuesten Version und sendet nichts über dich. Mike ersetzt sich nie selbst; du lädst es herunter.	दिन में एक बार GitHub से नया संस्करण पूछता है और आपके बारे में कुछ नहीं भेजता। Mike खुद को कभी नहीं बदलता; आप उसे डाउनलोड करते हैं।
+A .ttf or .otf file	Un archivo .ttf u .otf	Un fichier .ttf ou .otf	Eine .ttf- oder .otf-Datei	.ttf या .otf फ़ाइल
+Add a font file	Añadir un archivo de fuente	Ajouter un fichier de police	Schriftdatei hinzufügen	फ़ॉन्ट फ़ाइल जोड़ें
+Added {}	Se añadió {}	{} ajoutée	{} hinzugefügt	{} जोड़ा गया
+Background colour	Color de fondo	Couleur de fond	Hintergrundfarbe	पृष्ठभूमि रंग
+Change the type, rename or remove a property in every note at once.	Cambia el tipo, el nombre o quita una propiedad en todas las notas a la vez.	Changez le type, renommez ou retirez une propriété dans toutes les notes à la fois.	Typ ändern, umbenennen oder entfernen, in allen Notizen auf einmal.	हर नोट में एक साथ गुण का प्रकार बदलें, नाम बदलें या हटाएँ।
+Change type	Cambiar tipo	Changer le type	Typ ändern	प्रकार बदलें
+Checkbox	Casilla	Case à cocher	Kontrollkästchen	चेकबॉक्स
+Choose a font file	Elige un archivo de fuente	Choisir un fichier de police	Schriftdatei wählen	फ़ॉन्ट फ़ाइल चुनें
+Copy as picture	Copiar como imagen	Copier comme image	Als Bild kopieren	चित्र के रूप में कॉपी करें
+Edit here	Editar aquí	Modifier ici	Hier bearbeiten	यहीं संपादित करें
+Embedded note	Nota insertada	Note intégrée	Eingebettete Notiz	जोड़ा गया नोट
+Focus on this heading or item	Centrarse en este título o elemento	Se concentrer sur ce titre ou élément	Diese Überschrift oder diesen Punkt fokussieren	इस शीर्षक या मद पर ध्यान दें
+Font	Fuente	Police	Schrift	फ़ॉन्ट
+Font, width and size	Fuente, ancho y tamaño	Police, largeur et taille	Schrift, Breite und Größe	फ़ॉन्ट, चौड़ाई और आकार
+Font, width and size of this note	Fuente, ancho y tamaño de esta nota	Police, largeur et taille de cette note	Schrift, Breite und Größe dieser Notiz	इस नोट का फ़ॉन्ट, चौड़ाई और आकार
+Large	Grande	Grand	Groß	बड़ा
+Larger	Más grande	Plus grand	Größer	और बड़ा
+Move block	Mover bloque	Déplacer le bloc	Block verschieben	ब्लॉक खिसकाएँ
+Narrow	Estrecho	Étroit	Schmal	संकरा
+Number	Número	Nombre	Zahl	संख्या
+Outline	Esquema	Plan	Gliederung	रूपरेखा
+Picture copied	Imagen copiada	Image copiée	Bild kopiert	चित्र कॉपी हुआ
+Put the cursor under a heading or on a list item first	Primero pon el cursor bajo un título o en un elemento de lista	Placez d’abord le curseur sous un titre ou sur un élément de liste	Setze zuerst den Cursor unter eine Überschrift oder auf einen Listenpunkt	पहले कर्सर किसी शीर्षक के नीचे या सूची की मद पर रखें
+Size	Tamaño	Taille	Größe	आकार
+Small	Pequeño	Petit	Klein	छोटा
+Text colour	Color del texto	Couleur du texte	Textfarbe	पाठ का रंग
+That file is not a font	Ese archivo no es una fuente	Ce fichier n’est pas une police	Diese Datei ist keine Schrift	वह फ़ाइल फ़ॉन्ट नहीं है
+This diagram cannot be copied	Este diagrama no se puede copiar	Ce diagramme ne peut pas être copié	Dieses Diagramm kann nicht kopiert werden	इस आरेख की प्रति नहीं बन सकती
+This note	Esta nota	Cette note	Diese Notiz	यह नोट
+Wide	Ancho	Large	Breit	चौड़ा
+Width	Anchura	Largeur	Breite	चौड़ाई
+Your own font	Tu propia fuente	Votre propre police	Eigene Schrift	आपका अपना फ़ॉन्ट
+Your settings file was damaged. It is kept as settings.json.damaged	Tu archivo de ajustes estaba dañado. Se guardó como settings.json.damaged	Votre fichier de réglages était abîmé. Il est conservé sous settings.json.damaged	Die Einstellungsdatei war beschädigt. Sie liegt als settings.json.damaged vor	आपकी सेटिंग्स फ़ाइल खराब थी। वह settings.json.damaged नाम से रखी है

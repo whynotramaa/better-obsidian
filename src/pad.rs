@@ -1229,7 +1229,7 @@ pub fn embed(a: &App, p: &str) -> El {
     let head = row().gap(8.0).h(30.0).px(12.0).center_y().child(th.ic(if art { "drawing" } else { "canvas" }, 16.0)).child(text(title(p).to_string()).font(SMALL_M).color(th.mut_));
     let mut c = col().key(format!("pe{:x}", hash(p))).role("link").label(trf("Open {}", &[&title(p)])).w_full().radius(14.0).border(1.0, th.line).clip_rounded(14.0).cursor(Cursor::Pointer).on_press(go).child(head);
     let Some(doc) = doc else { return c.child(text(tr("This drawing could not be read.")).font(SMALL).color(th.faint).px(12.0).pb(12.0)) };
-    let w = a.set.width - 2.0;
+    let w = a.width() - 2.0;
     if let Some(b) = extent(doc[if art { "elements" } else { "nodes" }].as_array().map_or(&[], Vec::as_slice)) {
         let z = ((w - 48.0) / b[2].max(1.0)).min(400.0 / b[3].max(1.0)).min(1.0);
         let top = if !art && doc["nodes"].as_array().is_some_and(|v| v.iter().any(|n| s(n, "type") == "group" && !s(n, "label").is_empty())) { 34.0 } else { 12.0 };

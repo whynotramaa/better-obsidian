@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use memchr::memmem;
 
+use crate::md::{self, Ink};
 use crate::note::{Index, Note, dir, stem};
 
 pub fn all<'a>(t: &'a str, q: &'a str) -> impl Iterator<Item = usize> + 'a {
@@ -124,6 +125,13 @@ pub fn names(x: &Index, q: &str, max: usize) -> Vec<Found> {
     v
 }
 
+pub fn mention(n: &Note, name: &str) -> Option<usize> {
+    let mut links = Vec::new();
+    md::inline(&n.text, n.body..n.text.len(), &mut links);
+    links.retain(|k| matches!(k.ink, Ink::Wiki | Ink::Link | Ink::Url | Ink::Code | Ink::Math | Ink::Comment));
+    all(&n.text[n.body..], name).map(|p| p + n.body).find(|p| !links.iter().any(|k| k.at.contains(p)))
+}
+
 pub fn search(x: &Index, q: &str, max: usize) -> Vec<Found> {
     let ts = terms(q);
     if ts.is_empty() {
@@ -153,4 +161,17 @@ pub fn search(x: &Index, q: &str, max: usize) -> Vec<Found> {
     v.sort_by_key(|f| (std::cmp::Reverse(f.score), std::cmp::Reverse(x.notes[f.id as usize].mtime)));
     v.truncate(max);
     v
+}
+
+#[cfg(test)]
+mod mention_tests {
+    use super::mention;
+
+    #[test]
+    fn a_mention_is_a_name_outside_links_and_code() {
+        let n = crate::note::parse("a.md".into(), "[[Sea]] and `Sea` then Sea".into(), 0, 0);
+        assert_eq!(mention(&n, "Sea"), Some(23));
+        let linked = crate::note::parse("b.md".into(), "only [[Sea]] here".into(), 0, 0);
+        assert_eq!(mention(&linked, "Sea"), None);
+    }
 }
