@@ -579,7 +579,7 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
         head = head.child(c);
     }
     let head = head.child(tile).child(title).child(chips(a, n, d.lock));
-    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { editor(a, cx, p) };
+    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { col().w_full().hover_group().child(editor(a, cx, p)) };
     let wide = a.width() + 64.0;
     let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).child(body);
     c = c.child(el().key(format!("tail:{p}")).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
@@ -673,6 +673,14 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
         }
         let q = k.clone();
         e = e.on_key_preview(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| s.vim_key(&q, ev, tx));
+    }
+    if d.mode == Mode::Write {
+        let t = d.text();
+        e = e.line_widgets(crate::editor::folds(&sh.blocks, &d.folded).into_iter().map(|(at, shut)| {
+            let b = sh.blocks.iter().find(|b| b.at.start == at);
+            let x = b.filter(|b| b.kind == Kind::Item).map_or(0.0, |b| t[b.at.start..b.mark].chars().take_while(|c| c.is_whitespace()).count() as f32 * 9.0);
+            (at, LineWidgetHeight::Fixed(0.01), el().w_full().h(0.01).child(block::fold_arrow(a, &k, at, shut).absolute(x - 22.0, if b.is_some_and(|b| b.kind == Kind::Item) { -24.0 } else { -27.0 })))
+        }));
     }
     let ks: [Arc<str>; 9] = std::array::from_fn(|_| k.clone());
     let [a1, a2, a3, a4, a5, a6, a7, a8, a9] = ks;

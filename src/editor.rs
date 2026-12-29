@@ -269,6 +269,26 @@ pub fn tucked(fold: &mut Option<(u8, u16)>, b: &Block, folded: &[usize]) -> bool
     false
 }
 
+pub fn folds(bs: &[Block], folded: &[usize]) -> Vec<(usize, bool)> {
+    let mut fold = None;
+    let mut out = Vec::new();
+    for (i, b) in bs.iter().enumerate() {
+        if tucked(&mut fold, b, folded) {
+            continue;
+        }
+        let next = || bs[i + 1..].iter().find(|n| n.kind != Kind::Blank);
+        let holds = match b.kind {
+            Kind::Head(n) => next().is_some_and(|x| !matches!(x.kind, Kind::Head(m) if m <= n)),
+            Kind::Item => next().is_some_and(|x| x.indent > b.indent),
+            _ => false,
+        };
+        if holds {
+            out.push((b.at.start, folded.contains(&b.at.start)));
+        }
+    }
+    out
+}
+
 pub struct Look<'a> {
     pub th: &'a Theme,
     pub fonts: &'a Fonts,

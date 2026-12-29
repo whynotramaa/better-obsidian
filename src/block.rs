@@ -123,6 +123,7 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
     let gap = a.px() * 0.7;
     let fonts = editor::Fonts { size: a.px(), ..a.fonts.clone() };
     let mut fold = None;
+    let arrows = if src.depth == 0 { editor::folds(&bs, folded) } else { Vec::new() };
     while i < bs.len() {
         let b = &bs[i];
         i += 1;
@@ -142,7 +143,8 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
                 let off = b.at.start;
                 let lb = Block { at: 0..s.len(), mark: b.mark - off, ..b.clone() };
                 editor::head(s, &lb, n, false, &a.th, &fonts, &mut p);
-                row().w_full().pt(if i > 1 { 10.0 } else { 0.0 }).key(format!("h{}", src.abs(off))).child(painted(a, s, p, st, &src.shift(off)).w_full())
+                let top = if i > 1 { 10.0 } else { 0.0 };
+                row().w_full().pt(top).key(format!("h{}", src.abs(off))).child(painted(a, s, p, st, &src.shift(off)).w_full())
             }
             Kind::Para => {
                 let mut end = b.at.end;
@@ -163,9 +165,22 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
             }
             _ => el().w_full().py(6.0).child(widget(a, t, b, src)),
         };
+        let e = match arrows.iter().find(|x| x.0 == b.at.start) {
+            Some(&(at, shut)) => {
+                let (x, y) = if b.kind == Kind::Item { (b.indent as f32 * 7.0, (a.px() * a.set.leading - 18.0) / 2.0 + 1.0) } else { (0.0, if i > 1 { 18.0 } else { 8.0 }) };
+                e.hover_group().child(fold_arrow(a, &src.path, at, shut).absolute(x - 22.0, y))
+            }
+            None => e,
+        };
         c = c.child(e);
     }
     c
+}
+
+pub fn fold_arrow(a: &App, path: &Arc<str>, at: usize, shut: bool) -> El {
+    let p = path.clone();
+    let e = row().key(format!("fold{at}")).role("button").label(if shut { "Unfold" } else { "Fold" }).size(18.0, 18.0).radius(5.0).center().hover_fill(a.th.sunk).cursor(Cursor::Pointer).child(a.th.icm(if shut { "right" } else { "down" }, 12.0, a.th.faint)).on_press(move |s: &mut App| s.fold(&p, at));
+    if shut { e } else { e.group_opacity(0.0, 1.0) }
 }
 
 fn item(a: &App, t: &str, b: &Block, st: TextStyle, src: &Src) -> El {
