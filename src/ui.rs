@@ -18,6 +18,11 @@ const TITLE: rune::TextStyle = ts(36.0, 42.0, 600.0);
 pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     let th = &a.th;
     cx.foreground(th.text);
+    cx.focus_ring(2.0, 1.0, th.acc);
+    cx.web_focus();
+    cx.controls_preserve_focus_on_press();
+    cx.press_on_return();
+    cx.tab_into_view();
     let (w, h) = cx.window_size();
     let narrow = w < 720.0;
     a.narrow.set(narrow);
@@ -215,7 +220,7 @@ fn tree_row(a: &App, r: &Row) -> El {
             let on = matches!(a.view(), View::File(p) if **p == *r.path);
             let name = crate::pad::title(&path).to_string();
             let e = row().w_full().h(36.0).pl(pad + 18.0).pr(8.0).gap(11.0).radius(10.0).center_y().hover_fill(th.hover).child(th.ic(block::file_icon(&path), 18.0)).child(text(name.clone()).font(if on { UI.wt(600.0) } else { UI_R }).color(if on { th.text } else { th.mut_ }).truncate().grow(1.0));
-            return e.key(format!("tr:{path}")).role("treeitem").label(name).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| {
+            return e.key(format!("tr:{path}")).role("treeitem").focusable(true).label(name).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| {
                 let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
                 s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 })
             });
@@ -232,7 +237,7 @@ fn tree_row(a: &App, r: &Row) -> El {
             .on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: note_menu(&p3), sel: 0 }))
     };
     let (from, on_top) = (path.clone(), path.clone());
-    e.key(format!("tr:{path}")).role("treeitem").cursor(Cursor::Pointer).draggable(move |_: &App| Some(DragPayload::new(from.clone()))).on_payload_drop_as(move |s: &mut App, f: &String, _, tx: &mut Tx| {
+    e.key(format!("tr:{path}")).role("treeitem").focusable(true).cursor(Cursor::Pointer).draggable(move |_: &App| Some(DragPayload::new(from.clone()))).on_payload_drop_as(move |s: &mut App, f: &String, _, tx: &mut Tx| {
         if s.set.sort == "hand" && s.ix.get(&on_top).is_some() && dir(f) == drop_dir && s.ix.get(f).is_some() {
             s.arrange(f, &on_top, tx);
         } else if *f != drop_dir && !drop_dir.starts_with(&format!("{f}/")) && dir(f) != drop_dir {
@@ -600,7 +605,7 @@ pub fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { col().ml(-block::GUTTER).pl(block::GUTTER).hover_group().child(editor(a, cx, p)) };
     let wide = a.width() + 64.0;
     let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).children(crumb).child(body);
-    c = c.child(el().key(format!("tail:{p}")).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
+    c = c.child(el().key(format!("tail:{p}")).focusable(false).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
         if let Some(d) = s.docs.get_mut(&k4).filter(|d| d.mode != Mode::Read) {
             let n = d.edit.text.len();
             if !d.edit.text.is_empty() && !d.edit.text.ends_with('\n') && d.sheet.blocks.last().is_some_and(|b| b.rich()) {
