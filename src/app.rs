@@ -53,6 +53,8 @@ pub struct Settings {
     pub language: usize,
     pub theme: String,
     pub snippets: bool,
+    pub updates: bool,
+    pub checked: i64,
     pub ai: crate::ai::Config,
     pub vaults: HashMap<String, VaultSet>,
     pub win: Option<[f32; 2]>,
@@ -114,6 +116,8 @@ impl Default for Settings {
             language: 0,
             theme: String::new(),
             snippets: true,
+            updates: false,
+            checked: 0,
             ai: Default::default(),
             vaults: HashMap::new(),
             win: None,
@@ -290,6 +294,7 @@ pub struct FindBar {
 type Later = Box<dyn FnOnce(&mut App, &mut Tx)>;
 
 pub struct App {
+    pub release: Option<crate::update::Release>,
     pub timers: Vec<(f64, bool, Later)>,
     pub me: Option<AppHandle<App>>,
     pub tx: Sender<Cmd>,
@@ -548,6 +553,7 @@ impl App {
         let th = theme::light();
         let mut a = Self {
             timers: Vec::new(),
+            release: None,
             me: None,
             tx,
             root: None,
@@ -2509,6 +2515,7 @@ impl App {
             "encrypt" | "password" | "lock-now" | "decrypt" | "decrypt-now" | "empty-trash" | "purge-now" => lock::act(self, id, &me, tx),
             "export-html" | "export-pdf" | "export-docx" if self.is_sealed(&me) => self.say(tr("Remove the password before exporting this note"), tx),
             "export-html" => crate::more::export(self, &me, "html", tx),
+            "release-notes" | "release-open" => self.release(id, tx),
             "export-pdf" => crate::more::export(self, &me, "pdf", tx),
             "export-docx" => crate::more::export(self, &me, "docx", tx),
             "graph" => {

@@ -970,3 +970,9 @@ Could not publish. {}	No se pudo publicar. {}	Publication impossible. {}	Veröff
 Pick an empty folder, or one Mike published to before	Elige una carpeta vacía o una donde Mike ya publicó	Choisissez un dossier vide ou déjà publié par Mike	Leeren Ordner wählen oder einen, in den Mike schon veröffentlicht hat	खाली फ़ोल्डर चुनें, या वह जिसमें Mike पहले प्रकाशित कर चुका है
 "{}" is not a domain name	"{}" no es un nombre de dominio	« {} » n’est pas un nom de domaine	„{}“ ist kein Domainname	"{}" कोई डोमेन नाम नहीं है
 No note to publish. Add the property publish: true to a note	No hay notas que publicar. Añade la propiedad publish: true a una nota	Aucune note à publier. Ajoutez la propriété publish: true à une note	Keine Notiz zu veröffentlichen. Füge einer Notiz die Eigenschaft publish: true hinzu	प्रकाशित करने को कोई नोट नहीं। किसी नोट में publish: true गुण जोड़ें
+Mike {} is out	Ya está disponible Mike {}	Mike {} est disponible	Mike {} ist da	Mike {} आ गया है
+What is new	Novedades	Nouveautés	Neuigkeiten	नया क्या है
+Download	Descargar	Télécharger	Herunterladen	डाउनलोड करें
+New in Mike {}	Novedades de Mike {}	Nouveau dans Mike {}	Neu in Mike {}	Mike {} में नया
+Check for updates	Buscar actualizaciones	Rechercher les mises à jour	Nach Updates suchen	अपडेट जाँचें
+Once a day, asks GitHub for the newest version and sends nothing about you. Mike never replaces itself; you download it.	Una vez al día pregunta a GitHub por la versión más reciente, sin enviar nada sobre ti. Mike nunca se sustituye solo; tú lo descargas.	Une fois par jour, demande à GitHub la dernière version, sans rien envoyer sur vous. Mike ne se remplace jamais lui-même ; vous le téléchargez.	Fragt GitHub einmal am Tag nach der neuesten Version und sendet nichts über dich. Mike ersetzt sich nie selbst; du lädst es herunter.	दिन में एक बार GitHub से नया संस्करण पूछता है और आपके बारे में कुछ नहीं भेजता। Mike खुद को कभी नहीं बदलता; आप उसे डाउनलोड करते हैं।

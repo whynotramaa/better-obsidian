@@ -1373,6 +1373,13 @@ fn settings(a: &App) -> El {
             s.set.web = !s.set.web;
             s.cards.clear();
         })))
+        .child(setting(a, tr("Check for updates"), tr("Once a day, asks GitHub for the newest version and sends nothing about you. Mike never replaces itself; you download it."), switch(a, tr("Check for updates"), s.updates, |s| {
+            s.set.updates = !s.set.updates;
+            s.set.checked = 0;
+            if let Some(me) = &s.me {
+                me.update(App::check_update);
+            }
+        })))
         .child(sect(tr("Other apps")))
         .child(setting(a, tr("Local API"), a.api_error.as_deref().unwrap_or(tr("Programs on this computer that have the key can read and change your notes.")), switch(a, tr("Local API"), s.api, |s| {
             s.set.api = !s.set.api;
@@ -1644,12 +1651,16 @@ fn toast(a: &App) -> El {
     let Some((t, act)) = &a.toast else { return el() };
     let th = &a.th;
     let mut r = row().key("toast").role("status").label(t.clone()).max_w(560.0).min_h(44.0).pl(16.0).pr(8.0).py(7.0).gap(12.0).radius(12.0).center_y().fill(th.float).border(1.0, th.strong).child(text(t.clone()).font(UI_R).color(th.text).wrap().shrink());
-    if !act.is_empty() {
-        let id = act.clone();
-        r = r.child(button(a, "toast-go", tr("Open"), false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
+    let go = |key: &str, label: &str, id: String| {
+        button(a, key, label, false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
             s.toast = None;
             s.act(&id, tx);
-        }));
+        })
+    };
+    if act == "release-notes" {
+        r = r.child(go("toast-go", tr("What is new"), act.clone())).child(go("toast-get", tr("Download"), "release-open".into()));
+    } else if !act.is_empty() {
+        r = r.child(go("toast-go", tr("Open"), act.clone()));
     }
     r = r.child(icon_btn(a, "close", tr("Dismiss"), "toastx").on_press(|s: &mut App| s.toast = None));
     row().left_frac(0.0).right_frac(0.0).bottom_frac(0.03).justify_center().raise().child(r)

@@ -251,7 +251,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [x] 193. Linux
 - [ ] 194. macOS and Windows
 - [ ] 195. iPhone and Android
-- [ ] 196. Automatic updates (server)
+- [x] 196. Update checks, off by default, with a link to the download
 - [ ] 197. Works fully offline, with no account and no tracking
 - [ ] 198. Notes cannot run scripts, and the app cannot read outside the vault
 - [ ] 199. Full keyboard and screen reader use

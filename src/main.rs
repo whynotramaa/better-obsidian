@@ -46,6 +46,7 @@ mod sync;
 mod tex;
 mod theme;
 mod ui;
+mod update;
 mod vault;
 mod vim;
 mod web;
@@ -77,7 +78,8 @@ fn setup(a: &mut App, w: Waker) {
     a.media.waker = Some(w.clone());
     a.images = Some(ImageCache::new(w));
     if let Some(h) = a.me.clone() {
-        remind::listen(h);
+        remind::listen(h.clone());
+        update::watch(h);
     }
     let arg = std::env::args().skip(1).take_while(|x| !x.starts_with("--")).map(PathBuf::from).find(|p| p.is_dir());
     let last = a.set.recents.iter().find(|p| p.is_dir()).cloned();
