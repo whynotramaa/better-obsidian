@@ -575,6 +575,34 @@ pub fn move_block(e: &mut TextEdit, up: bool) {
     }
 }
 
+pub fn colour(e: &mut TextEdit, back: bool, to: Option<&str>) {
+    let (open, shut) = if back { ("<mark style=\"background:", "</mark>") } else { ("<span style=\"color:", "</span>") };
+    let (mut a, mut b) = e.range();
+    b = a + e.text[a..b].trim_end().len();
+    e.set_selection(a, b);
+    if e.text[a..b].starts_with(open) && e.text[a..b].ends_with(shut) {
+        a += e.text[a..b].find('>').map_or(0, |i| i + 1);
+        b -= shut.len();
+    }
+    let mut inner = e.text[a..b].to_string();
+    let lead = e.text[..a].rfind(open).filter(|&i| e.text[i..a].find('>') == Some(a - i - 1) && e.text[b..].starts_with(shut));
+    let r = lead.map_or(e.range().0..e.range().1, |i| i..b + shut.len());
+    if lead.is_none() && inner.is_empty() && to.is_none() {
+        return;
+    }
+    let start = match to {
+        Some(c) => {
+            let tag = format!("{open}{c}\">");
+            inner = format!("{tag}{inner}{shut}");
+            r.start + tag.len()
+        }
+        None => r.start,
+    };
+    let len = b - a;
+    put(e, r, &inner, start);
+    e.set_selection(start, start + len);
+}
+
 pub fn next_state(s: u8) -> u8 {
     if matches!(s, b'x' | b'X') { b' ' } else { b'x' }
 }
@@ -722,5 +750,22 @@ mod tests {
         let mut fold = None;
         let shown: Vec<&str> = md::blocks(t, 0).iter().filter(|b| !tucked(&mut fold, b, &[at("# A"), at("- p")])).map(|b| t[b.at.clone()].trim()).filter(|s| !s.is_empty()).collect();
         assert_eq!(shown, ["# A", "# C", "- p", "- r"]);
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use rune::TextEdit;
+
+    #[test]
+    fn a_new_colour_replaces_the_old_one_and_none_removes_it() {
+        let mut e = TextEdit::new("a word here");
+        e.set_selection(2, 7);
+        super::colour(&mut e, false, Some("red"));
+        assert_eq!(e.text, "a <span style=\"color:red\">word</span> here");
+        super::colour(&mut e, false, Some("blue"));
+        assert_eq!(e.text, "a <span style=\"color:blue\">word</span> here");
+        super::colour(&mut e, false, None);
+        assert_eq!((e.text.as_str(), e.selected()), ("a word here", "word"));
     }
 }

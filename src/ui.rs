@@ -727,7 +727,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             if crate::layout::popped(tx) {
                 return;
             }
-            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("highlight", "Text colour", "tint:text"), mi("highlight", "Background colour", "tint:back"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
             if s.set.ai.provider != crate::ai::Provider::Off {
                 items.extend([mi("p-bulb", "Summarise", "ai-summarise"), mi("p-bulb", "Rewrite", "ai-rewrite"), mi("p-bulb", "Translate", "ai-translate")]);
             }
@@ -1666,6 +1666,18 @@ fn menu(a: &App) -> El {
     el().absolute(0.0, 0.0).w_full().h_full().raise().child(el().key("menuscrim").absolute(0.0, 0.0).w_full().h_full().on_press(|s: &mut App| s.menu = None)).child(b.child(l))
 }
 
+fn swatches(a: &App, clear: &str, now: Option<&str>, f: impl Fn(&mut App, Option<&'static str>, &mut Tx) + Clone + 'static) -> El {
+    let mut g = row().w_full().gap(8.0).flex_wrap();
+    for c in crate::theme::LABELS {
+        let (bg, fg) = a.th.label(c);
+        let on = now == Some(c);
+        let f = f.clone();
+        g = g.child(el().key(format!("col-{c}")).role("button").label(cap(c)).help(cap(c)).checked(on).size(40.0, 40.0).radius(12.0).center().fill(bg).border(1.0, if on { fg } else { bg }).cursor(Cursor::Pointer).child(el().size(14.0, 14.0).radius(7.0).fill(fg)).on_press(move |s: &mut App, tx: &mut Tx| f(s, Some(c), tx)));
+    }
+    let none = button(a, "nocolour", clear, false).on_press(move |s: &mut App, tx: &mut Tx| f(s, None, tx));
+    col().w_full().gap(14.0).child(g).child(row().w_full().child(spacer()).child(none))
+}
+
 fn toast(a: &App) -> El {
     let Some((t, act)) = &a.toast else { return el() };
     let th = &a.th;
@@ -1849,16 +1861,14 @@ fn ask(a: &App, w: f32, h: f32) -> El {
         }
         Ask::Colour { key } => {
             let now = a.set.vaults.get(&a.vkey()).and_then(|v| v.colours.get(key)).cloned();
-            let mut g = row().w_full().gap(8.0).flex_wrap();
-            for c in crate::theme::LABELS {
-                let (bg, fg) = th.label(c);
-                let on = now.as_deref() == Some(c);
-                let k = key.clone();
-                g = g.child(el().key(format!("col-{c}")).role("button").label(cap(c)).help(cap(c)).checked(on).size(40.0, 40.0).radius(12.0).center().fill(bg).border(1.0, if on { fg } else { bg }).cursor(Cursor::Pointer).child(el().size(14.0, 14.0).radius(7.0).fill(fg)).on_press(move |s: &mut App, tx: &mut Tx| s.set_colour(&k, Some(c), tx)));
-            }
             let k = key.clone();
-            let none = button(a, "nocolour", "No colour", false).on_press(move |s: &mut App, tx: &mut Tx| s.set_colour(&k, None, tx));
-            overlay(a, w, h, 420.0, top, pad(col()).child(title(&format!("Colour of \"{key}\""))).child(g).child(row().w_full().child(spacer()).child(none)), close)
+            let body = swatches(a, "No colour", now.as_deref(), move |s, c, tx| s.set_colour(&k, c, tx));
+            overlay(a, w, h, 420.0, top, pad(col()).child(title(&format!("Colour of \"{key}\""))).child(body), close)
+        }
+        Ask::Tint { back } => {
+            let back = *back;
+            let body = swatches(a, "None", None, move |s, c, tx| s.tint(back, c, tx));
+            overlay(a, w, h, 420.0, top, pad(col()).child(title(if back { "Background colour" } else { "Text colour" })).child(body), close)
         }
         Ask::Zoom { src, k, pan, .. } => {
             let (s, s2) = (src.clone(), src.clone());

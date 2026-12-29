@@ -242,6 +242,7 @@ pub enum Ask {
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
     Colour { key: String },
+    Tint { back: bool },
     Face { path: Arc<str> },
     Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
@@ -494,6 +495,8 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("italic", "Italic", "italic", "ctrl+i"),
     ("strike", "Strikethrough", "strike", "ctrl+shift+x"),
     ("highlight", "Highlight", "highlight", "ctrl+shift+h"),
+    ("tint:text", "Text colour", "highlight", ""),
+    ("tint:back", "Background colour", "highlight", ""),
     ("inline-code", "Inline code", "inline-code", "ctrl+`"),
     ("link", "Make a link", "link", "ctrl+k"),
     ("tick", "Tick or untick task", "tick", "ctrl+enter"),
@@ -520,6 +523,8 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("database", "Database", "```base\nviews:\n  - type: table\n    name: Table\n@```\n", "text"),
     ("columns", "Columns", "> [!columns]\n> Left@\n> ---\n> Right\n", "text"),
     ("math", "Math", "$$\n@\n$$", "text"),
+    ("colour", "Text colour", "", "tint:text"),
+    ("background", "Background colour", "", "tint:back"),
     ("image", "Image or file", "", "image"),
     ("link", "Link to a note", "[[", "text"),
     ("webcard", "Web card", "```card\n@\n```", "text"),
@@ -1691,6 +1696,7 @@ impl App {
                 }
             }
             "template" => self.act("template", tx),
+            x if x.starts_with("tint:") => self.act(x, tx),
             "remind" => self.act("remind", tx),
             "record" => self.act("record", tx),
             "image" => self.pick_file(tx),
@@ -2558,8 +2564,7 @@ impl App {
             "strike" => self.wrap("~~", "~~", tx),
             "highlight" => self.wrap("==", "==", tx),
             "inline-code" => self.wrap("`", "`", tx),
-            "color" => self.wrap(&format!("<span style=\"color:{arg}\">"), "</span>", tx),
-            "back-color" => self.wrap(&format!("<mark style=\"background:{arg}\">"), "</mark>", tx),
+            "tint" => self.ask = Some(Ask::Tint { back: arg == "back" }),
             "link" => self.wrap("[[", "]]", tx),
             "turn" => self.edit(tx, |e| editor::turn(e, arg)),
             "tick" => self.edit(tx, |e| {
@@ -3314,6 +3319,11 @@ impl App {
                 }
             }
         });
+    }
+
+    pub fn tint(&mut self, back: bool, to: Option<&str>, tx: &mut Tx) {
+        self.ask = None;
+        self.edit(tx, |e| editor::colour(e, back, to));
     }
 
     pub fn set_colour(&mut self, key: &str, colour: Option<&str>, tx: &mut Tx) {
