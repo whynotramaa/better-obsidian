@@ -6,6 +6,7 @@ use std::time::Duration;
 use rune::media::{PlayerState, RecordFormat, Recorder, RecorderState};
 use rune::{Cursor, Drag, El, Phase, Player, SurfaceFit, Tx, Waker, col, el, row, text};
 
+use crate::lang::{tr, trf};
 use crate::app::App;
 use crate::block::icon_btn;
 use crate::theme::{SMALL, SMALL_M, UI};
@@ -91,12 +92,12 @@ pub fn embed(a: &App, f: &str) -> El {
     let mut head = row().w_full().h(24.0).gap(8.0).center_y().child(th.ic(if video { "video" } else { "audio" }, 16.0)).child(text(name).font(SMALL_M).color(th.mut_).truncate().grow(1.0));
     if !a.set.ai.whisper.trim().is_empty() {
         let f = f.to_string();
-        head = head.child(button(a, &format!("words:{f}"), "Write out the words", false).h(24.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("ai-words:{f}"), tx)));
+        head = head.child(button(a, &format!("words:{f}"), tr("Write out the words"), false).h(24.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("ai-words:{f}"), tx)));
     }
     c = c.child(head);
     if let PlayerState::Failed(why) = p.state() {
         let f = f.to_string();
-        return c.child(text(format!("This file cannot be played here. {why}")).font(SMALL).color(th.mut_).wrap()).child(row().child(button(a, &format!("ext:{f}"), "Open in its app", false).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{f}"), tx))));
+        return c.child(text(trf("This file cannot be played here. {}", &[&why])).font(SMALL).color(th.mut_).wrap()).child(row().child(button(a, &format!("ext:{f}"), tr("Open in its app"), false).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{f}"), tx))));
     }
     if video {
         let h = p.natural_size().filter(|s| s.0 > 0).map_or(320.0, |(w, h)| (a.set.width * h as f32 / w as f32).min(440.0));
@@ -109,7 +110,7 @@ pub fn embed(a: &App, f: &str) -> El {
     let track = el()
         .key(format!("seek:{f}"))
         .role("slider")
-        .label("Seek")
+        .label(tr("Seek"))
         .grow(1.0)
         .h(24.0)
         .cursor(Cursor::Pointer)
@@ -129,7 +130,7 @@ pub fn embed(a: &App, f: &str) -> El {
             .h(32.0)
             .gap(10.0)
             .center_y()
-            .child(icon_btn(a, if playing { "pause" } else { "play" }, if playing { "Pause" } else { "Play" }, &format!("play:{f}")).on_press(move |s: &mut App| toggle(s, &f1)))
+            .child(icon_btn(a, if playing { "pause" } else { "play" }, if playing { tr("Pause") } else { tr("Play") }, &format!("play:{f}")).on_press(move |s: &mut App| toggle(s, &f1)))
             .child(track)
             .child(text(format!("{} / {}", clock(now), clock(all))).font(SMALL).color(th.mut_).min_w(82.0)),
     )
@@ -139,10 +140,10 @@ pub fn record(a: &mut App, tx: &mut Tx) {
     if a.media.rec.is_some() {
         return finish(a, true, tx);
     }
-    let Some(note) = a.note_path().map(|p| p.to_string()).filter(|_| a.root.is_some()) else { return a.say("Open a note to record into", tx) };
+    let Some(note) = a.note_path().map(|p| p.to_string()).filter(|_| a.root.is_some()) else { return a.say(tr("Open a note to record into"), tx) };
     let dir = crate::vault::data_dir().join("recordings");
     if let Err(e) = std::fs::create_dir_all(&dir) {
-        return a.say(format!("Could not start recording. {e}"), tx);
+        return a.say(trf("Could not start recording. {}", &[&e]), tx);
     }
     let file = dir.join(format!("Recording {}.wav", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H.%M.%S")));
     let mic = Recorder::to_file(&file).format(RecordFormat::Wav).private_file(true);
@@ -163,7 +164,7 @@ pub fn finish(a: &mut App, keep: bool, tx: &mut Tx) {
         let done = done.map(|_| ());
         me.update(move |a, tx| match done {
             Ok(()) => a.take_recording(&note, file, tx),
-            Err(e) => a.say(format!("Could not save the recording. {e}"), tx),
+            Err(e) => a.say(trf("Could not save the recording. {}", &[&e]), tx),
         });
     });
     let _ = tx;
@@ -173,15 +174,15 @@ pub fn bar(a: &App, w: f32, h: f32) -> El {
     let Some(rec) = &a.media.rec else { return el() };
     let th = &a.th;
     let failed = match rec.mic.state() {
-        RecorderState::Failed(_) | RecorderState::Interrupted(_) => Some(rec.mic.error().map_or_else(|| "The microphone could not be opened".into(), |e| e.to_string())),
+        RecorderState::Failed(_) | RecorderState::Interrupted(_) => Some(rec.mic.error().map_or_else(|| tr("The microphone could not be opened").into(), |e| e.to_string())),
         _ => None,
     };
-    let status = failed.clone().unwrap_or_else(|| format!("Recording {}", clock(rec.mic.elapsed())));
+    let status = failed.clone().unwrap_or_else(|| trf("Recording {}", &[&clock(rec.mic.elapsed())]));
     let mut r = row().absolute((w - 340.0) / 2.0, h - 84.0).w(340.0).raise().h(52.0).px(14.0).gap(10.0).radius(14.0).fill(th.float).border(1.0, th.strong).center_y().child(th.ic("record", 18.0)).child(text(status).font(UI).color(th.text).grow(1.0).truncate());
     if failed.is_none() {
-        r = r.child(button(a, "rec-stop", "Stop", true).on_press(|s: &mut App, tx: &mut Tx| finish(s, true, tx)));
+        r = r.child(button(a, "rec-stop", tr("Stop"), true).on_press(|s: &mut App, tx: &mut Tx| finish(s, true, tx)));
     }
-    r = r.child(button(a, "rec-cancel", if failed.is_some() { "Close" } else { "Discard" }, false).on_press(|s: &mut App, tx: &mut Tx| finish(s, false, tx)));
+    r = r.child(button(a, "rec-cancel", if failed.is_some() { tr("Close") } else { tr("Discard") }, false).on_press(|s: &mut App, tx: &mut Tx| finish(s, false, tx)));
     r
 }
 

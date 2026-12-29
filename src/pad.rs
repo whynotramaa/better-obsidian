@@ -4,6 +4,7 @@ use std::rc::Rc;
 use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, SurfaceFit, TextEdit, Tx, col, el, row, text, text_input};
 use serde_json::{Value, json};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Menu, View, chord, mi};
 use crate::block::{self, Src, blocks, note_icon};
 use crate::note::{Hit, join, stem};
@@ -53,7 +54,7 @@ pub struct Pad {
 }
 
 const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
-const TINTS: [(&str, &str, &str, &str); 6] = [("Red", "1", "#e03131", "#ffc9c9"), ("Orange", "2", "#f08c00", "#ffec99"), ("Yellow", "3", "#e8b004", "#fff3bf"), ("Green", "4", "#2f9e44", "#b2f2bb"), ("Teal", "5", "#0c8599", "#99e9f2"), ("Violet", "6", "#6741d9", "#d0bfff")];
+pub const TINTS: [(&str, &str, &str, &str); 6] = [("Red", "1", "#e03131", "#ffc9c9"), ("Orange", "2", "#f08c00", "#ffec99"), ("Yellow", "3", "#e8b004", "#fff3bf"), ("Green", "4", "#2f9e44", "#b2f2bb"), ("Teal", "5", "#0c8599", "#99e9f2"), ("Violet", "6", "#6741d9", "#d0bfff")];
 
 pub fn is_pad(p: &str) -> bool {
     p.ends_with(".canvas") || p.ends_with(".excalidraw") || p.ends_with(".excalidraw.md")
@@ -578,7 +579,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
                 let fs = f(e, "fontSize").max(4.0) * z;
                 let st = ts(fs, fs * e["lineHeight"].as_f64().unwrap_or(1.25) as f32, 400.0).family(a.note_family());
                 let c = match editing(i) {
-                    Some(x) => text_input(x, st).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label("Text").return_inserts_newline(true).color(line).absolute(b[0], b[1]).w(b[2].max(220.0)).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
+                    Some(x) => text_input(x, st).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label(tr("Text")).return_inserts_newline(true).color(line).absolute(b[0], b[1]).w(b[2].max(220.0)).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
                     None => {
                         let t = text(s(e, "text").to_string()).font(st).color(line);
                         let t = if s(e, "textAlign") == "center" { t.align(rune::Align::Center).w(b[2] + fs) } else { t.w(b[2] + fs * 4.0) };
@@ -636,7 +637,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
             if s(n, "type") == "group" {
                 out.push(base.fill(c.map_or(th.sunk, |c| c.1).alpha(0.4)).inert());
                 let l = match editing(i) {
-                    Some(x) => text_input(x, UI).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label("Group name").single_line().color(th.text).w(220.0).h(24.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
+                    Some(x) => text_input(x, UI).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label(tr("Group name")).single_line().color(th.text).w(220.0).h(24.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1)),
                     None => text(s(n, "label").to_string()).font(UI).color(c.map_or(th.mut_, |c| c.0)).truncate().inert(),
                 };
                 out.push(l.absolute(b[0] + 4.0, b[1] - 26.0));
@@ -649,7 +650,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
             let small = SMALL_M.wt(500.0);
             cards.push(match s(n, "type") {
                 "text" => match editing(i) {
-                    Some(x) => base.px(p).py(p * 0.7).child(text_input(x, st).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label("Card text").return_inserts_newline(true).color(th.text).w_full().grow(1.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1))),
+                    Some(x) => base.px(p).py(p * 0.7).child(text_input(x, st).key("padedit").on_input_key(|s: &mut App, ev, _| { let go = ev.key == Key::Escape; if go { done(s) } go }).label(tr("Card text")).return_inserts_newline(true).color(th.text).w_full().grow(1.0).on_edit_opt(|s: &mut App| s.pad.as_mut().and_then(|p| p.edit.as_mut()).map(|e| &mut e.1))),
                     None => base.px(p).py(p * 0.7).child(inner(s(n, "text"), path, 0)).inert(),
                 },
                 "file" => {
@@ -669,7 +670,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
                             }
                             (block::file_icon(p).to_string(), title(p).to_string(), el())
                         }
-                        None => ("warning".into(), format!("{} is missing", stem(id)), el()),
+                        None => ("warning".into(), trf("{} is missing", &[&stem(id)]), el()),
                     };
                     base.px(p).py(p * 0.6).gap(p * 0.4).child(row().w_full().gap(8.0 * z).center_y().child(note_icon(a, &icon, (17.0 * z).max(8.0))).child(text(name).font(ts((15.0 * z).max(7.0), (22.0 * z).max(9.0), 600.0)).color(th.text).truncate())).child(body).inert()
                 }
@@ -711,11 +712,11 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
 pub fn page(a: &App, p: &str) -> El {
     let th = &a.th;
     let Some(x) = a.pad.as_ref().filter(|x| x.path == p) else {
-        return el().w_full().grow(1.0).center().child(col().center().gap(10.0).child(th.ic("warning", 32.0)).child(text(format!("Mike can't read {}. Nothing in it was changed.", title(p))).font(UI).color(th.mut_)));
+        return el().w_full().grow(1.0).center().child(col().center().gap(10.0).child(th.ic("warning", 32.0)).child(text(trf("Mike can't read {}. Nothing in it was changed.", &[&title(p)])).font(UI).color(th.mut_)));
     };
     let mut b = el().key(format!("pad:{p}")).absolute(0.0, 0.0).w_full().h_full().clip_rounded(0.0).cursor(if x.tool == Tool::Pick { Cursor::Default } else { Cursor::Crosshair }).children(layer(a, p, &x.doc, x.art, x.pan, x.zoom, x.size, Some(x)));
     if x.items().is_empty() {
-        b = b.child(el().absolute(0.0, 0.0).w_full().h_full().center().inert().child(text(if x.art { "Pick a shape below and drag to draw it" } else { "Double-click to add a card, or drag notes in from the sidebar" }).font(UI).color(th.faint)));
+        b = b.child(el().absolute(0.0, 0.0).w_full().h_full().center().inert().child(text(if x.art { tr("Pick a shape below and drag to draw it") } else { tr("Double-click to add a card, or drag notes in from the sidebar") }).font(UI).color(th.faint)));
     }
     let b = b
         .on_layout(|s: &mut App, r| {
@@ -752,19 +753,19 @@ fn bar(a: &App, x: &Pad) -> El {
     let mut r = row().h(46.0).px(6.0).gap(2.0).radius(14.0).fill(th.float).border(1.0, th.strong).center_y();
     if !x.locked {
         if x.art {
-            for (icon, label, op, t) in [("select", "Select", "pick", Tool::Pick), ("rect", "Rectangle", "rect", Tool::Rect), ("oval", "Ellipse", "oval", Tool::Oval), ("diamond", "Diamond", "diamond", Tool::Diamond), ("arrow", "Arrow", "arrow", Tool::Arrow), ("line", "Line", "line", Tool::Line), ("pen", "Pen", "pen", Tool::Pen), ("text", "Text", "text", Tool::Text)] {
+            for (icon, label, op, t) in [("select", tr("Select"), "pick", Tool::Pick), ("rect", tr("Rectangle"), "rect", Tool::Rect), ("oval", tr("Ellipse"), "oval", Tool::Oval), ("diamond", tr("Diamond"), "diamond", Tool::Diamond), ("arrow", tr("Arrow"), "arrow", Tool::Arrow), ("line", tr("Line"), "line", Tool::Line), ("pen", tr("Pen"), "pen", Tool::Pen), ("text", tr("Text"), "text", Tool::Text)] {
                 let e = b(icon, label, op);
                 r = r.child(if x.tool == t { e.fill(th.sel) } else { e });
             }
         } else {
-            r = r.child(b("card", "Add a card", "card")).child(b("note", "Add a note", "note")).child(b("link", "Add a web link", "link")).child(b("group", "Add a group", "group"));
+            r = r.child(b("card", tr("Add a card"), "card")).child(b("note", tr("Add a note"), "note")).child(b("link", tr("Add a web link"), "link")).child(b("group", tr("Add a group"), "group"));
         }
         if !x.sel.is_empty() {
-            r = r.child(line()).child(b("color", "Color", "colors")).child(b("delete", "Delete", "delete"));
+            r = r.child(line()).child(b("color", tr("Color"), "colors")).child(b("delete", tr("Delete"), "delete"));
         }
         r = r.child(line());
     }
-    r.child(b("minus", "Zoom out", "out")).child(row().key("pad-pct").role("button").label("Actual size").w(48.0).h(32.0).radius(9.0).center().cursor(Cursor::Pointer).hover_fill(th.hover).child(text(format!("{}%", (x.zoom * 100.0).round())).font(SMALL_M).color(th.mut_)).on_press(|s: &mut App, tx: &mut Tx| act(s, "one", tx))).child(b("plus", "Zoom in", "in")).child(b("fit", "Fit everything", "fit"))
+    r.child(b("minus", tr("Zoom out"), "out")).child(row().key("pad-pct").role("button").label(tr("Actual size")).w(48.0).h(32.0).radius(9.0).center().cursor(Cursor::Pointer).hover_fill(th.hover).child(text(format!("{}%", (x.zoom * 100.0).round())).font(SMALL_M).color(th.mut_)).on_press(|s: &mut App, tx: &mut Tx| act(s, "one", tx))).child(b("plus", tr("Zoom in"), "in")).child(b("fit", tr("Fit everything"), "fit"))
 }
 
 fn drag(a: &mut App, d: &mut rune::Drag, tx: &mut Tx) {
@@ -1087,8 +1088,8 @@ pub fn act(a: &mut App, op: &str, tx: &mut Tx) {
         "one" => x.zoom_at(c[0], c[1], 1.0 / x.zoom),
         "fit" => x.fit_all(),
         "card" => open(a, None, mid, tx),
-        "note" => a.input("Add a note", "Name of the note", "", "pad:note", tx),
-        "link" => a.input("Add a web link", "Address", "https://", "pad:link", tx),
+        "note" => a.input(tr("Add a note"), tr("Name of the note"), "", "pad:note", tx),
+        "link" => a.input(tr("Add a web link"), tr("Address"), "https://", "pad:link", tx),
         "group" => {
             x.mark();
             let b = x.sel.iter().map(|i| bounds(&x.items()[*i])).reduce(|a, b| {
@@ -1096,7 +1097,7 @@ pub fn act(a: &mut App, op: &str, tx: &mut Tx) {
                 [l, t, (a[0] + a[2]).max(b[0] + b[2]) - l, (a[1] + a[3]).max(b[1] + b[3]) - t]
             });
             let b = b.map_or([mid[0] - 220.0, mid[1] - 150.0, 440.0, 300.0], |b| [b[0] - 24.0, b[1] - 24.0, b[2] + 48.0, b[3] + 48.0]);
-            x.list().insert(0, json!({"id": id(), "type": "group", "label": "Group", "x": b[0].round(), "y": b[1].round(), "width": b[2].round(), "height": b[3].round()}));
+            x.list().insert(0, json!({"id": id(), "type": "group", "label": tr("Group"), "x": b[0].round(), "y": b[1].round(), "width": b[2].round(), "height": b[3].round()}));
             x.sel = vec![0];
             save(a);
         }
@@ -1106,10 +1107,10 @@ pub fn act(a: &mut App, op: &str, tx: &mut Tx) {
         }
         "colors" => {
             let art = x.art;
-            let mut v = vec![mi("", "Default", "pad:color:")];
-            v.extend(TINTS.iter().map(|t| mi("", t.0, format!("pad:color:{}", t.1))));
+            let mut v = vec![mi("", tr("Default"), "pad:color:")];
+            v.extend(TINTS.iter().map(|t| mi("", tr(t.0), format!("pad:color:{}", t.1))));
             if art {
-                v.push(mi("", "Fill or no fill", "pad:fill"));
+                v.push(mi("", tr("Fill or no fill"), "pad:fill"));
             }
             a.menu = Some(Menu { key: Some("pad-colors".into()), at: [0.0; 4], items: v, sel: 0 });
         }
@@ -1154,7 +1155,7 @@ pub fn answer(a: &mut App, op: &str, v: &str, tx: &mut Tx) {
             let p = match a.ix.find("", v, false) {
                 Some(Hit::Note(i)) => a.ix.notes[i as usize].path.to_string(),
                 Some(Hit::File(i)) => a.ix.files[i as usize].to_string(),
-                None => return a.say(format!("There is no note called {v}"), tx),
+                None => return a.say(trf("There is no note called {}", &[&v]), tx),
             };
             file(a, p, None, tx);
         }
@@ -1165,7 +1166,7 @@ pub fn answer(a: &mut App, op: &str, v: &str, tx: &mut Tx) {
             x.add(json!({"type": "link", "url": v, "x": (p[0] - 180.0).round(), "y": (p[1] - 30.0).round(), "width": 360, "height": 60}));
             save(a);
         }
-        _ => a.say("That is not a web address", tx),
+        _ => a.say(tr("That is not a web address"), tx),
     }
 }
 
@@ -1226,8 +1227,8 @@ pub fn embed(a: &App, p: &str) -> El {
     let q = p.to_string();
     let go = move |s: &mut App, tx: &mut Tx| s.open(if q.ends_with(".md") { View::Note(q.clone()) } else { View::File(q.clone()) }, false, tx);
     let head = row().gap(8.0).h(30.0).px(12.0).center_y().child(th.ic(if art { "drawing" } else { "canvas" }, 16.0)).child(text(title(p).to_string()).font(SMALL_M).color(th.mut_));
-    let mut c = col().key(format!("pe{:x}", hash(p))).role("link").label(format!("Open {}", title(p))).w_full().radius(14.0).border(1.0, th.line).clip_rounded(14.0).cursor(Cursor::Pointer).on_press(go).child(head);
-    let Some(doc) = doc else { return c.child(text("This drawing could not be read.").font(SMALL).color(th.faint).px(12.0).pb(12.0)) };
+    let mut c = col().key(format!("pe{:x}", hash(p))).role("link").label(trf("Open {}", &[&title(p)])).w_full().radius(14.0).border(1.0, th.line).clip_rounded(14.0).cursor(Cursor::Pointer).on_press(go).child(head);
+    let Some(doc) = doc else { return c.child(text(tr("This drawing could not be read.")).font(SMALL).color(th.faint).px(12.0).pb(12.0)) };
     let w = a.width() - 2.0;
     if let Some(b) = extent(doc[if art { "elements" } else { "nodes" }].as_array().map_or(&[], Vec::as_slice)) {
         let z = ((w - 48.0) / b[2].max(1.0)).min(400.0 / b[3].max(1.0)).min(1.0);

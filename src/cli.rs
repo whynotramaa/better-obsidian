@@ -25,6 +25,8 @@ mike append NOTE TEXT         Add text to the end of a note
 mike write NOTE TEXT          Replace the text of a note
 mike import PATH              Bring in notes from Notion, Evernote, Keep, Bear or files
 mike export NOTE FILE         Save a note as .pdf, .docx or .html
+mike publish FOLDER [VAULT]   Make a website from notes with publish: true
+                              --only DIR takes a folder of notes, --domain NAME writes CNAME
 mike clip ADDRESS             Save a web page as a note
 mike mcp [--write]            Let AI tools read the vault over MCP, and change it with --write
 mike serve [--port NUMBER]    Run the local API for other apps
@@ -155,11 +157,20 @@ fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
     Some(args.remove(i))
 }
 
+fn publish(out: &str, root: PathBuf, only: &str, domain: &str) -> Result<(), String> {
+    let store = Store::open(root.clone())?;
+    let n = crate::publish::publish(&store.ix, &root, Path::new(out), only.trim_end_matches('/'), domain).map_err(|e| e.to_string())?;
+    println!("Published {n} notes to {out}");
+    Ok(())
+}
+
 pub fn run(args: &[String]) -> Option<i32> {
     let mut args = args.to_vec();
     let root = flag(&mut args, "--vault").map_or_else(|| ".".into(), PathBuf::from);
     let writes = args.iter().position(|a| a == "--write").map(|i| args.remove(i)).is_some();
     let port = flag(&mut args, "--port").and_then(|p| p.parse().ok()).unwrap_or(server::PORT);
+    let only = flag(&mut args, "--only").unwrap_or_default();
+    let domain = flag(&mut args, "--domain").unwrap_or_default();
     let (name, rest) = args.split_first()?;
     let done = match name.as_str() {
         "help" | "--help" | "-h" => {
@@ -167,6 +178,11 @@ pub fn run(args: &[String]) -> Option<i32> {
             Ok(())
         }
         "serve" => serve(root, port),
+        "publish" => match rest {
+            [out] => publish(out, root, &only, &domain),
+            [out, vault] => publish(out, vault.into(), &only, &domain),
+            _ => Err("Say which folder the website goes into".into()),
+        },
         "import" => match rest {
             [from] => Store::open(root).and_then(|mut s| s.import(Path::new(from))),
             _ => Err("Say which file or folder to import".into()),

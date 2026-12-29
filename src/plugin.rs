@@ -10,6 +10,7 @@ use rune::Tx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::lang::{tr, trf};
 use crate::api::{self, Write};
 use crate::app::{App, Ask, Menu, PALETTE, mi};
 use crate::note::Index;
@@ -121,10 +122,10 @@ impl App {
             names.sort();
             me.update(move |a: &mut App, tx| {
                 if let Err(e) = made {
-                    return a.say(format!("The plugins folder could not be made. {e}"), tx);
+                    return a.say(trf("The plugins folder could not be made. {}", &[&e]), tx);
                 }
                 let mut items: Vec<_> = names.iter().map(|n| mi("commands", n, format!("plugin-run:{n}"))).collect();
-                items.push(mi("reveal", "Open plugins folder", "plugin-folder"));
+                items.push(mi("reveal", tr("Open plugins folder"), "plugin-folder"));
                 a.menu = Some(Menu { key: Some(PALETTE.into()), at: [0.0; 4], items, sel: 0 });
             });
         });
@@ -145,17 +146,16 @@ impl App {
                 Ok((run(&src, ix, &current, grant)?, grant))
             });
             me.update(move |a: &mut App, tx| match done {
-                Err(e) => a.say(format!("{name} stopped. {e}"), tx),
+                Err(e) => a.say(trf("{} stopped. {}", &[&name, &e]), tx),
                 Ok((out, mut grant)) => match out.need {
                     Some(need) => {
-                        let verb = if need == Need::Read { "read" } else { "change" };
                         match need {
                             Need::Read => grant.read = true,
                             Need::Write => grant.write = true,
                         }
-                        let body = "It can reach every note that is not locked. It cannot use the internet or files outside your notes.".to_string();
+                        let body = tr("It can reach every note that is not locked. It cannot use the internet or files outside your notes.").to_string();
                         a.asking = Some((name.clone(), grant));
-                        a.ask = Some(Ask::Sure { title: format!("Let {name} {verb} your notes?"), body, yes: "Allow".into(), act: "plugin-allow".into() });
+                        a.ask = Some(Ask::Sure { title: trf(if need == Need::Read { "Let {} read your notes?" } else { "Let {} change your notes?" }, &[&name]), body, yes: tr("Allow").into(), act: "plugin-allow".into() });
                     }
                     None => {
                         for w in out.writes {

@@ -5,6 +5,7 @@ use jiff::tz::TimeZone;
 use jiff::{Span, ZonedDateTime};
 use rune::{Cursor, El, ScrollSpec, Tx, col, el, row, text};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask, View};
 use crate::md;
 use crate::note::{Note, Val};
@@ -45,7 +46,7 @@ pub fn mark(at: DateTime) -> String {
 
 pub fn label(at: DateTime) -> String {
     let year = if at.year() == ZonedDateTime::now().year() { "" } else { " %Y" };
-    at.strftime(&format!("%-d %b{year} %H:%M")).to_string()
+    crate::lang::date(&at.strftime(&format!("%-d %b{year} %H:%M")).to_string())
 }
 
 pub fn set_line(line: &str, at: DateTime) -> String {
@@ -199,7 +200,7 @@ fn announce(a: &mut App, due: &[&Reminder], start: bool, tx: &mut Tx) {
         a.ask = Some(Ask::Missed(lines));
     } else {
         let (path, what, _) = &lines[0];
-        a.say_with(format!("Reminder: {what}"), &format!("open:{path}"), tx);
+        a.say_with(trf("Reminder: {}", &[&what]), &format!("open:{path}"), tx);
     }
 }
 
@@ -216,7 +217,7 @@ pub fn listen(handle: rune::AppHandle<App>) {
 }
 
 pub fn set(a: &mut App, path: &str, phrase: &str, tx: &mut Tx) {
-    let Some(at) = when(phrase, ZonedDateTime::now().datetime()).or_else(|| stamp(phrase)) else { return a.say("Try a time like tomorrow 9am or 2026-12-30 09:00", tx) };
+    let Some(at) = when(phrase, ZonedDateTime::now().datetime()).or_else(|| stamp(phrase)) else { return a.say(tr("Try a time like tomorrow 9am or 2026-12-30 09:00"), tx) };
     let caret = a.docs.get(path).map(|d| d.edit.focus);
     let task = caret.and_then(|c| {
         let t = a.docs[path].text();
@@ -226,7 +227,7 @@ pub fn set(a: &mut App, path: &str, phrase: &str, tx: &mut Tx) {
         Some(r) => a.change_text(path, |t| format!("{}{}{}", &t[..r.start], set_line(&t[r.clone()], at), &t[r.end..]), tx),
         None => a.set_prop(path, "reminder", Some(Val::Text(at.strftime("%Y-%m-%d %H:%M").to_string())), tx),
     }
-    a.say(format!("Reminder set for {}", label(at)), tx);
+    a.say(trf("Reminder set for {}", &[&label(at)]), tx);
 }
 
 pub fn missed(a: &App, list: &[(String, String, String)]) -> El {
@@ -240,7 +241,7 @@ pub fn missed(a: &App, list: &[(String, String, String)]) -> El {
         }));
     }
     if list.is_empty() {
-        c = c.child(text("Nothing was missed").font(UI_R).color(th.mut_));
+        c = c.child(text(tr("Nothing was missed")).font(UI_R).color(th.mut_));
     }
     el().key("missed").w_full().max_h(330.0).scroll(ScrollSpec::default()).child(c)
 }

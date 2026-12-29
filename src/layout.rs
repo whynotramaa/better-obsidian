@@ -1,6 +1,7 @@
-use rune::{Cx, El, SharedWindowSpec, TextEdit, Tx, col};
+use rune::{Cx, El, KeyEvent, SharedWindowSpec, TextEdit, Tx, col, row};
 use serde::{Deserialize, Serialize};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask, Menu, SavedTab, Tab, View, mi};
 use crate::note::stem;
 
@@ -17,8 +18,8 @@ pub struct Layout {
 
 const POPPED: &str = "tab:";
 
-pub fn popped(tx: &Tx) -> bool {
-    tx.window_key().is_some_and(|k| k.starts_with(POPPED))
+pub fn front(a: &mut App, tx: &mut Tx) {
+    a.front = tx.window_key().filter(|k| k.starts_with(POPPED)).map(String::from);
 }
 
 impl App {
@@ -32,7 +33,7 @@ impl App {
         all.retain(|x| x.name != name);
         all.push(l);
         self.store();
-        self.say(format!("Layout \"{name}\" saved"), tx);
+        self.say(trf("Layout \"{}\" saved", &[&name]), tx);
     }
 
     fn use_layout(&mut self, name: &str, tx: &mut Tx) {
@@ -49,16 +50,21 @@ impl App {
     }
 
     fn pop_out(&mut self, i: usize, tx: &mut Tx) {
-        let Some(View::Note(p)) = self.tabs.get(i).map(|t| t.view.clone()) else { return self.say("Only a note can move to its own window", tx) };
+        let Some(View::Note(p)) = self.tabs.get(i).map(|t| t.view.clone()) else { return self.say(tr("Only a note can move to its own window"), tx) };
         if !self.ensure(&p) {
-            return self.say("Unlock the note first", tx);
+            return self.say(tr("Unlock the note first"), tx);
         }
         self.settle();
-        if !self.popped.contains(&p) {
-            self.popped.push(p.clone());
-        }
         let key = format!("{POPPED}{p}");
-        tx.open_shared_window(SharedWindowSpec::new(key.clone(), stem(&p), (760.0, 640.0), window).min_size((380.0, 320.0)));
+        self.popped.insert(key.clone(), p.clone());
+        let mut spec = SharedWindowSpec::new(key.clone(), stem(&p), (760.0, 640.0), window).min_size((380.0, 320.0));
+        spec.on_key = Some(|a: &mut App, k: &KeyEvent, tx: &mut Tx| a.key(k, tx));
+        spec.on_focus = Some(|a: &mut App, on, tx: &mut Tx| {
+            if on {
+                front(a, tx);
+            }
+        });
+        tx.open_shared_window(spec);
         tx.focus_window(key);
         self.tabs[i].pin = false;
         self.close_tab(i, tx);
@@ -73,23 +79,33 @@ impl App {
 
 fn window(a: &App, cx: &mut Cx<App>) -> El {
     let th = &a.th;
-    let path = cx.window_key().and_then(|k| k.strip_prefix(POPPED)).unwrap_or_default().to_string();
-    let page = crate::ui::note_page(a, cx, &path);
-    col().key(format!("popped:{path}")).w_full().h_full().fill(th.panel).child(page).child(crate::ui::suggestions(a, cx))
+    let key = cx.window_key().unwrap_or_default().to_string();
+    let path = a.popped.get(&key).cloned().unwrap_or_default();
+    let (w, h) = cx.window_size();
+    let mut page = row().w_full().h_full().child(col().grow(1.0).min_w(0.0).h_full().child(crate::ui::note_page(a, cx, &path)));
+    let active = a.front.as_deref() == Some(&*key);
+    if active && a.remarks.is_some() && a.docs.contains_key(path.as_str()) {
+        page = page.child(crate::comment::panel(a, &path, w < 720.0));
+    }
+    let mut body = col().key(format!("popped:{path}")).w_full().h_full().fill(th.panel).on_press_within(front).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]).child(page);
+    if active {
+        body = crate::ui::overlays(a, cx, body, w, h);
+    }
+    body
 }
 
 pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
     match id {
         "layout-save" if arg.is_empty() => {
-            a.ask = Some(Ask::Text { title: "Save this window layout".into(), label: "Layout name".into(), edit: TextEdit::new(""), act: "layout-name:".into() });
+            a.ask = Some(Ask::Text { title: tr("Save this window layout").into(), label: tr("Layout name").into(), edit: TextEdit::new(""), act: "layout-name:".into() });
             tx.focus_when_shown("ask", false);
         }
         "layout-save" => a.keep_layout(arg, tx),
         "layout-menu" => {
             let saved = a.vs().layouts;
-            let mut items = vec![mi("add", "Save this layout", "layout-save")];
+            let mut items = vec![mi("add", tr("Save this layout"), "layout-save")];
             items.extend(saved.iter().map(|l| mi("window", &l.name, format!("layout-use:{}", l.name))));
-            items.extend(saved.iter().map(|l| mi("remove", &format!("Forget {}", l.name), format!("layout-drop:{}", l.name))));
+            items.extend(saved.iter().map(|l| mi("remove", &trf("Forget {}", &[&l.name]), format!("layout-drop:{}", l.name))));
             let size = a.mouse;
             a.menu = Some(Menu { key: None, at: [size[0], size[1], 1.0, 1.0], items, sel: 0 });
         }

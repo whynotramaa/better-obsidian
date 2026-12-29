@@ -3,13 +3,13 @@ use std::sync::Arc;
 
 use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
+use crate::lang::{date, tr, trf, trn};
 use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, PALETTE, Row, SugKind, VaultSet, View, cap, mi, prop_icon, today};
 use crate::icons;
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
 use crate::{server, vim};
 use crate::note::{Hit, Note, Task, Val, date_in, dir, join, stem};
-use crate::lang::t;
 use crate::theme::{Wt, ACCENTS, NAV, SMALL, SMALL_M, UI, UI_R, mono, ts};
 use crate::vault;
 
@@ -27,7 +27,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     let narrow = w < 720.0;
     a.narrow.set(narrow);
     a.tall.set(h);
-    let mut body = row().w_full().h_full().fill(th.frame).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]);
+    let mut body = row().w_full().h_full().fill(th.frame).on_press_within(crate::layout::front).on_pointer_move(|s: &mut App, p| s.mouse = [p.x, p.y]);
     if a.root.is_none() {
         return body.child(welcome(a)).child(toast(a));
     }
@@ -51,7 +51,14 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if side && narrow {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
-    body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
+    if a.front.is_none() {
+        body = overlays(a, cx, body, w, h);
+    }
+    body
+}
+
+pub fn overlays(a: &App, cx: &mut Cx<App>, body: El, w: f32, h: f32) -> El {
+    let mut body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
     body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a, h)).child(toast(a)).child(crate::media::bar(a, w, h)).child(crate::ai::card(a, w, h));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
@@ -63,7 +70,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
 }
 
 pub fn button(a: &App, key: &str, label: &str, main: bool) -> El {
-    let (th, label) = (&a.th, t(label));
+    let th = &a.th;
     let b = row().key(key.to_string()).role("button").label(label.to_string()).h(36.0).px(15.0).radius(10.0).center().cursor(Cursor::Pointer);
     if main {
         b.fill(th.acc).hover_fill(th.acc.mix(th.panel, 0.12)).child(text(label.to_string()).font(UI).color(th.onacc))
@@ -80,9 +87,9 @@ fn welcome(a: &App) -> El {
     let th = &a.th;
     let mut c = col().w(420.0).gap(14.0).child(text("Mike").font(TITLE.tracking(-0.9)).color(th.text));
     if a.loading {
-        return el().w_full().h_full().center().child(c.child(text("Opening your notes").font(UI_R).color(th.mut_)));
+        return el().w_full().h_full().center().child(c.child(text(tr("Opening your notes")).font(UI_R).color(th.mut_)));
     }
-    c = c.child(text("Your notes stay as plain Markdown files in a folder you pick. An Obsidian vault works as it is.").font(ts(15.0, 24.0, 400.0)).color(th.mut_).wrap()).child(row().pt(6.0).child(button(a, "pick", "Open a folder", true).on_press(|s: &mut App, tx: &mut Tx| s.act("vault", tx))));
+    c = c.child(text(tr("Your notes stay as plain Markdown files in a folder you pick. An Obsidian vault works as it is.")).font(ts(15.0, 24.0, 400.0)).color(th.mut_).wrap()).child(row().pt(6.0).child(button(a, "pick", tr("Open a folder"), true).on_press(|s: &mut App, tx: &mut Tx| s.act("vault", tx))));
     if !a.set.recents.is_empty() {
         let mut l = col().w_full().pt(14.0);
         for r in a.set.recents.iter().take(6) {
@@ -96,7 +103,7 @@ fn welcome(a: &App) -> El {
 
 
 fn nav(a: &App, icon: &str, label: &str, v: View, note: String, hot: bool, last: bool) -> El {
-    let (th, label) = (&a.th, t(label));
+    let th = &a.th;
     let on = *a.view() == v;
     let mut r = row().key(format!("nav{label}")).role("button").label(label.to_string()).w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic(icon, 20.0)).child(text(label.to_string()).font(NAV.wt(if on { 600.0 } else { 500.0 })).color(th.text).grow(1.0));
     if !note.is_empty() {
@@ -113,33 +120,32 @@ fn sidebar(a: &App) -> El {
     let inbox = a.unfiled;
     let due = a.due;
     let head = row().w_full().h(52.0).mt(8.0).px(12.0).gap(8.0).center_y().child(
-        row().key("vault").role("button").label("Change folder").grow(1.0).min_w(0.0).gap(8.0).center_y().cursor(Cursor::Pointer).child(text(name).font(ts(16.0, 22.0, 600.0)).color(th.text).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(|s: &mut App| {
-            let mut items = vec![mi("folder-open", "Open another folder", "vault"), mi("window", "Open in a new window", "window")];
+        row().key("vault").role("button").label(tr("Change folder")).grow(1.0).min_w(0.0).gap(8.0).center_y().cursor(Cursor::Pointer).child(text(name).font(ts(16.0, 22.0, 600.0)).color(th.text).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(|s: &mut App| {
+            let mut items = vec![mi("folder-open", tr("Open another folder"), "vault"), mi("window", tr("Open in a new window"), "window")];
             items.extend(s.set.recents.iter().skip(1).take(6).map(|r| mi("vault", &r.file_name().unwrap_or_default().to_string_lossy(), format!("open-vault:{}", r.display()))));
             s.menu = Some(Menu { key: Some("vault".into()), at: [0.0; 4], items, sel: 0 });
         }),
-    ).child(icon_btn(a, "newnote", "New note", "new").on_press(|s: &mut App, tx: &mut Tx| s.act("new-root", tx))).child(icon_btn(a, "sidebar", "Hide sidebar", "hide").on_press(|s: &mut App, tx: &mut Tx| s.act("sidebar", tx)));
-    let find = row().key("findbtn").role("button").label(t("Find or create")).w_full().h(38.0).px(12.0).gap(10.0).radius(10.0).center_y().fill(th.panel).border(1.0, th.line).cursor(Cursor::Pointer).child(th.ic("find", 17.0)).child(text(t("Find or create")).font(UI_R).color(th.faint).grow(1.0)).child(text("Ctrl O").font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("find", tx));
+    ).child(icon_btn(a, "newnote", tr("New note"), "new").on_press(|s: &mut App, tx: &mut Tx| s.act("new-root", tx))).child(icon_btn(a, "sidebar", tr("Hide sidebar"), "hide").on_press(|s: &mut App, tx: &mut Tx| s.act("sidebar", tx)));
+    let find = row().key("findbtn").role("button").label(tr("Find or create")).w_full().h(38.0).px(12.0).gap(10.0).radius(10.0).center_y().fill(th.panel).border(1.0, th.line).cursor(Cursor::Pointer).child(th.ic("find", 17.0)).child(text(tr("Find or create")).font(UI_R).color(th.faint).grow(1.0)).child(text("Ctrl O").font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("find", tx));
     let places = col()
         .w_full()
         .pt(8.0)
-        .child(nav(a, "inbox", "Inbox", View::Inbox, if inbox > 0 { format!("{inbox}") } else { String::new() }, false, false))
+        .child(nav(a, "inbox", tr("Inbox"), View::Inbox, if inbox > 0 { format!("{inbox}") } else { String::new() }, false, false))
         .child(
-            col().w_full().child(row().key("navToday").role("button").label(t("Today")).w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic("today", 20.0)).child(text(t("Today")).font(NAV).color(th.text).grow(1.0)).child(row().key("navCal").role("button").label("Open Calendar").help("Calendar").h(28.0).px(8.0).mr(-8.0).radius(8.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sel).child(text(today().strftime("%-d %b").to_string()).font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("calendar", tx))).on_press(|s: &mut App, tx: &mut Tx| s.act("today", tx))).child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))),
+            col().w_full().child(row().key("navToday").role("button").label(tr("Today")).w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic("today", 20.0)).child(text(tr("Today")).font(NAV).color(th.text).grow(1.0)).child(row().key("navCal").role("button").label(tr("Open Calendar")).help(tr("Calendar")).h(28.0).px(8.0).mr(-8.0).radius(8.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sel).child(text(date(&today().strftime("%-d %b").to_string())).font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("calendar", tx))).on_press(|s: &mut App, tx: &mut Tx| s.act("today", tx))).child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))),
         )
-        .child(nav(a, "tasks", "Tasks", View::Tasks, if due > 0 { format!("{due} due") } else { String::new() }, false, false))
-        .child(nav(a, "graph", "Graph", View::Graph, String::new(), false, false))
-        .child(nav(a, "star", "Starred", View::Starred, String::new(), false, true));
-    let label = row().w_full().h(36.0).pl(12.0).pr(4.0).center_y().child(text(t("Folders")).font(SMALL).color(th.faint).grow(1.0)).child(icon_btn(a, "sort", "Sort notes", "sort").on_press(|s: &mut App| {
-        s.menu = Some(Menu { key: Some("sort".into()), at: [0.0; 4], items: vec![mi("sort-name", "By name", "sort:name"), mi("sort-edited", "Last edited first", "sort:edited"), mi("sort-created", "Newest first", "sort:created"), mi("sort-hand", "By hand", "sort:hand")], sel: 0 });
-    })).child(icon_btn(a, "newfolder", "New folder", "addf").on_press(|s: &mut App, tx: &mut Tx| s.act("new-folder", tx)));
+        .child(nav(a, "tasks", tr("Tasks"), View::Tasks, if due > 0 { trn(due, "{} due", "{} due now") } else { String::new() }, false, false))
+        .child(nav(a, "graph", tr("Graph"), View::Graph, String::new(), false, false))
+        .child(nav(a, "star", tr("Starred"), View::Starred, String::new(), false, true));
+    let label = row().w_full().h(36.0).pl(12.0).pr(4.0).center_y().child(text(tr("Folders")).font(SMALL).color(th.faint).grow(1.0)).child(icon_btn(a, "sort", tr("Sort notes"), "sort").on_press(|s: &mut App| {
+        s.menu = Some(Menu { key: Some("sort".into()), at: [0.0; 4], items: vec![mi("sort-name", tr("By name"), "sort:name"), mi("sort-edited", tr("Last edited first"), "sort:edited"), mi("sort-created", tr("Newest first"), "sort:created"), mi("sort-hand", tr("By hand"), "sort:hand")], sel: 0 });
+    })).child(icon_btn(a, "newfolder", tr("New folder"), "addf").on_press(|s: &mut App, tx: &mut Tx| s.act("new-folder", tx)));
     let tree = scroller("treebox").grow(1.0).flex_basis(0.0).min_h(0.0).child(col().key("tree").w_full().virtual_rows::<App>(a.rows.len(), 40.0, |s, i| Cow::Owned(s.rows.get(i).map_or(String::new(), |r| r.path.to_string())), |s, i| s.rows.get(i).map_or(el(), |r| tree_row(s, r))));
-    let foot = row().w_full().h(48.0).gap(4.0).center_y().child(foot_btn(a, "trash", "Trash")).child(foot_btn(a, "settings", "Settings"));
+    let foot = row().w_full().h(48.0).gap(4.0).center_y().child(foot_btn(a, "trash", tr("Trash"))).child(foot_btn(a, "settings", tr("Settings")));
     col().w(272.0).h_full().px(8.0).child(head).child(find).child(places).child(label).child(tree).child(foot)
 }
 
 fn rail_btn(a: &App, icon: &str, label: &str, key: &str, on: bool) -> El {
-    let label = t(label);
     let e = el().key(format!("rail{key}")).role("button").label(label.to_string()).help(label.to_string()).help_side(Side::Right).size(40.0, 40.0).radius(12.0).center().cursor(Cursor::Pointer).child(note_icon(a, icon, 20.0));
     if on { e.fill(a.th.raise).border(1.0, a.th.line) } else { e.hover_fill(a.th.hover) }
 }
@@ -148,47 +154,47 @@ fn rail(a: &App) -> El {
     let go = |icon: &str, label: &str, act: &'static str, on: bool| rail_btn(a, icon, label, act, on).on_press(move |s: &mut App, tx: &mut Tx| s.act(act, tx));
     let v = a.view();
     let line = || el().w(24.0).h(1.0).fill(a.th.line.alpha(0.45));
-    let top = col().items_center().gap(4.0).child(go("sidebar", "Show sidebar", "sidebar", false)).child(go("newnote", "New note", "new-root", false)).child(go("find", "Find or create", "find", false)).child(line());
-    let places = col().items_center().gap(4.0).child(go("inbox", "Inbox", "inbox", *v == View::Inbox)).child(go("today", "Today", "today", false)).child(go("tasks", "Tasks", "tasks", *v == View::Tasks)).child(go("graph", "Graph", "graph", *v == View::Graph)).child(go("star", "Starred", "starred", *v == View::Starred)).child(line());
+    let top = col().items_center().gap(4.0).child(go("sidebar", tr("Show sidebar"), "sidebar", false)).child(go("newnote", tr("New note"), "new-root", false)).child(go("find", tr("Find or create"), "find", false)).child(line());
+    let places = col().items_center().gap(4.0).child(go("inbox", tr("Inbox"), "inbox", *v == View::Inbox)).child(go("today", tr("Today"), "today", false)).child(go("tasks", tr("Tasks"), "tasks", *v == View::Tasks)).child(go("graph", tr("Graph"), "graph", *v == View::Graph)).child(go("star", tr("Starred"), "starred", *v == View::Starred)).child(line());
     let here = if let View::Note(p) = v { p.split_once('/').map_or("", |x| x.0) } else { "" };
     let mut list = col().w_full().items_center().gap(4.0);
     for d in a.ix.dirs.iter().filter(|d| !d.contains('/')) {
         let p = d.to_string();
         list = list.child(rail_btn(a, &a.dir_icon(d), d, d, **d == *here).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("peek:{p}"), tx)));
     }
-    let foot = col().items_center().gap(4.0).child(go("trash", "Trash", "trash", *v == View::Trash)).child(go("settings", "Settings", "settings", *v == View::Settings));
+    let foot = col().items_center().gap(4.0).child(go("trash", tr("Trash"), "trash", *v == View::Trash)).child(go("settings", tr("Settings"), "settings", *v == View::Settings));
     col().key("rail").w(56.0).h_full().pt(14.0).pb(8.0).gap(4.0).items_center().child(top).child(places).child(scroller("railbox").grow(1.0).flex_basis(0.0).min_h(0.0).child(list)).child(foot)
 }
 
 fn foot_btn(a: &App, id: &'static str, label: &str) -> El {
-    let label = t(label);
     row().key(format!("foot{id}")).role("button").label(label.to_string()).h(36.0).px(12.0).gap(9.0).radius(10.0).center_y().hover_fill(a.th.hover).cursor(Cursor::Pointer).child(a.th.ic(id, 18.0)).child(text(label.to_string()).font(UI).color(a.th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.act(id, tx))
 }
 
 pub fn note_menu(p: &str) -> Vec<MenuItem> {
     let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p}"));
     vec![
-        i("open-tab", "Open in new tab", "open-tab"),
-        i("beside", "Open beside", "split"),
-        i("star", "Star or unstar", "star"),
-        i("swap-icon", "Change icon", "icon"),
-        i("image", "Cover picture", "cover"),
-        i("toc", "Outline", "outline"),
-        i("text", "Font, width and size", "face"),
-        i("rename", "Rename", "rename"),
-        i("moveto", "Move to folder", "move"),
-        i("duplicate", "Duplicate", "duplicate"),
-        i("merge", "Merge into another note", "merge"),
-        i("copy-link", "Copy link", "copy-link"),
-        i("app-link", "Copy link for other apps", "copy-link"),
-        i("graph", "Graph around this note", "graph"),
-        i("slides", "Show as slides", "slides"),
-        i("export-pdf", "Save as PDF", "file"),
-        i("export-docx", "Save as Word", "note"),
-        i("export-html", "Save as a web page", "export-html"),
-        i("history", "Version history", "versions"),
-        i("reveal", "Show in file manager", "reveal"),
-        i("to-trash", "Move to trash", "delete"),
+        i("open-tab", tr("Open in new tab"), "open-tab"),
+        i("beside", tr("Open beside"), "split"),
+        i("sidebar", tr("Open at the side"), "at-side"),
+        i("star", tr("Star or unstar"), "star"),
+        i("swap-icon", tr("Change icon"), "icon"),
+        i("image", tr("Cover picture"), "cover"),
+        i("toc", tr("Outline"), "outline"),
+        i("text", tr("Font, width and size"), "face"),
+        i("rename", tr("Rename"), "rename"),
+        i("moveto", tr("Move to folder"), "move"),
+        i("duplicate", tr("Duplicate"), "duplicate"),
+        i("merge", tr("Merge into another note"), "merge"),
+        i("copy-link", tr("Copy link"), "copy-link"),
+        i("app-link", tr("Copy link for other apps"), "copy-link"),
+        i("graph", tr("Graph around this note"), "graph"),
+        i("slides", tr("Show as slides"), "slides"),
+        i("export-pdf", tr("Save as PDF"), "file"),
+        i("export-docx", tr("Save as Word"), "note"),
+        i("export-html", tr("Save as a web page"), "export-html"),
+        i("history", tr("Version history"), "versions"),
+        i("reveal", tr("Show in file manager"), "reveal"),
+        i("to-trash", tr("Move to trash"), "delete"),
     ]
 }
 
@@ -204,7 +210,7 @@ fn tree_row(a: &App, r: &Row) -> El {
         let here = open && matches!(a.view(), View::Note(p) if dir(p) == path);
         if here {
             let q = path.clone();
-            e = e.fill(th.raise).border(1.0, th.line).child(el().key(format!("add{path}")).role("button").label("New note here").size(28.0, 28.0).radius(14.0).center().fill(th.frame).hover_fill(th.hover).cursor(Cursor::Pointer).child(th.icm("add", 14.0, th.glyph)).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("new:{q}/"), tx)));
+            e = e.fill(th.raise).border(1.0, th.line).child(el().key(format!("add{path}")).role("button").label(tr("New note here")).size(28.0, 28.0).radius(14.0).center().fill(th.frame).hover_fill(th.hover).cursor(Cursor::Pointer).child(th.icm("add", 14.0, th.glyph)).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("new:{q}/"), tx)));
         } else {
             e = e.hover_fill(th.hover);
             if r.count > 0 {
@@ -213,7 +219,7 @@ fn tree_row(a: &App, r: &Row) -> El {
         }
         e.label(stem(&path).to_string()).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("toggle-dir:{p1}"), tx)).on_secondary_press(move |s: &mut App, p, _| {
             let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
-            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", "New note here", "new"), i("newfolder", "New folder inside", "new-folder"), i("database", "Database of this folder", "new-base"), i("canvas", "New canvas here", "new-canvas"), i("drawing", "New drawing here", "new-drawing"), i("swap-icon", "Change icon", "icon"), i("template", "Template for new notes", "pick-template"), i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 });
+            s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("newnote", tr("New note here"), "new"), i("newfolder", tr("New folder inside"), "new-folder"), i("database", tr("Database of this folder"), "new-base"), i("canvas", tr("New canvas here"), "new-canvas"), i("drawing", tr("New drawing here"), "new-drawing"), i("swap-icon", tr("Change icon"), "icon"), i("template", tr("Template for new notes"), "pick-template"), i("export-html", tr("Publish as a website"), "publish"), i("rename", tr("Rename"), "rename"), i("moveto", tr("Move to folder"), "move"), i("reveal", tr("Show in file manager"), "reveal"), i("to-trash", tr("Move to trash"), "delete")], sel: 0 });
         })
     } else {
         let Some(n) = r.note.and_then(|i| a.ix.notes.get(i as usize)) else {
@@ -222,7 +228,7 @@ fn tree_row(a: &App, r: &Row) -> El {
             let e = row().w_full().h(36.0).pl(pad + 18.0).pr(8.0).gap(11.0).radius(10.0).center_y().hover_fill(th.hover).child(th.ic(block::file_icon(&path), 18.0)).child(text(name.clone()).font(if on { UI.wt(600.0) } else { UI_R }).color(if on { th.text } else { th.mut_ }).truncate().grow(1.0));
             return e.key(format!("tr:{path}")).role("treeitem").focusable(true).label(name).cursor(Cursor::Pointer).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| {
                 let i = |ic, t: &str, id: &str| mi(ic, t, format!("{id}:{p2}"));
-                s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("rename", "Rename", "rename"), i("moveto", "Move to folder", "move"), i("reveal", "Show in file manager", "reveal"), i("to-trash", "Move to trash", "delete")], sel: 0 })
+                s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![i("rename", tr("Rename"), "rename"), i("moveto", tr("Move to folder"), "move"), i("reveal", tr("Show in file manager"), "reveal"), i("to-trash", tr("Move to trash"), "delete")], sel: 0 })
             });
         };
         let on = matches!(a.view(), View::Note(p) if **p == *r.path);
@@ -248,25 +254,25 @@ fn tree_row(a: &App, r: &Row) -> El {
 
 fn view_name(a: &App, v: &View) -> (String, String) {
     let s = |i: &str, n: &str| (i.to_string(), n.to_string());
-    let s = |i: &str, n: &str| s(i, if matches!(v, View::File(_) | View::Tag(_) | View::Search(_)) { n } else { t(n) });
+    let s = |i: &str, n: &str| s(i, if matches!(v, View::File(_) | View::Tag(_) | View::Search(_)) { n } else { tr(n) });
     match v {
-        View::Home => s("note", "New tab"),
+        View::Home => s("note", tr("New tab")),
         View::Note(p) => a.ix.get(p).map_or(("note".into(), stem(p).to_string()), |n| (a.icon_of(n), a.name_of(n))),
         View::File(p) => s(block::file_icon(p), crate::pad::title(p)),
-        View::Inbox => s("inbox", "Inbox"),
-        View::Tasks => s("tasks", "Tasks"),
-        View::Calendar => s("calendar", "Calendar"),
-        View::Cards => s("cards", "Flashcards"),
-        View::Graph => s("graph", "Graph"),
-        View::Starred => s("star", "Starred"),
+        View::Inbox => s("inbox", tr("Inbox")),
+        View::Tasks => s("tasks", tr("Tasks")),
+        View::Calendar => s("calendar", tr("Calendar")),
+        View::Cards => s("cards", tr("Flashcards")),
+        View::Graph => s("graph", tr("Graph")),
+        View::Starred => s("star", tr("Starred")),
         View::Tag(t) => s("tags", &format!("#{t}")),
-        View::Tags => s("tags", "Tags"),
-        View::Search(_) => s("search", "Search"),
-        View::Props => s("props", "Properties"),
-        View::Loose => s("attach", "Loose ends"),
-        View::Trash => s("trash", "Trash"),
-        View::Settings => s("settings", "Settings"),
-        View::Sync => s("settings", "Sync"),
+        View::Tags => s("tags", tr("Tags")),
+        View::Search(_) => s("search", tr("Search")),
+        View::Props => s("props", tr("Properties")),
+        View::Loose => s("attach", tr("Loose ends")),
+        View::Trash => s("trash", tr("Trash")),
+        View::Settings => s("settings", tr("Settings")),
+        View::Sync => s("settings", tr("Sync")),
         View::Ai => s("settings", "AI"),
     }
 }
@@ -281,7 +287,7 @@ fn tabs(a: &App) -> El {
         if on {
             b = b.fill(th.raise).border(1.0, th.line);
         }
-        b = if t.pin { b.child(el().size(24.0, 24.0).center().child(th.icm("pin", 13.0, th.mut_))) } else { b.child(el().key(format!("x{i}")).role("button").label("Close tab").size(24.0, 24.0).radius(7.0).center().hover_fill(th.hover).child(th.icm("close", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.close_tab(i, tx))) };
+        b = if t.pin { b.child(el().size(24.0, 24.0).center().child(th.icm("pin", 13.0, th.mut_))) } else { b.child(el().key(format!("x{i}")).role("button").label(tr("Close tab")).size(24.0, 24.0).radius(7.0).center().hover_fill(th.hover).child(th.icm("close", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.close_tab(i, tx))) };
         r = r.child(
             b.on_press(move |s: &mut App, tx: &mut Tx| {
                 s.settle();
@@ -289,7 +295,7 @@ fn tabs(a: &App) -> El {
                 s.shown(tx);
             })
             .on_middle_press(move |s: &mut App, tx: &mut Tx| s.close_tab(i, tx))
-            .on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("pin", "Pin or unpin", format!("pin:{i}")), mi("window", "Move to its own window", format!("pop-out:{i}")), mi("close", "Close", format!("close-tab:{i}")), mi("close-others", "Close the others", format!("close-others:{i}"))], sel: 0 }))
+            .on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("pin", tr("Pin or unpin"), format!("pin:{i}")), mi("window", tr("Move to its own window"), format!("pop-out:{i}")), mi("close", tr("Close"), format!("close-tab:{i}")), mi("close-others", tr("Close the others"), format!("close-others:{i}"))], sel: 0 }))
             .draggable(move |_: &App| Some(DragPayload::new(i)))
             .on_payload_drop_as(move |s: &mut App, f: &usize, _, _| {
                 let t = s.tabs.remove(*f);
@@ -331,15 +337,15 @@ fn panel(a: &App, cx: &mut Cx<App>, v: &View, main: bool, narrow: bool) -> El {
         View::Cards => crate::more::study(a),
         View::Tasks => page("tasks-page", tasks(a)),
         View::Search(_) => page("search-page", search(a)),
-        View::Home => empty(a, "note", "Nothing open", "Press Ctrl O to find or create a note."),
-        View::Inbox => list(a, "Inbox", "Notes that are not in a folder yet", a.inbox(), a.inbox_files(), "New notes land here until you file them."),
+        View::Home => empty(a, "note", tr("Nothing open"), tr("Press Ctrl O to find or create a note.")),
+        View::Inbox => list(a, tr("Inbox"), tr("Notes that are not in a folder yet"), a.inbox(), a.inbox_files(), tr("New notes land here until you file them.")),
         View::Starred => {
             let ids = a.vs().stars.iter().filter_map(|p| a.ix.ids.get(p.as_str()).copied()).collect();
             starred(a, ids)
         }
         View::Tag(t) => {
             let ids = (0..a.ix.notes.len() as u32).filter(|i| a.ix.notes[*i as usize].has_tag(t)).collect();
-            list(a, &format!("#{t}"), "", ids, vec![], "No notes use this tag.")
+            list(a, &format!("#{t}"), "", ids, vec![], tr("No notes use this tag."))
         }
         View::Tags => page("tags-page", tags(a)),
         View::Props => page("props-page", props_page(a)),
@@ -357,7 +363,6 @@ fn page(key: &str, c: El) -> El {
 }
 
 fn empty(a: &App, icon: &str, t: &str, s: &str) -> El {
-    let (t, s) = (crate::lang::t(t), crate::lang::t(s));
     el().w_full().grow(1.0).center().child(col().center().gap(6.0).child(a.th.ic(icon, 36.0)).child(text(t.to_string()).font(ts(16.0, 24.0, 600.0)).color(a.th.text).pt(8.0)).child(text(s.to_string()).font(UI_R).color(a.th.mut_)))
 }
 
@@ -366,46 +371,46 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
     let mut r = row().w_full().h(52.0).px(10.0).gap(2.0).center_y().window_drag();
     if main {
         if narrow {
-            r = r.child(icon_btn(a, "sidebar", "Show sidebar", "show").on_press(|s: &mut App, tx: &mut Tx| s.act("sidebar", tx)));
+            r = r.child(icon_btn(a, "sidebar", tr("Show sidebar"), "show").on_press(|s: &mut App, tx: &mut Tx| s.act("sidebar", tx)));
         }
         let t = &a.tabs[a.cur];
-        r = r.child(icon_btn(a, "back", "Back", "back").opacity(if t.back.is_empty() { 0.35 } else { 1.0 }).on_press(|s: &mut App, tx: &mut Tx| s.act("back", tx))).child(icon_btn(a, "forward", "Forward", "forward").opacity(if t.fwd.is_empty() { 0.35 } else { 1.0 }).on_press(|s: &mut App, tx: &mut Tx| s.act("forward", tx)));
+        r = r.child(icon_btn(a, "back", tr("Back"), "back").opacity(if t.back.is_empty() { 0.35 } else { 1.0 }).on_press(|s: &mut App, tx: &mut Tx| s.act("back", tx))).child(icon_btn(a, "forward", tr("Forward"), "forward").opacity(if t.fwd.is_empty() { 0.35 } else { 1.0 }).on_press(|s: &mut App, tx: &mut Tx| s.act("forward", tx)));
     }
     let View::Note(p) = v else {
         if let View::File(f) = v {
-            r = r.child(text(if dir(f).is_empty() { "Vault".to_string() } else { dir(f).replace('/', " / ") }).font(UI_R).color(th.mut_).truncate().px(8.0));
+            r = r.child(text(if dir(f).is_empty() { tr("Vault").to_string() } else { dir(f).replace('/', " / ") }).font(UI_R).color(th.mut_).truncate().px(8.0));
         }
         r = r.child(spacer());
-        return if main { r } else { r.child(icon_btn(a, "close", "Close", "unsplit").on_press(|s: &mut App| s.side = None)) };
+        return if main { r } else { r.child(icon_btn(a, "close", tr("Close"), "unsplit").on_press(|s: &mut App| s.side = None)) };
     };
     let d = dir(p).to_string();
     let mut crumb = row().gap(6.0).pl(6.0).min_w(0.0).shrink().center_y();
-    let place = if d.is_empty() { "Inbox".to_string() } else { d.replace('/', " / ") };
+    let place = if d.is_empty() { tr("Inbox").to_string() } else { d.replace('/', " / ") };
     crumb = crumb.child(text(place).font(UI_R).color(th.faint).truncate());
     r = r.child(crumb).child(spacer());
     let Some(doc) = a.docs.get(p.as_str()) else { return r };
     if doc.secret.is_some() {
         let q = p.clone();
-        r = r.child(button(a, if main { "locknow" } else { "locknow2" }, "Lock now", false).h(32.0).mr(8.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("lock-now:{q}"), tx)));
+        r = r.child(button(a, if main { "locknow" } else { "locknow2" }, tr("Lock now"), false).h(32.0).mr(8.0).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("lock-now:{q}"), tx)));
     }
     if !narrow && doc.edit.selected().is_empty() {
         let said: usize = crate::comment::threads(&doc.edit.text).iter().map(|t| crate::editor::words(&doc.edit.text[t.at.clone()])).sum();
         let n = crate::editor::words(&doc.edit.text[md::front(&doc.edit.text)..]) - said;
         if n > 0 {
-            r = r.child(text(format!("{n} {}, {} min read", if n == 1 { "word" } else { "words" }, n.div_ceil(230))).font(SMALL).color(th.faint).pr(10.0));
+            r = r.child(text(format!("{}, {}", trn(n, "{} word", "{} words"), trf("{} min read", &[&n.div_ceil(230)]))).font(SMALL).color(th.faint).pr(10.0));
         }
     }
     if doc.dirty || doc.saving {
-        r = r.child(el().size(6.0, 6.0).radius(3.0).fill(th.icon).key("unsaved").label("Saving").mr(8.0));
+        r = r.child(el().size(6.0, 6.0).radius(3.0).fill(th.icon).key("unsaved").label(tr("Saving")).mr(8.0));
     }
     if a.set.vim && !doc.lock && doc.mode != Mode::Read {
         r = r.child(text(a.vim.label()).font(SMALL).color(th.faint).pr(10.0));
     }
     if doc.lock {
-        r = r.child(icon_btn(a, "unlock", "Unlock editing", "lock").on_press(|s: &mut App, tx: &mut Tx| s.act("lock", tx)));
+        r = r.child(icon_btn(a, "unlock", tr("Unlock editing"), "lock").on_press(|s: &mut App, tx: &mut Tx| s.act("lock", tx)));
     } else {
         let q = doc.path.clone();
-        r = r.child(seg(a, &[("Write", doc.mode != Mode::Read), ("Read", doc.mode == Mode::Read)], move |s: &mut App, i, _| {
+        r = r.child(seg(a, &[(tr("Write"), doc.mode != Mode::Read), (tr("Read"), doc.mode == Mode::Read)], move |s: &mut App, i, _| {
             if let Some(d) = s.docs.get_mut(&q) {
                 d.mode = if i == 1 { Mode::Read } else { Mode::Write };
             }
@@ -417,23 +422,23 @@ fn top_bar(a: &App, v: &View, main: bool, narrow: bool) -> El {
         if open > 0 {
             r = r.child(text(open.to_string()).font(SMALL_M).color(th.mut_).pl(6.0));
         }
-        r = r.child(icon_btn(a, "comment", "Comments", "comments").on_press(|s: &mut App, tx: &mut Tx| s.act("comments", tx)));
+        r = r.child(icon_btn(a, "comment", tr("Comments"), "comments").on_press(|s: &mut App, tx: &mut Tx| s.act("comments", tx)));
     }
     let on = a.set.vaults.get(&a.vkey()).is_some_and(|v| v.stars.contains(p));
     let (s1, m1) = (p.clone(), p.clone());
-    r = r.child(el().w(6.0)).child(icon_btn(a, if on { "star" } else { "star-off" }, if on { "Unstar" } else { "Star" }, if main { "star" } else { "star2" }).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("star:{s1}"), tx)));
+    r = r.child(el().w(6.0)).child(icon_btn(a, if on { "star" } else { "star-off" }, if on { tr("Unstar") } else { tr("Star") }, if main { "star" } else { "star2" }).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("star:{s1}"), tx)));
     let k = if main { "more" } else { "more2" };
-    r = r.child(icon_btn(a, "more", "More", k).on_press(move |s: &mut App| {
-        let mut items = vec![mi("source", "Plain Markdown", "source"), mi("find-in", "Find in this note", "find-in"), mi("template", "Insert template", "template"), mi("copy-md", "Copy as Markdown", "copy-md"), mi("copy-rich", "Copy as rich text", "copy-rich"), mi("lock", "Lock or unlock editing", "lock")];
+    r = r.child(icon_btn(a, "more", tr("More"), k).on_press(move |s: &mut App| {
+        let mut items = vec![mi("source", tr("Plain Markdown"), "source"), mi("find-in", tr("Find in this note"), "find-in"), mi("template", tr("Insert template"), "template"), mi("copy-md", tr("Copy as Markdown"), "copy-md"), mi("copy-rich", tr("Copy as rich text"), "copy-rich"), mi("lock", tr("Lock or unlock editing"), "lock")];
         if s.docs.get(&*m1).is_some_and(|d| d.secret.is_some()) {
-            items.extend([mi("lock", "Change password", "password"), mi("unlock", "Remove password", "decrypt")]);
+            items.extend([mi("lock", tr("Change password"), "password"), mi("unlock", tr("Remove password"), "decrypt")]);
         } else {
-            items.push(mi("lock", "Lock with a password", "encrypt"));
+            items.push(mi("lock", tr("Lock with a password"), "encrypt"));
         }
         items.extend(note_menu(&m1));
         s.menu = Some(Menu { key: Some(k.into()), at: [0.0; 4], items, sel: 0 });
     }));
-    if main { r } else { r.child(icon_btn(a, "close", "Close", "unsplit").on_press(|s: &mut App| s.side = None)) }
+    if main { r } else { r.child(icon_btn(a, "close", tr("Close"), "unsplit").on_press(|s: &mut App| s.side = None)) }
 }
 
 fn find_bar(a: &App) -> El {
@@ -443,7 +448,7 @@ fn find_bar(a: &App) -> El {
     let box_ = |e: El| row().h(34.0).px(10.0).radius(9.0).fill(th.sunk).center_y().w(260.0).child(e.grow(1.0));
     let mut c = col().w_full().px(12.0).pb(8.0).gap(6.0).border_sides([0.0, 0.0, 1.0, 0.0], th.line);
     c = c.child(
-        row().gap(6.0).center_y().child(box_(field(a, &b.edit, "find-in", "Find in this note").on_edit_opt(|s: &mut App| s.bar.as_mut().map(|b| &mut b.edit)).on_input_change(|s: &mut App, _| {
+        row().gap(6.0).center_y().child(box_(field(a, &b.edit, "find-in", tr("Find in this note")).on_edit_opt(|s: &mut App| s.bar.as_mut().map(|b| &mut b.edit)).on_input_change(|s: &mut App, _| {
             let q = s.bar.as_ref().map(|b| b.edit.text.clone()).unwrap_or_default();
             if let Some(b) = &mut s.bar {
                 b.cur = 0;
@@ -456,17 +461,17 @@ fn find_bar(a: &App) -> El {
                 s.find_step(up, tx);
             }
             go
-        }))).child(text(if b.edit.text.is_empty() { String::new() } else if n == 0 { "No matches".into() } else { format!("{} of {n}", b.cur + 1) }).font(SMALL).color(th.mut_).min_w(72.0)).child(button(a, "rep", "Replace", false).h(32.0).on_press(|s: &mut App| {
+        }))).child(text(if b.edit.text.is_empty() { String::new() } else if n == 0 { tr("No matches").into() } else { trf("{} of {}", &[&(b.cur + 1), &n]) }).font(SMALL).color(th.mut_).min_w(72.0)).child(button(a, "rep", tr("Replace"), false).h(32.0).on_press(|s: &mut App| {
             if let Some(b) = &mut s.bar {
                 b.open = !b.open;
             }
-        })).child(spacer()).child(icon_btn(a, "close", "Close find", "barx").on_press(|s: &mut App| {
+        })).child(spacer()).child(icon_btn(a, "close", tr("Close find"), "barx").on_press(|s: &mut App| {
             s.bar = None;
             s.set_finds("");
         })),
     );
     if b.open {
-        c = c.child(row().gap(6.0).center_y().child(box_(field(a, &b.with, "find-with", "Replace with").on_edit_opt(|s: &mut App| s.bar.as_mut().map(|b| &mut b.with)))).child(button(a, "one", "Replace one", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.replace_in(false, tx))).child(button(a, "all", "Replace all", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.replace_in(true, tx))));
+        c = c.child(row().gap(6.0).center_y().child(box_(field(a, &b.with, "find-with", tr("Replace with")).on_edit_opt(|s: &mut App| s.bar.as_mut().map(|b| &mut b.with)))).child(button(a, "one", tr("Replace one"), false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.replace_in(false, tx))).child(button(a, "all", tr("Replace all"), false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.replace_in(true, tx))));
     }
     c
 }
@@ -479,7 +484,7 @@ fn chip(a: &App, k: &str, v: &Val) -> El {
     if l == "status" || a.colour_of(&s).is_some() {
         return crate::grid::pill(a, &s);
     }
-    let shown = if let Some(at) = crate::remind::stamp(&s).filter(|_| l == "reminder") { format!("Reminder: {}", crate::remind::label(at)) } else if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { "Yes" } else { "No" }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
+    let shown = if let Some(at) = crate::remind::stamp(&s).filter(|_| l == "reminder") { trf("Reminder: {}", &[&crate::remind::label(at)]) } else if let Val::Bool(b) = v { format!("{}: {}", cap(k), if *b { tr("Yes") } else { tr("No") }) } else if let Some(d) = date_in(&s).and_then(|d| d.parse::<jiff::civil::Date>().ok()) { d.strftime("%-d %b %Y").to_string() } else if matches!(l.as_str(), "tags" | "tag") { v.items().iter().map(|t| format!("#{}", t.trim_start_matches('#'))).collect::<Vec<_>>().join("  ") } else { s.replace("[[", "").replace("]]", "") };
     base.border(1.0, th.line).max_w(320.0).child(th.ic(prop_icon(k, Some(v)), 15.0)).child(text(if matches!(l.as_str(), "tags" | "tag") || date_in(&s).is_some() || matches!(v, Val::Bool(_)) || s.starts_with("[[") { shown } else { format!("{}: {shown}", cap(k)) }).font(SMALL_M).color(th.text).truncate())
 }
 
@@ -507,8 +512,8 @@ fn chips(a: &App, n: &Note, lock: bool) -> El {
                     }
                 }
                 let mut items: Vec<_> = seen.iter().take(12).map(|v| mi("", v, format!("set-prop:{k1}={v}"))).collect();
-                items.push(mi("edit-value", "Type another", format!("new-prop:{k1}")));
-                items.push(mi("remove", "Remove", format!("set-prop:{k1}=")));
+                items.push(mi("edit-value", tr("Type another"), format!("new-prop:{k1}")));
+                items.push(mi("remove", tr("Remove"), format!("set-prop:{k1}=")));
                 s.menu = Some(Menu { key: Some(format!("chip{k1}")), at: [0.0; 4], items, sel: 0 });
                 return;
             }
@@ -516,13 +521,13 @@ fn chips(a: &App, n: &Note, lock: bool) -> El {
             e.set_selection(0, e.text.len());
             s.prop_edit = Some((p.clone(), k1.clone(), e));
             tx.focus_when_shown("prop", false);
-        }).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("edit-value", "Edit", format!("new-prop:{k2}")), mi("highlight", "Label colour", format!("colour:{}", v2.show())), mi("remove", "Remove from this note", format!("set-prop:{k2}=")), mi("props", "All properties", "props")], sel: 0 })));
+        }).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("edit-value", tr("Edit"), format!("new-prop:{k2}")), mi("highlight", tr("Label colour"), format!("colour:{}", v2.show())), mi("remove", tr("Remove from this note"), format!("set-prop:{k2}=")), mi("props", tr("All properties"), "props")], sel: 0 })));
     }
     if let Some((_, k, e)) = a.prop_edit.as_ref().filter(|e| *e.0 == *n.path && !n.props.iter().any(|p| p.0 == e.1)) {
         r = r.child(prop_field(a, k, e));
     }
     if !lock {
-        r = r.child(row().key("add-prop").role("button").label("Add property").h(28.0).px(9.0).gap(6.0).radius(14.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(th.icm("add", 13.0, th.faint)).child(text(t("Property")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("add-prop", tx)));
+        r = r.child(row().key("add-prop").role("button").label(tr("Add property")).h(28.0).px(9.0).gap(6.0).radius(14.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(th.icm("add", 13.0, th.faint)).child(text(tr("Property")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("add-prop", tx)));
     }
     r
 }
@@ -565,7 +570,7 @@ fn title_done(s: &mut App, p: &str, tx: &mut Tx) {
 pub fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let th = &a.th;
     let (Some(d), Some(n)) = (a.docs.get(p), a.ix.get(p)) else {
-        return if a.is_sealed(p) { crate::lock::page(a, p) } else { empty(a, "note", "This note is gone", "It was moved or deleted outside Mike.") };
+        return if a.is_sealed(p) { crate::lock::page(a, p) } else { empty(a, "note", tr("This note is gone"), tr("It was moved or deleted outside Mike.")) };
     };
     let live = d.secret.as_ref().map(|_| Arc::new(crate::note::parse(n.path.clone(), d.text().into(), n.mtime, n.ctime)));
     let n = live.as_ref().unwrap_or(n);
@@ -573,12 +578,12 @@ pub fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let read = d.mode == Mode::Read;
     let (k1, k2, k3, k4) = (key.clone(), key.clone(), key.clone(), key.clone());
     let pi = p.to_string();
-    let tile = el().key(format!("tile:{p}")).role("button").label("Change icon").size(48.0, 48.0).radius(14.0).center().fill(th.sunk).hover_fill(th.hover).cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 28.0)).on_press(move |s: &mut App| s.ask = Some(Ask::Icon { path: pi.as_str().into(), edit: TextEdit::new("") }));
+    let tile = el().key(format!("tile:{p}")).role("button").label(tr("Change icon")).size(48.0, 48.0).radius(14.0).center().fill(th.sunk).hover_fill(th.hover).cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 28.0)).on_press(move |s: &mut App| s.ask = Some(Ask::Icon { path: pi.as_str().into(), edit: TextEdit::new("") }));
     let ts_ = TITLE.tracking(-0.9).family(a.fonts.head);
     let title = if read {
         text(stem(p).to_string()).font(ts_).color(th.text).wrap().selectable(true)
     } else {
-        text_input(&d.title, ts_).key(format!("title:{p}")).label("Title").placeholder("Untitled", th.faint).color(th.text).w_full().on_edit_opt(move |s: &mut App| s.docs.get_mut(&k1).map(|d| &mut d.title)).on_focus_lost(move |s: &mut App, tx: &mut Tx| title_done(s, &k2, tx)).on_input_key(move |s: &mut App, ev, tx| {
+        text_input(&d.title, ts_).key(format!("title:{p}")).label(tr("Title")).placeholder("Untitled", th.faint).color(th.text).w_full().on_edit_opt(move |s: &mut App| s.docs.get_mut(&k1).map(|d| &mut d.title)).on_focus_lost(move |s: &mut App, tx: &mut Tx| title_done(s, &k2, tx)).on_input_key(move |s: &mut App, ev, tx| {
             let go = matches!(ev.key, Key::Enter | Key::Down | Key::Tab);
             if go {
                 tx.focus_when_shown(format!("edit:{k3}"), false);
@@ -600,7 +605,7 @@ pub fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
     let crumb = d.only.and_then(|at| crate::editor::unit_at(d.text(), at)).map(|u| {
         let name = md::plain(d.text()[u.at.clone()].lines().next().unwrap_or("").trim_start().trim_start_matches(['#', '-', '*', ' ']));
         let p = key.clone();
-        row().w_full().gap(8.0).pb(10.0).center_y().child(button(a, "unfocus", "Whole note", false).h(30.0).on_press(move |s: &mut App| s.focus_on(&p, None))).child(th.icm("right", 11.0, th.faint)).child(text(name).font(SMALL_M).color(th.mut_).truncate())
+        row().w_full().gap(8.0).pb(10.0).center_y().child(button(a, "unfocus", tr("Whole note"), false).h(30.0).on_press(move |s: &mut App| s.focus_on(&p, None))).child(th.icm("right", 11.0, th.faint)).child(text(name).font(SMALL_M).color(th.mut_).truncate())
     });
     let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { col().ml(-block::GUTTER).pl(block::GUTTER).hover_group().child(editor(a, cx, p)) };
     let wide = a.width() + 64.0;
@@ -637,9 +642,9 @@ fn status(a: &App, d: &crate::app::Doc) -> El {
     let s = d.edit.selected();
     let t = if s.is_empty() { return el() } else { s };
     let words = t.split_whitespace().count();
-    let mut l = format!("{words} {}, {} characters", if words == 1 { "word" } else { "words" }, t.chars().count());
+    let mut l = format!("{}, {}", trn(words, "{} word", "{} words"), trn(t.chars().count(), "{} character", "{} characters"));
     if let Some(n) = crate::editor::sum(t).filter(|_| t.contains(char::is_whitespace)) {
-        l.push_str(&format!(", sum {n}"));
+        l.push_str(&trf(", sum {}", &[&n]));
     }
     row().left_frac(0.01).bottom_frac(0.012).h(26.0).px(10.0).radius(8.0).center_y().fill(a.th.float).border(1.0, a.th.line).child(text(l).font(SMALL).color(a.th.mut_))
 }
@@ -650,7 +655,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
     let sh = &d.sheet;
     let st = if d.mode == Mode::Source { mono(15.0, 25.0) } else { block::style(a) };
     let k: Arc<str> = d.path.clone();
-    let mut e = text_input(&d.edit, st).key(format!("edit:{p}")).label("Note text").return_inserts_newline(true).color(th.text).w_full().spans(sh.spans.to_vec()).spellcheck(a.set.spell).spellcheck_skip(sh.blocks.iter().filter(|b| matches!(b.kind, Kind::Code | Kind::Math)).map(|b| b.at.clone()));
+    let mut e = text_input(&d.edit, st).key(format!("edit:{p}")).label(tr("Note text")).return_inserts_newline(true).color(th.text).w_full().spans(sh.spans.to_vec()).spellcheck(a.set.spell).spellcheck_skip(sh.blocks.iter().filter(|b| matches!(b.kind, Kind::Code | Kind::Math)).map(|b| b.at.clone()));
     if !sh.paint.hide.is_empty() {
         e = e.conceal(sh.paint.hide.iter().cloned());
     }
@@ -672,7 +677,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
         e = e.text_decorations(sh.paint.deco.iter().cloned());
     }
     if d.edit.text.len() == d.body() {
-        e = e.placeholder("Write, or type / for blocks", th.faint);
+        e = e.placeholder(tr("Write, or type / for blocks"), th.faint);
     }
     if !sh.widgets.is_empty() {
         let src = Src { path: k.clone(), map: [(0, 0)].into(), depth: 0, key: 0 };
@@ -765,16 +770,17 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             s.add_files(f, tx);
         })
         .dir_by_paragraph()
-        .on_secondary_press(|s: &mut App, p, tx| {
-            if crate::layout::popped(tx) {
-                return;
-            }
-            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("highlight", "Text colour", "tint:text"), mi("highlight", "Background colour", "tint:back"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note"), mi("focus", "Focus on this heading or item", "zoom-here")];
+        .on_secondary_press(|s: &mut App, p, _| {
+            let mut items = vec![mi("reminder", tr("Set a reminder"), "remind"), mi("comment", tr("Comment"), "comment"), mi("bold", tr("Bold"), "bold"), mi("italic", tr("Italic"), "italic"), mi("highlight", tr("Highlight"), "highlight"), mi("highlight", tr("Text colour"), "tint:text"), mi("highlight", tr("Background colour"), "tint:back"), mi("inline-code", tr("Code"), "inline-code"), mi("link", tr("Link"), "link"), mi("split-note", tr("Move to a new note"), "split-note"), mi("focus", tr("Focus on this heading or item"), "zoom-here")];
             if s.set.ai.provider != crate::ai::Provider::Off {
-                items.extend([mi("p-bulb", "Summarise", "ai-summarise"), mi("p-bulb", "Rewrite", "ai-rewrite"), mi("p-bulb", "Translate", "ai-translate")]);
+                items.extend([mi("p-bulb", tr("Summarise"), "ai-summarise"), mi("p-bulb", tr("Rewrite"), "ai-rewrite"), mi("p-bulb", tr("Translate"), "ai-translate")]);
             }
-            for (ic, l, h) in [("h2", "Heading", "## "), ("tasks", "Task", "- [ ] "), ("bullets", "List", "- "), ("quote", "Quote", "> "), ("text", "Plain text", "")] {
-                items.push(mi(ic, &format!("Turn into {}", l.to_lowercase()), format!("turn:{h}")));
+            for (ic, l, h) in [("h2", tr("Heading"), "## "), ("tasks", tr("Task"), "- [ ] "), ("bullets", tr("List"), "- "), ("quote", tr("Quote"), "> "), ("text", tr("Plain text"), "")] {
+                items.push(mi(ic, &trf("Turn into {}", &[&l.to_lowercase()]), format!("turn:{h}")));
+            }
+            if let Some(n) = s.hovered_note() {
+                items.insert(0, mi("sidebar", tr("Open at the side"), format!("at-side:{n}")));
+                s.hover = None;
             }
             s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items, sel: 0 });
         })
@@ -785,16 +791,8 @@ fn press(s: &mut App, p: &str, ev: &rune::InputPress, tx: &mut Tx) -> bool {
     let Some(g) = ev.glyph_offset() else { return false };
     d.placed = true;
     if ev.mods().ctrl && ev.mods().shift {
-        let link = d.sheet.paint.links.iter().find(|l| l.0.contains(&g)).and_then(|l| l.1.split_once(':')).filter(|l| matches!(l.0, "n" | "m"));
-        let note = link.and_then(|(k, v)| {
-            let target = v.split_once('#').map_or(v, |x| x.0);
-            let target = if k == "m" { crate::note::unesc(target) } else { target.trim().to_string() };
-            match s.ix.find(p, &target, k == "m") {
-                Some(crate::note::Hit::Note(i)) => Some(s.ix.notes[i as usize].path.clone()),
-                _ => None,
-            }
-        });
-        let Some(note) = note else { return false };
+        let link = d.sheet.paint.links.iter().find(|l| l.0.contains(&g)).map(|l| l.1.clone());
+        let Some(note) = link.and_then(|id| s.link_note(p, &id)) else { return false };
         s.peek(&note, tx);
         return true;
     }
@@ -832,9 +830,9 @@ fn backlinks(a: &App, n: &Arc<Note>, p: &str) -> El {
         }
     }
     let c = col().w_full().pb(90.0).gap(2.0).child(el().w_full().h(1.0).fill(th.line)).child(text(match by.len() {
-        0 => "No notes link here yet".to_string(),
-        1 => "Linked from 1 note".into(),
-        x => format!("Linked from {x} notes"),
+        0 => tr("No notes link here yet").to_string(),
+        1 => tr("Linked from 1 note").into(),
+        x => trf("Linked from {} notes", &[&x]),
     }).font(SMALL_M).color(th.faint).pt(16.0).pb(6.0));
     let mut c = c;
     for (f, ls) in by.iter().take(60) {
@@ -847,7 +845,7 @@ fn backlinks(a: &App, n: &Arc<Note>, p: &str) -> El {
     if name.len() > 3 {
         let k = format!("men{p}");
         let open = a.panel == Some("mentions");
-        c = c.child(row().key(k).role("button").label("Unlinked mentions").h(34.0).gap(8.0).pt(8.0).center_y().cursor(Cursor::Pointer).child(th.icm(if open { "down" } else { "right" }, 12.0, th.faint)).child(text(t("Mentions without a link")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App| s.panel = if s.panel == Some("mentions") { None } else { Some("mentions") }));
+        c = c.child(row().key(k).role("button").label(tr("Unlinked mentions")).h(34.0).gap(8.0).pt(8.0).center_y().cursor(Cursor::Pointer).child(th.icm(if open { "down" } else { "right" }, 12.0, th.faint)).child(text(tr("Mentions without a link")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App| s.panel = if s.panel == Some("mentions") { None } else { Some("mentions") }));
         if open {
             let ix = a.ix.clone();
             let mut any = false;
@@ -855,7 +853,7 @@ fn backlinks(a: &App, n: &Arc<Note>, p: &str) -> El {
                 let s = &ix.notes[f.id as usize];
                 any = true;
                 let (sp, to, len) = (s.path.clone(), ix.link_name(p), name.len());
-                c = c.child(row().w_full().center_y().child(note_row(a, f.id, &md::plain(s.line_at(at)), "mn").grow(1.0).min_w(0.0)).child(button(a, &format!("lk{}", s.path), "Link", false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
+                c = c.child(row().w_full().center_y().child(note_row(a, f.id, &md::plain(s.line_at(at)), "mn").grow(1.0).min_w(0.0)).child(button(a, &format!("lk{}", s.path), tr("Link"), false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
                     s.change_text(&sp, |t| {
                         let w = &t[at..at + len];
                         let l = if w == to { format!("[[{to}]]") } else { format!("[[{to}|{w}]]") };
@@ -864,7 +862,7 @@ fn backlinks(a: &App, n: &Arc<Note>, p: &str) -> El {
                 })));
             }
             if !any {
-                c = c.child(text("None found").font(SMALL).color(th.faint));
+                c = c.child(text(tr("None found")).font(SMALL).color(th.faint));
             }
         }
     }
@@ -888,7 +886,7 @@ fn outline(a: &App, p: &str) -> El {
     if open {
         c = c.fill(th.float).border(1.0, th.strong).w(250.0).max_h(420.0).scroll(ScrollSpec::default());
     } else {
-        c = c.gap(9.0).role("button").label("Outline").cursor(Cursor::Pointer).on_press(|s: &mut App| s.panel = Some("outline"));
+        c = c.gap(9.0).role("button").label(tr("Outline")).cursor(Cursor::Pointer).on_press(|s: &mut App| s.panel = Some("outline"));
     }
     for (n, at, t) in hs.iter().take(80) {
         if open {
@@ -946,9 +944,9 @@ pub fn cell_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn file_page(a: &App, f: &str) -> El {
     let th = &a.th;
     let p = f.to_string();
-    let bar = row().gap(8.0).pt(14.0).child(button(a, "fopen", "Open in its app", true).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{p}"), tx)));
+    let bar = row().gap(8.0).pt(14.0).child(button(a, "fopen", tr("Open in its app"), true).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("open-file:{p}"), tx)));
     let p = f.to_string();
-    let bar = bar.child(button(a, "freveal", "Show in file manager", false).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("reveal:{p}"), tx)));
+    let bar = bar.child(button(a, "freveal", tr("Show in file manager"), false).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("reveal:{p}"), tx)));
     if block::is_image(f)
         && let Some(i) = a.image(f)
     {
@@ -958,8 +956,7 @@ fn file_page(a: &App, f: &str) -> El {
 }
 
 pub fn heading(a: &App, t: &str, sub: &str) -> El {
-    let (t, sub) = (crate::lang::t(t), crate::lang::t(sub));
-    let mut c = col().w_full().gap(4.0).pb(16.0).child(text(t.to_string()).font(ts(28.0, 36.0, 600.0).tracking(-0.6)).color(a.th.text));
+        let mut c = col().w_full().gap(4.0).pb(16.0).child(text(t.to_string()).font(ts(28.0, 36.0, 600.0).tracking(-0.6)).color(a.th.text));
     if !sub.is_empty() {
         c = c.child(text(sub.to_string()).font(UI_R).color(a.th.mut_).wrap());
     }
@@ -969,7 +966,7 @@ pub fn heading(a: &App, t: &str, sub: &str) -> El {
 fn open_row(a: &App, f: &Arc<str>) -> El {
     let th = &a.th;
     let (p, q) = (f.to_string(), f.to_string());
-    let kind = if f.ends_with(".canvas") { "Canvas" } else if f.ends_with(".base") { "Database" } else if crate::pad::is_pad(f) { "Drawing" } else { "Table" };
+    let kind = if f.ends_with(".canvas") { tr("Canvas") } else if f.ends_with(".base") { tr("Database") } else if crate::pad::is_pad(f) { tr("Drawing") } else { tr("Table") };
     let name = crate::pad::title(f).to_string();
     row().key(format!("of:{f}")).role("button").label(name.clone()).w_full().min_h(52.0).px(10.0).gap(11.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(col().grow(1.0).min_w(0.0).child(text(name).font(UI).color(th.text).truncate()).child(text(kind).font(SMALL).color(th.mut_)))
         .on_press(move |s: &mut App, tx: &mut Tx| s.open(View::File(p.clone()), false, tx))
@@ -978,10 +975,10 @@ fn open_row(a: &App, f: &Arc<str>) -> El {
 
 fn list(a: &App, t: &str, sub: &str, ids: Vec<u32>, files: Vec<Arc<str>>, none: &str) -> El {
     if ids.is_empty() && files.is_empty() {
-        return empty(a, if t.starts_with('#') { "tags" } else if t == "Inbox" { "inbox" } else { "star" }, &format!("{t} is empty"), none);
+        return empty(a, if t.starts_with('#') { "tags" } else if t == tr("Inbox") { "inbox" } else { "star" }, &trf("{} is empty", &[&t]), none);
     }
     let n = ids.len();
-    let sub = if sub.is_empty() { format!("{n} {}", if n == 1 { "note" } else { "notes" }) } else { sub.to_string() };
+    let sub = if sub.is_empty() { trn(n, "{} note", "{} notes") } else { sub.to_string() };
     let ids: Arc<[u32]> = ids.into();
     let ids2 = ids.clone();
     let files: Arc<[Arc<str>]> = files.into();
@@ -993,7 +990,7 @@ fn list(a: &App, t: &str, sub: &str, ids: Vec<u32>, files: Vec<Arc<str>>, none: 
             }
             let Some(n) = s.ix.notes.get(ids2[i] as usize) else { return el() };
             let first = md::plain(n.body().lines().find(|l| !l.trim().is_empty() && !l.starts_with('#')).unwrap_or(""));
-            row().w_full().justify_center().child(note_row(s, ids2[i], if first.is_empty() { "Empty note" } else { &first }, "ls").max_w(760.0))
+            row().w_full().justify_center().child(note_row(s, ids2[i], if first.is_empty() { tr("Empty note") } else { &first }, "ls").max_w(760.0))
         })),
     )
 }
@@ -1014,7 +1011,7 @@ fn task_row(a: &App, n: &Note, t: &Task) -> El {
     if !t.due.is_empty() {
         let d = &t.due;
         let late = !t.done() && **d < *today().to_string();
-        let s = d.parse::<jiff::civil::Date>().map_or(d.to_string(), |d| d.strftime("%-d %b").to_string());
+        let s = d.parse::<jiff::civil::Date>().map_or(d.to_string(), |d| date(&d.strftime("%-d %b").to_string()));
         r = r.child(row().gap(6.0).center_y().child(th.ic("date", 15.0)).child(text(s).font(SMALL_M).color(if late { th.vivid(3) } else { th.mut_ })));
     }
     r
@@ -1023,7 +1020,7 @@ fn task_row(a: &App, n: &Note, t: &Task) -> El {
 fn tasks(a: &App) -> El {
     let th = &a.th;
     let (t, week) = (today().to_string(), today().saturating_add(jiff::Span::new().days(7)).to_string());
-    let mut g: [(&str, Vec<(&Note, &Task)>); 5] = [("Late", vec![]), ("Today", vec![]), ("Next 7 days", vec![]), ("Later", vec![]), ("No date", vec![])];
+    let mut g: [(&str, Vec<(&Note, &Task)>); 5] = [(tr("Late"), vec![]), (tr("Today"), vec![]), (tr("Next 7 days"), vec![]), (tr("Later"), vec![]), (tr("No date"), vec![])];
     let mut done = 0;
     for n in a.ix.notes.iter().filter(|n| !a.is_tmpl(&n.path)) {
         for k in &n.tasks {
@@ -1043,15 +1040,15 @@ fn tasks(a: &App) -> El {
     }
     let open: usize = g.iter().map(|x| x.1.len()).sum();
     if open == 0 {
-        return col().child(heading(a, "Tasks", if done > 0 { "Everything is done." } else { "Write \"- [ ] \" in any note to make a task." }));
+        return col().child(heading(a, tr("Tasks"), if done > 0 { tr("Everything is done.") } else { tr("Write \"- [ ] \" in any note to make a task.") }));
     }
-    let mut c = col().w_full().child(heading(a, "Tasks", &format!("{open} open, {done} done")));
+    let mut c = col().w_full().child(heading(a, tr("Tasks"), &format!("{}, {}", trn(open, "{} open", "{} open in all"), trn(done, "{} done", "{} done in all"))));
     for (name, mut v) in g {
         if v.is_empty() {
             continue;
         }
         v.sort_by(|x, y| x.1.due.cmp(&y.1.due).then(y.1.rank.cmp(&x.1.rank)));
-        c = c.child(row().pt(14.0).pb(4.0).pl(8.0).gap(8.0).child(text(name).font(SMALL_M).color(if name == "Late" { th.vivid(3) } else { th.mut_ })).child(text(v.len().to_string()).font(SMALL).color(th.faint)));
+        c = c.child(row().pt(14.0).pb(4.0).pl(8.0).gap(8.0).child(text(name).font(SMALL_M).color(if name == tr("Late") { th.vivid(3) } else { th.mut_ })).child(text(v.len().to_string()).font(SMALL).color(th.faint)));
         for (n, k) in v.into_iter().take(300) {
             c = c.child(task_row(a, n, k));
         }
@@ -1062,7 +1059,7 @@ fn tasks(a: &App) -> El {
 fn search(a: &App) -> El {
     let th = &a.th;
     let q = &a.search.text;
-    let mut c = col().w_full().gap(4.0).child(heading(a, "Search", "")).child(row().w_full().h(42.0).px(12.0).gap(10.0).radius(10.0).center_y().fill(th.sunk).border(1.0, th.line).child(th.ic("search", 18.0)).child(field(a, &a.search, "search", "Words, \"exact phrase\", tag:, path:, task:, -without").grow(1.0).on_edit(|s: &mut App| &mut s.search).on_input_change(|s: &mut App, _| {
+    let mut c = col().w_full().gap(4.0).child(heading(a, tr("Search"), "")).child(row().w_full().h(42.0).px(12.0).gap(10.0).radius(10.0).center_y().fill(th.sunk).border(1.0, th.line).child(th.ic("search", 18.0)).child(field(a, &a.search, "search", tr("Words, \"exact phrase\", tag:, path:, task:, -without")).grow(1.0).on_edit(|s: &mut App| &mut s.search).on_input_change(|s: &mut App, _| {
         let q = s.search.text.clone();
         let i = s.cur;
         if let View::Search(v) = &mut s.tabs[i].view {
@@ -1073,7 +1070,7 @@ fn search(a: &App) -> El {
     if q.trim().is_empty() {
         let v: Vec<_> = a.vs().stars.into_iter().filter_map(|s| s.strip_prefix('?').map(str::to_string)).collect();
         if !v.is_empty() {
-            c = c.child(text(t("Saved searches")).font(SMALL).color(th.faint).pt(14.0));
+            c = c.child(text(tr("Saved searches")).font(SMALL).color(th.faint).pt(14.0));
         }
         for s in v {
             c = c.child(saved_search(a, &s));
@@ -1086,28 +1083,28 @@ fn search(a: &App) -> El {
         let v = a.swap_in();
         let n: usize = v.iter().map(|x| x.1).sum();
         let k = v.len();
-        bar = bar.child(row().h(34.0).px(10.0).radius(9.0).fill(th.sunk).center_y().grow(1.0).child(field(a, w, "swap", "Replace with").grow(1.0).on_edit_opt(|s: &mut App| s.swap.as_mut())));
-        bar = bar.child(button(a, "swap-go", &format!("Replace {n} in {k} {}", if k == 1 { "note" } else { "notes" }), true).h(34.0).on_press(move |s: &mut App, _: &mut Tx| {
+        bar = bar.child(row().h(34.0).px(10.0).radius(9.0).fill(th.sunk).center_y().grow(1.0).child(field(a, w, "swap", tr("Replace with")).grow(1.0).on_edit_opt(|s: &mut App| s.swap.as_mut())));
+        bar = bar.child(button(a, "swap-go", &trf("Replace {} in {}", &[&n, &trn(k, "{} note", "{} notes")]), true).h(34.0).on_press(move |s: &mut App, _: &mut Tx| {
             if n > 0 {
                 let (f, w) = (s.search.text.trim().to_string(), s.swap.as_ref().map_or(String::new(), |w| w.text.clone()));
-                s.ask = Some(Ask::Sure { title: format!("Replace {n} {}?", if n == 1 { "match" } else { "matches" }), body: format!("\"{f}\" becomes \"{w}\" in {k} {}. The older text stays in each note's version history.", if k == 1 { "note" } else { "notes" }), yes: "Replace".into(), act: "swap-now".into() });
+                s.ask = Some(Ask::Sure { title: trn(n, "Replace {} match?", "Replace {} matches?"), body: trf("\"{}\" becomes \"{}\" in {}. The older text stays in each note's version history.", &[&f, &w, &trn(k, "{} note", "{} notes")]), yes: tr("Replace").into(), act: "swap-now".into() });
             }
         }));
-        bar = bar.child(icon_btn(a, "close", "Stop replacing", "swapx").on_press(|s: &mut App| s.swap = None));
+        bar = bar.child(icon_btn(a, "close", tr("Stop replacing"), "swapx").on_press(|s: &mut App| s.swap = None));
     } else {
-        bar = bar.child(button(a, "swap-open", "Replace", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| {
+        bar = bar.child(button(a, "swap-open", tr("Replace"), false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| {
             s.swap = Some(TextEdit::new(""));
             tx.focus_when_shown("swap", false);
-        })).child(button(a, "keep-search", if on { "Forget this search" } else { "Save this search" }, false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("star-search", tx)));
+        })).child(button(a, "keep-search", if on { tr("Forget this search") } else { tr("Save this search") }, false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("star-search", tx)));
         if a.set.ai.meaning() {
-            bar = bar.child(button(a, "by-meaning", "Search by meaning", false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("ai-meaning", tx)));
+            bar = bar.child(button(a, "by-meaning", tr("Search by meaning"), false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| s.act("ai-meaning", tx)));
         }
     }
     c = c.child(bar);
     c = c.child(text(match a.hits.len() {
-        0 if a.pdf_hits.is_empty() => t("Nothing found").into(),
-        500 => "First 500 matches".into(),
-        n => format!("{} found", n + a.pdf_hits.len()),
+        0 if a.pdf_hits.is_empty() => tr("Nothing found").into(),
+        500 => tr("First 500 matches").into(),
+        n => trn(n + a.pdf_hits.len(), "{} found", "{} found in all"),
     }).font(SMALL).color(th.faint).py(10.0));
     let word = q.split_whitespace().find(|w| !w.contains(':') && !w.starts_with('-')).unwrap_or("").trim_matches('"');
     for h in a.hits.iter().take(200) {
@@ -1129,7 +1126,7 @@ fn search(a: &App) -> El {
         let name = f.rsplit('/').next().unwrap_or(f);
         let x = col().grow(1.0).min_w(0.0).child(marked(a, name, word, UI)).child(marked(a, found, word, SMALL).color(th.mut_).truncate());
         let (f1, page) = (f.clone(), *page);
-        c = c.child(row().key(format!("sp{f}:{page}")).role("link").label(format!("{name}, page {page}")).w_full().min_h(52.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(x).child(text(format!("Page {page}")).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| {
+        c = c.child(row().key(format!("sp{f}:{page}")).role("link").label(trf("{}, page {}", &[&name, &page])).w_full().min_h(52.0).px(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(th.ic(block::file_icon(f), 20.0)).child(x).child(text(trf("Page {}", &[&page])).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| {
             s.open(View::File(f1.to_string()), false, tx);
             s.reader.jump(&f1, page);
         }));
@@ -1140,9 +1137,9 @@ fn search(a: &App) -> El {
 fn starred(a: &App, ids: Vec<u32>) -> El {
     let found: Vec<String> = a.vs().stars.into_iter().filter_map(|s| s.strip_prefix('?').map(str::to_string)).collect();
     if found.is_empty() {
-        return list(a, "Starred", "", ids, vec![], "Star a note from its top bar to keep it here.");
+        return list(a, tr("Starred"), "", ids, vec![], tr("Star a note from its top bar to keep it here."));
     }
-    let mut c = col().w_full().child(heading(a, "Starred", ""));
+    let mut c = col().w_full().child(heading(a, tr("Starred"), ""));
     for s in found {
         c = c.child(saved_search(a, &s));
     }
@@ -1162,7 +1159,7 @@ fn tags(a: &App) -> El {
     let VaultSet { tag_pins: pins, tag_looks: looks, .. } = a.vs();
     let mut v: Vec<(&Box<str>, &u32)> = a.ix.tags.iter().collect();
     v.sort_by_key(|t| (!pins.iter().any(|p| **p == **t.0), t.0.to_lowercase()));
-    let mut c = col().w_full().child(heading(a, "Tags", if v.is_empty() { "Type # and a word in any note to make a tag." } else { "" }));
+    let mut c = col().w_full().child(heading(a, tr("Tags"), if v.is_empty() { tr("Type # and a word in any note to make a tag.") } else { "" }));
     for (t, n) in v {
         let (t1, t2) = (t.to_string(), t.to_string());
         let name = t.rsplit('/').next().unwrap_or(t).to_string();
@@ -1172,7 +1169,7 @@ fn tags(a: &App) -> El {
             _ => note_icon(a, icon, 18.0),
         };
         let pinned = pins.iter().any(|p| **p == **t);
-        c = c.child(row().key(format!("tg{t}")).role("link").label(format!("#{t}")).w_full().h(40.0).pl(10.0 + t.matches('/').count() as f32 * 22.0).pr(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(icon).child(text(name).font(UI).color(th.text).grow(1.0)).child(if pinned { th.icm("pin", 14.0, th.faint) } else { el() }).child(text(n.to_string()).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Tag(t1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("swap-icon", "Change icon", format!("icon:#{t2}")), mi("highlight", "Label colour", format!("colour:#{t2}")), mi("rename", "Rename everywhere", format!("tag-rename:{t2}")), mi("pin", "Pin or unpin", format!("tag-pin:{t2}"))], sel: 0 })));
+        c = c.child(row().key(format!("tg{t}")).role("link").label(format!("#{t}")).w_full().h(40.0).pl(10.0 + t.matches('/').count() as f32 * 22.0).pr(10.0).gap(12.0).radius(10.0).center_y().hover_fill(th.sunk).cursor(Cursor::Pointer).child(icon).child(text(name).font(UI).color(th.text).grow(1.0)).child(if pinned { th.icm("pin", 14.0, th.faint) } else { el() }).child(text(n.to_string()).font(SMALL).color(th.faint)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Tag(t1.clone()), false, tx)).on_secondary_press(move |s: &mut App, p, _| s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items: vec![mi("swap-icon", tr("Change icon"), format!("icon:#{t2}")), mi("highlight", tr("Label colour"), format!("colour:#{t2}")), mi("rename", tr("Rename everywhere"), format!("tag-rename:{t2}")), mi("pin", tr("Pin or unpin"), format!("tag-pin:{t2}"))], sel: 0 })));
     }
     c
 }
@@ -1185,14 +1182,14 @@ fn props_page(a: &App) -> El {
             *m.entry(k).or_default() += 1;
         }
     }
-    let mut c = col().w_full().child(heading(a, "Properties", if m.is_empty() { "Add a property under any note title." } else { "Change the type, rename or remove a property in every note at once." }));
+    let mut c = col().w_full().child(heading(a, tr("Properties"), if m.is_empty() { tr("Add a property under any note title.") } else { tr("Change the type, rename or remove a property in every note at once.") }));
     for (k, n) in m {
         let (k1, k2, k3) = (k.to_string(), k.to_string(), k.to_string());
-        c = c.child(row().w_full().h(44.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic(prop_icon(k, None), 18.0)).child(text(k.to_string()).font(UI).color(th.text).grow(1.0)).child(text(format!("{n} {}", if n == 1 { "note" } else { "notes" })).font(SMALL).color(th.faint)).child(icon_btn(a, "edit-value", "Change type", &format!("pt{k}")).on_press(move |s: &mut App| {
-            let items = ["Text", "Number", "Checkbox", "List"].iter().map(|x| mi("", x, format!("prop-type:{x}:{k3}"))).collect();
+        c = c.child(row().w_full().h(44.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic(prop_icon(k, None), 18.0)).child(text(k.to_string()).font(UI).color(th.text).grow(1.0)).child(text(trn(n, "{} note", "{} notes")).font(SMALL).color(th.faint)).child(icon_btn(a, "edit-value", tr("Change type"), &format!("pt{k}")).on_press(move |s: &mut App| {
+            let items = [("Text", tr("Text")), ("Number", tr("Number")), ("Checkbox", tr("Checkbox")), ("List", tr("List"))].iter().map(|(x, shown)| mi("", *shown, format!("prop-type:{x}:{k3}"))).collect();
             s.menu = Some(Menu { key: Some(format!("pt{k3}")), at: [0.0; 4], items, sel: 0 });
-        })).child(icon_btn(a, "rename", "Rename", &format!("pr{k}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("prop-rename:{k1}"), tx))).child(icon_btn(a, "remove", "Remove", &format!("pd{k}")).on_press(move |s: &mut App| {
-            s.ask = Some(Ask::Sure { title: format!("Remove \"{k2}\" from every note?"), body: format!("{n} notes will change. Version history keeps the old text."), yes: "Remove".into(), act: format!("prop-drop:{k2}") });
+        })).child(icon_btn(a, "rename", tr("Rename"), &format!("pr{k}")).on_press(move |s: &mut App, tx: &mut Tx| s.act(&format!("prop-rename:{k1}"), tx))).child(icon_btn(a, "remove", tr("Remove"), &format!("pd{k}")).on_press(move |s: &mut App| {
+            s.ask = Some(Ask::Sure { title: trf("Remove \"{}\" from every note?", &[&k2]), body: trn(n, "{} note will change. Version history keeps the old text.", "{} notes will change. Version history keeps the old text."), yes: tr("Remove").into(), act: format!("prop-drop:{k2}") });
         })));
     }
     c
@@ -1214,19 +1211,19 @@ fn loose(a: &App) -> El {
         }
     }
     let sect = |t: String| text(t).font(SMALL_M).color(th.mut_).pt(18.0).pb(6.0);
-    let mut c = col().w_full().child(heading(a, "Loose ends", "Broken links, notes with no links, and files no note uses."));
+    let mut c = col().w_full().child(heading(a, tr("Loose ends"), tr("Broken links, notes with no links, and files no note uses.")));
     if !broken.is_empty() {
-        c = c.child(sect(format!("Broken links, {}", broken.len())));
+        c = c.child(sect(trf("Broken links, {}", &[&broken.len()])));
         for (i, t) in broken.iter().take(200) {
-            c = c.child(note_row(a, *i, &format!("Links to \"{t}\", which does not exist"), &format!("br{t}")));
+            c = c.child(note_row(a, *i, &trf("Links to \"{}\", which does not exist", &[&t]), &format!("br{t}")));
         }
     }
-    c = c.child(sect(format!("Notes with no links, {}", alone.len())));
+    c = c.child(sect(trf("Notes with no links, {}", &[&alone.len()])));
     for i in alone.iter().take(200) {
         c = c.child(note_row(a, *i, "", "al"));
     }
     let un: Vec<_> = ix.files.iter().zip(&used).filter(|x| !x.1).map(|x| x.0).collect();
-    c = c.child(sect(format!("Files no note uses, {}", un.len())));
+    c = c.child(sect(trf("Files no note uses, {}", &[&un.len()])));
     for f in un.into_iter().take(100) {
         c = c.child(el().w_full().pb(6.0).child(block::file_row(a, f)));
     }
@@ -1235,23 +1232,23 @@ fn loose(a: &App) -> El {
 
 fn trash(a: &App) -> El {
     let th = &a.th;
-    let mut c = col().w_full().child(heading(a, "Trash", if a.trash.is_empty() { "Nothing here. Deleted notes go to your computer's trash." } else { "These notes are in your computer's trash." }));
+    let mut c = col().w_full().child(heading(a, tr("Trash"), if a.trash.is_empty() { tr("Nothing here. Deleted notes go to your computer's trash.") } else { tr("These notes are in your computer's trash.") }));
     for g in &a.trash {
         let id = g.id.clone();
-        c = c.child(row().w_full().h(56.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("note", 20.0)).child(col().grow(1.0).min_w(0.0).child(text(stem(&g.name).to_string()).font(UI).color(th.text).truncate()).child(text(format!("{}{}", if dir(&g.from).is_empty() { String::new() } else { format!("{}, ", dir(&g.from)) }, ago(g.time))).font(SMALL).color(th.faint).truncate())).child(button(a, &format!("un{}", g.id.display()), "Put back", false).h(32.0).on_press(move |s: &mut App| s.send(vault::Cmd::Untrash(id.clone())))));
+        c = c.child(row().w_full().h(56.0).px(10.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("note", 20.0)).child(col().grow(1.0).min_w(0.0).child(text(stem(&g.name).to_string()).font(UI).color(th.text).truncate()).child(text(format!("{}{}", if dir(&g.from).is_empty() { String::new() } else { format!("{}, ", dir(&g.from)) }, ago(g.time))).font(SMALL).color(th.faint).truncate())).child(button(a, &format!("un{}", g.id.display()), tr("Put back"), false).h(32.0).on_press(move |s: &mut App| s.send(vault::Cmd::Untrash(id.clone())))));
     }
     c
 }
 
 pub fn ago(t: i64) -> String {
     let d = (vault::now() - t).max(0) / 1000;
-    let one = |n: i64, w: &str| format!("{n} {w}{} ago", if n == 1 { "" } else { "s" });
+    let one = |n: i64, one: &str, many: &str| trn(n as usize, one, many);
     match d {
-        0..60 => "just now".into(),
-        60..3600 => one(d / 60, "minute"),
-        3600..86400 => one(d / 3600, "hour"),
-        86400..2592000 => one(d / 86400, "day"),
-        _ => jiff::Timestamp::from_millisecond(t).map_or(String::new(), |z| z.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%-d %b %Y").to_string()),
+        0..60 => tr("just now").into(),
+        60..3600 => one(d / 60, "{} minute ago", "{} minutes ago"),
+        3600..86400 => one(d / 3600, "{} hour ago", "{} hours ago"),
+        86400..2592000 => one(d / 86400, "{} day ago", "{} days ago"),
+        _ => jiff::Timestamp::from_millisecond(t).map_or(String::new(), |z| date(&z.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%-d %b %Y").to_string())),
     }
 }
 
@@ -1291,10 +1288,10 @@ fn graph(a: &App) -> El {
             b = b.child(row().absolute(s[0] - 80.0, top).w(160.0).justify_center().inert().child(text(n).font(SMALL).color(th.mut_).truncate()));
         }
     }
-    let mut bar = row().w_full().h(44.0).px(16.0).center_y().child(text(format!("{} notes, {} links", g.nodes.len(), g.edges.len())).font(SMALL).color(th.faint).grow(1.0));
+    let mut bar = row().w_full().h(44.0).px(16.0).center_y().child(text(trf("{} notes, {} links", &[&g.nodes.len(), &g.edges.len()])).font(SMALL).color(th.faint).grow(1.0));
     if let Some(n) = g.note.as_deref().and_then(|p| a.ix.get(p)) {
-        let name = format!("Around {}", a.name_of(n));
-        bar = bar.child(seg(a, &[("All notes", !g.around), (&name, g.around)], |s: &mut App, i, _| {
+        let name = trf("Around {}", &[&a.name_of(n)]);
+        bar = bar.child(seg(a, &[(tr("All notes"), !g.around), (&name, g.around)], |s: &mut App, i, _| {
             s.graph.around = i == 1;
             s.graph.build(&s.ix.clone());
         }, "gmode"));
@@ -1342,8 +1339,7 @@ fn graph_drag(s: &mut App, d: &mut rune::Drag, tx: &mut Tx) {
 }
 
 pub fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
-    let (t, sub) = (crate::lang::t(t), crate::lang::t(sub));
-    row().w_full().min_h(58.0).py(8.0).gap(20.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], a.th.line).child(col().grow(1.0).min_w(0.0).child(text(t.to_string()).font(UI).color(a.th.text)).child(if sub.is_empty() { el() } else { text(sub.to_string()).font(SMALL).color(a.th.mut_).wrap() })).child(e)
+        row().w_full().min_h(58.0).py(8.0).gap(20.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], a.th.line).child(col().grow(1.0).min_w(0.0).child(text(t.to_string()).font(UI).color(a.th.text)).child(if sub.is_empty() { el() } else { text(sub.to_string()).font(SMALL).color(a.th.mut_).wrap() })).child(e)
 }
 
 pub fn switch(a: &App, key: &str, on: bool, f: fn(&mut App)) -> El {
@@ -1359,9 +1355,9 @@ pub const FONT_FIELDS: [&str; 4] = ["Interface", "Headings", "Notes", "Code"];
 fn settings(a: &App) -> El {
     let th = &a.th;
     let s = &a.set;
-    let sect = |name: &str| text(t(name).to_string()).font(ts(16.0, 24.0, 600.0)).color(th.text).pt(26.0).pb(4.0);
+    let sect = |name: &str| text(name.to_string()).font(ts(16.0, 24.0, 600.0)).color(th.text).pt(26.0).pb(4.0);
     let step = |key: &'static str, v: String, f: fn(&mut App, f32)| {
-        let b = |ic: &str, d: f32| icon_btn(a, ic, if d > 0.0 { "More" } else { "Less" }, &format!("{key}{d}")).on_press(move |s: &mut App, tx: &mut Tx| {
+        let b = |ic: &str, d: f32| icon_btn(a, ic, if d > 0.0 { tr("More") } else { tr("Less") }, &format!("{key}{d}")).on_press(move |s: &mut App, tx: &mut Tx| {
             f(s, d);
             s.fonts_changed(tx);
         });
@@ -1370,7 +1366,7 @@ fn settings(a: &App) -> El {
     let mut acc = row().gap(8.0);
     for (i, (n, _)) in ACCENTS.iter().enumerate() {
         let c = if th.dark { crate::theme::dark() } else { crate::theme::light() }.with_accent(i).acc;
-        acc = acc.child(el().key(format!("acc{i}")).role("radio").checked(s.accent == i).label(n.to_string()).help(cap(n)).size(28.0, 28.0).radius(14.0).center().cursor(Cursor::Pointer).border(1.5, if s.accent == i { th.text } else { th.panel }).child(el().size(20.0, 20.0).radius(10.0).fill(c)).on_press(move |s: &mut App| {
+        acc = acc.child(el().key(format!("acc{i}")).role("radio").checked(s.accent == i).label(tr(n).to_string()).help(tr(n).to_string()).size(28.0, 28.0).radius(14.0).center().cursor(Cursor::Pointer).border(1.5, if s.accent == i { th.text } else { th.panel }).child(el().size(20.0, 20.0).radius(10.0).fill(c)).on_press(move |s: &mut App| {
             s.set.accent = i;
             s.look();
             s.store();
@@ -1378,9 +1374,9 @@ fn settings(a: &App) -> El {
     }
     let font = |i: usize, v: &str| {
         let v = v.to_string();
-        row().key(format!("font{i}")).role("button").label(FONT_FIELDS[i]).h(36.0).min_w(200.0).px(12.0).gap(8.0).radius(10.0).border(1.0, th.line).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if v.is_empty() { t("Same as interface").into() } else { v.replace(" VF", "") }).font(UI).color(th.text).grow(1.0).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| {
+        row().key(format!("font{i}")).role("button").label(tr(FONT_FIELDS[i])).h(36.0).min_w(200.0).px(12.0).gap(8.0).radius(10.0).border(1.0, th.line).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if v.is_empty() { tr("Same as interface").into() } else { v.replace(" VF", "") }).font(UI).color(th.text).grow(1.0).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| {
             s.load_fonts();
-            s.ask = Some(Ask::Text { title: format!("{} font", FONT_FIELDS[i]), label: "Search your fonts".into(), edit: TextEdit::new(""), act: format!("font:{i}") });
+            s.ask = Some(Ask::Text { title: trf("{} font", &[&tr(FONT_FIELDS[i])]), label: tr("Search your fonts").into(), edit: TextEdit::new(""), act: format!("font:{i}") });
             tx.focus_when_shown("ask", false);
         })
     };
@@ -1389,91 +1385,98 @@ fn settings(a: &App) -> El {
     };
     let mut c = col()
         .w_full()
-        .child(heading(a, "Settings", ""))
-        .child(sect("Look"))
-        .child(setting(a, "Language", "", seg(a, &std::array::from_fn::<_, 5, _>(|i| (crate::lang::NAMES[i], s.language == i)), |s, i, tx| {
+        .child(heading(a, tr("Settings"), ""))
+        .child(sect(tr("Look")))
+        .child(setting(a, tr("Language"), "", seg(a, &std::array::from_fn::<_, 5, _>(|i| (crate::lang::NAMES[i], s.language == i)), |s, i, tx| {
             s.set.language = i;
             s.fonts_changed(tx);
         }, "language")))
-        .child(setting(a, "Theme", "", seg(a, &[("System", s.mode == 0), ("Light", s.mode == 1), ("Dark", s.mode == 2)], |s, i, _| {
+        .child(setting(a, tr("Theme"), "", seg(a, &[(tr("System"), s.mode == 0), (tr("Light"), s.mode == 1), (tr("Dark"), s.mode == 2)], |s, i, _| {
             s.set.mode = i as u8;
             s.look();
             s.store();
         }, "theme")))
-        .child(setting(a, "Accent", "", acc));
+        .child(setting(a, tr("Accent"), "", acc));
     for r in crate::skin::rows(a) {
         c = c.child(r);
     }
     c = c
-        .child(sect("Fonts"))
-        .child(setting(a, "Interface", "", font(0, &s.ui_font)))
-        .child(setting(a, "Headings", "", font(1, &s.head_font)))
-        .child(setting(a, "Notes", "", font(2, &s.note_font)))
-        .child(setting(a, "Code", "", font(3, &s.code_font)))
-        .child(setting(a, "Your own font", "A .ttf or .otf file", button(a, "add-font", "Add a font file", false).on_press(|s: &mut App, tx: &mut Tx| s.act("add-font", tx))))
-        .child(setting(a, "Text size", "", step("size", format!("{}", s.size), |s, d| s.set.size = (s.set.size + d).clamp(12.0, 28.0))))
-        .child(setting(a, "Line height", "", step("lead", format!("{:.2}", s.leading), |s, d| s.set.leading = (s.set.leading + d * 0.05).clamp(1.2, 2.2))))
-        .child(setting(a, "Note width", "", step("width", format!("{}", s.width), |s, d| s.set.width = (s.set.width + d * 40.0).clamp(480.0, 1200.0))))
-        .child(sect("Writing"))
-        .child(setting(a, "Check spelling", "", switch(a, "Check spelling", s.spell, |s| s.set.spell = !s.set.spell)))
-        .child(setting(a, "Typewriter mode", "Keeps the line you are writing in the middle of the window.", switch(a, "Typewriter mode", s.typewriter, |s| s.set.typewriter = !s.set.typewriter)))
-        .child(setting(a, "Vim keys", "Normal, insert and visual modes in the note editor.", switch(a, "Vim keys", s.vim, |s| {
+        .child(sect(tr("Fonts")))
+        .child(setting(a, tr("Interface"), "", font(0, &s.ui_font)))
+        .child(setting(a, tr("Headings"), "", font(1, &s.head_font)))
+        .child(setting(a, tr("Notes"), "", font(2, &s.note_font)))
+        .child(setting(a, tr("Code"), "", font(3, &s.code_font)))
+        .child(setting(a, tr("Your own font"), tr("A .ttf or .otf file"), button(a, "add-font", tr("Add a font file"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("add-font", tx))))
+        .child(setting(a, tr("Text size"), "", step("size", format!("{}", s.size), |s, d| s.set.size = (s.set.size + d).clamp(12.0, 28.0))))
+        .child(setting(a, tr("Line height"), "", step("lead", format!("{:.2}", s.leading), |s, d| s.set.leading = (s.set.leading + d * 0.05).clamp(1.2, 2.2))))
+        .child(setting(a, tr("Note width"), "", step("width", format!("{}", s.width), |s, d| s.set.width = (s.set.width + d * 40.0).clamp(480.0, 1200.0))))
+        .child(sect(tr("Writing")))
+        .child(setting(a, tr("Check spelling"), "", switch(a, tr("Check spelling"), s.spell, |s| s.set.spell = !s.set.spell)))
+        .child(setting(a, tr("Typewriter mode"), tr("Keeps the line you are writing in the middle of the window."), switch(a, tr("Typewriter mode"), s.typewriter, |s| s.set.typewriter = !s.set.typewriter)))
+        .child(setting(a, tr("Vim keys"), tr("Normal, insert and visual modes in the note editor."), switch(a, tr("Vim keys"), s.vim, |s| {
             s.set.vim = !s.set.vim;
             s.vim.rest();
         })))
-        .child(setting(a, "Show titles in lists", "Uses the title inside a note instead of its file name.", switch(a, "Show titles in lists", s.titles, |s| {
+        .child(setting(a, tr("Show titles in lists"), tr("Uses the title inside a note instead of its file name."), switch(a, tr("Show titles in lists"), s.titles, |s| {
             s.set.titles = !s.set.titles;
             s.tree();
         })))
-        .child(setting(a, "Open links in a new tab", "", switch(a, "Open links in a new tab", s.new_tab, |s| s.set.new_tab = !s.set.new_tab)))
-        .child(setting(a, "Quick capture adds to", "Press Ctrl Shift Space anywhere to jot something down.", seg(a, &[("Today", !s.capture_inbox), ("Inbox note", s.capture_inbox)], |s, i, _| {
+        .child(setting(a, tr("Open links in a new tab"), "", switch(a, tr("Open links in a new tab"), s.new_tab, |s| s.set.new_tab = !s.set.new_tab)))
+        .child(setting(a, tr("Quick capture adds to"), tr("Press Ctrl Shift Space anywhere to jot something down."), seg(a, &[(tr("Today"), !s.capture_inbox), (tr("Inbox note"), s.capture_inbox)], |s, i, _| {
             s.set.capture_inbox = i == 1;
             s.store();
         }, "capture-to")))
-        .child(sect("Notes and files"))
-        .child(setting(a, "New notes go in", "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
-        .child(setting(a, "Attachments go in", "Pictures and files you add to a note are copied here.", choice("dir-files", if s.attach_dir.is_empty() { "Top of the vault".into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
-        .child(setting(a, "Template for new notes", "A folder can have its own. Right click the folder to set it.", choice("pick-template", if s.template.is_empty() { "None".into() } else { stem(&s.template).to_string() }, "pick-template")))
-        .child(setting(a, "Import notes", "Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages.", row().gap(8.0).child(button(a, "impfile", "File", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", "Folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
-        .child(sect("Sync"))
-        .child(setting(a, "Keep devices in step", "Through a shared folder or your own Git repository.", choice("sync-open", ["Off", "Shared folder", "Git"][a.sync_config().mode as usize].into(), "sync-page")))
+        .child(sect(tr("Notes and files")))
+        .child(setting(a, tr("New notes go in"), "", choice("dir-new", a.place(&s.new_dir), "pick-dir:new")))
+        .child(setting(a, tr("Attachments go in"), tr("Pictures and files you add to a note are copied here."), choice("dir-files", if s.attach_dir.is_empty() { tr("Top of the vault").into() } else { a.place(&s.attach_dir) }, "pick-dir:files")))
+        .child(setting(a, tr("Template for new notes"), tr("A folder can have its own. Right click the folder to set it."), choice("pick-template", if s.template.is_empty() { tr("None").into() } else { stem(&s.template).to_string() }, "pick-template")))
+        .child(setting(a, tr("Import notes"), tr("Notion, Evernote, Google Keep, Bear, or a folder of Markdown, text and web pages."), row().gap(8.0).child(button(a, "impfile", tr("File"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-file", tx))).child(button(a, "impdir", tr("Folder"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("import-folder", tx)))))
+        .child(sect(tr("Sync")))
+        .child(setting(a, tr("Keep devices in step"), tr("Through a shared folder or your own Git repository."), choice("sync-open", [tr("Off"), tr("Shared folder"), "Git"][a.sync_config().mode as usize].into(), "sync-page")))
         .child(sect("AI"))
-        .child(setting(a, "Help from a model", "Off until you set it up.", choice("ai-open", ["Off", "This computer", "Anthropic", "OpenAI"][a.set.ai.provider as usize].into(), "ai-page")))
-        .child(sect("Internet"))
-        .child(setting(a, "Web previews", "Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline.", switch(a, "Web previews", s.web, |s| {
+        .child(setting(a, tr("Help from a model"), tr("Off until you set it up."), choice("ai-open", [tr("Off"), tr("This computer"), "Anthropic", "OpenAI"][a.set.ai.provider as usize].into(), "ai-page")))
+        .child(sect(tr("Internet")))
+        .child(setting(a, tr("Web previews"), tr("Mike visits a link when you rest on it or make a card from it. Turn this off to stay fully offline."), switch(a, tr("Web previews"), s.web, |s| {
             s.set.web = !s.set.web;
             s.cards.clear();
         })))
-        .child(sect("Other apps"))
-        .child(setting(a, "Local API", a.api_error.as_deref().unwrap_or("Programs on this computer that have the key can read and change your notes."), switch(a, "Local API", s.api, |s| {
+        .child(setting(a, tr("Check for updates"), tr("Once a day, asks GitHub for the newest version and sends nothing about you. Mike never replaces itself; you download it."), switch(a, tr("Check for updates"), s.updates, |s| {
+            s.set.updates = !s.set.updates;
+            s.set.checked = 0;
+            if let Some(me) = &s.me {
+                me.update(App::check_update);
+            }
+        })))
+        .child(sect(tr("Other apps")))
+        .child(setting(a, tr("Local API"), a.api_error.as_deref().unwrap_or(tr("Programs on this computer that have the key can read and change your notes.")), switch(a, tr("Local API"), s.api, |s| {
             s.set.api = !s.set.api;
             s.api_sync();
         })))
-        .child(setting(a, "Key", "Give it only to programs you trust.", button(a, "apikey", "Copy key", false).on_press(|s: &mut App, tx: &mut Tx| match server::key() {
+        .child(setting(a, tr("Key"), tr("Give it only to programs you trust."), button(a, "apikey", tr("Copy key"), false).on_press(|s: &mut App, tx: &mut Tx| match server::key() {
             Ok(k) => {
                 tx.copy(k);
-                s.say("Key copied", tx);
+                s.say(tr("Key copied"), tx);
             }
             Err(e) => s.say(e, tx),
         })))
-        .child(setting(a, "Web clipper", "Add this as a bookmark in your browser, then click it to save the page you are on. Needs links from other apps.", button(a, "bookmarklet", "Copy bookmark", false).on_press(|s: &mut App, tx: &mut Tx| {
+        .child(setting(a, tr("Web clipper"), tr("Add this as a bookmark in your browser, then click it to save the page you are on. Needs links from other apps."), button(a, "bookmarklet", tr("Copy bookmark"), false).on_press(|s: &mut App, tx: &mut Tx| {
             tx.copy("javascript:location.href='mike://clip?url='+encodeURIComponent(location.href)".to_string());
-            s.say("Bookmark address copied", tx);
+            s.say(tr("Bookmark address copied"), tx);
         })))
-        .child(setting(a, "Links from other apps", "Makes links that start with mike:// open in this app.", button(a, "uselinks", "Set up", false).on_press(|s: &mut App| s.set_up_links())))
-        .child(sect("Plugins"))
-        .child(setting(a, "Plugins", "Small scripts that run in a sandbox. Each one asks before it reads or changes your notes.", button(a, "plugfolder", "Open folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("plugin-folder", tx))))
-        .child(setting(a, "Permissions", "Make every plugin ask again.", button(a, "plugforget", "Forget", false).on_press(|s: &mut App, tx: &mut Tx| {
+        .child(setting(a, tr("Links from other apps"), "Makes links that start with mike:// open in this app.", button(a, "uselinks", tr("Set up"), false).on_press(|s: &mut App| s.set_up_links())))
+        .child(sect(tr("Plugins")))
+        .child(setting(a, tr("Plugins"), tr("Small scripts that run in a sandbox. Each one asks before it reads or changes your notes."), button(a, "plugfolder", tr("Open folder"), false).on_press(|s: &mut App, tx: &mut Tx| s.act("plugin-folder", tx))))
+        .child(setting(a, tr("Permissions"), tr("Make every plugin ask again."), button(a, "plugforget", tr("Forget"), false).on_press(|s: &mut App, tx: &mut Tx| {
             s.set.grants.clear();
             s.store();
-            s.say("Plugins will ask again", tx);
+            s.say(tr("Plugins will ask again"), tx);
         })))
-        .child(sect("Shortcuts"));
+        .child(sect(tr("Shortcuts")));
     for (id, name, ..) in ACTIONS {
         let k = a.keys_for(id);
         let i = id.to_string();
         let wait = matches!(&a.ask, Some(Ask::Keys { id: x }) if x == id);
-        c = c.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(t(name).to_string()).font(UI_R).color(th.text).grow(1.0)).child(row().key(format!("key{id}")).role("button").label(format!("Change shortcut for {name}")).h(28.0).px(10.0).radius(8.0).center().border(1.0, if wait { th.strong } else { th.line }).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if wait { t("Press keys").into() } else if k.is_empty() { t("Add").into() } else { pretty(&k) }).font(SMALL_M).color(if k.is_empty() { th.faint } else { th.mut_ })).on_press(move |s: &mut App| s.ask = Some(Ask::Keys { id: i.clone() }))));
+        c = c.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(tr(name).to_string()).font(UI_R).color(th.text).grow(1.0)).child(row().key(format!("key{id}")).role("button").label(trf("Change shortcut for {}", &[&name])).h(28.0).px(10.0).radius(8.0).center().border(1.0, if wait { th.strong } else { th.line }).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if wait { tr("Press keys").into() } else if k.is_empty() { tr("Add").into() } else { pretty(&k) }).font(SMALL_M).color(if k.is_empty() { th.faint } else { th.mut_ })).on_press(move |s: &mut App| s.ask = Some(Ask::Keys { id: i.clone() }))));
     }
     c
 }
@@ -1504,7 +1507,7 @@ fn palette_top(h: f32) -> f32 {
 fn finder(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
     let f = a.find.as_ref().unwrap();
-    let hint = if f.link_for.is_some() { t("Merge into which note?") } else if f.commands { t("What do you want to do?") } else { t("Find or create") };
+    let hint = if f.link_for.is_some() { tr("Merge into which note?") } else if f.commands { tr("What do you want to do?") } else { tr("Find or create") };
     let head = row().w_full().h(54.0).px(18.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("find", 20.0)).child(text_input(&f.edit, ts(16.0, 24.0, 400.0)).key("finder").label(hint).single_line().placeholder(hint, th.faint).color(th.text).grow(1.0).on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.edit)).on_input_change(|s: &mut App, _| {
         let q = s.find.as_ref().map(|f| f.edit.text.clone()).unwrap_or_default();
         s.finder_query(&q);
@@ -1513,7 +1516,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
     let word = q.split_whitespace().next().unwrap_or("");
     let mut l = col().w_full().padding(8.0);
     let mut i = 0;
-    let sect = |name: &str| row().h(28.0).px(10.0).center_y().child(text(t(name).to_string()).font(SMALL).color(th.faint));
+    let sect = |name: &str| row().h(28.0).px(10.0).center_y().child(text(name.to_string()).font(SMALL).color(th.faint));
     let line = |i: usize, icon: El, body: El, end: El| {
         let on = i == f.sel;
         row().key(format!("hit:{i}")).role("option").checked(on).w_full().min_h(40.0).px(10.0).py(5.0).gap(12.0).radius(10.0).center_y().cursor(Cursor::Pointer).fill(if on { th.sel } else { th.float }).child(icon).child(body.grow(1.0).min_w(0.0)).child(end).on_press(move |s: &mut App, tx: &mut Tx| s.finder_pick(i, false, tx)).on_hover(move |s: &mut App| {
@@ -1522,7 +1525,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
             }
         })
     };
-    let notes = [(if q.is_empty() { "Recent" } else { "Notes" }, &f.names), ("Inside notes", &f.inside)];
+    let notes = [(if q.is_empty() { tr("Recent") } else { tr("Notes") }, &f.names), (tr("Inside notes"), &f.inside)];
     for (t, v) in notes {
         if !v.is_empty() {
             l = l.child(sect(t));
@@ -1538,7 +1541,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
             i += 1;
         }
         if t != "Inside notes" && !f.files.is_empty() {
-            l = l.child(sect("Boards and databases"));
+            l = l.child(sect(tr("Boards and databases")));
             for p in &f.files {
                 l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(marked(a, crate::pad::title(p), word, UI).color(th.text)), text(dir(p).to_string()).font(SMALL).color(th.faint).truncate().max_w(150.0)));
                 i += 1;
@@ -1546,24 +1549,24 @@ fn finder(a: &App, w: f32, h: f32) -> El {
         }
     }
     if !f.pdfs.is_empty() {
-        l = l.child(sect("Inside PDFs"));
+        l = l.child(sect(tr("Inside PDFs")));
     }
     for (p, page, found) in &f.pdfs {
         let name = p.rsplit('/').next().unwrap_or(p);
-        l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(text(name.to_string()).font(UI).color(th.text).truncate()).child(marked(a, found, word, SMALL).color(th.mut_).truncate()), text(format!("Page {page}")).font(SMALL).color(th.faint)));
+        l = l.child(line(i, th.ic(block::file_icon(p), 20.0), col().child(text(name.to_string()).font(UI).color(th.text).truncate()).child(marked(a, found, word, SMALL).color(th.mut_).truncate()), text(trf("Page {}", &[&page])).font(SMALL).color(th.faint)));
         i += 1;
     }
     if !f.acts.is_empty() && !f.commands {
-        l = l.child(sect("Actions"));
+        l = l.child(sect(tr("Actions")));
     }
     for x in &f.acts {
         let (id, name, icon, _) = ACTIONS[*x];
         let k = a.keys_for(id);
-        l = l.child(line(i, th.ic(icon, 20.0), col().child(marked(a, t(name), word, UI).color(th.text)), text(pretty(&k)).font(SMALL).color(th.faint)));
+        l = l.child(line(i, th.ic(icon, 20.0), col().child(marked(a, tr(name), word, UI).color(th.text)), text(pretty(&k)).font(SMALL).color(th.faint)));
         i += 1;
     }
     if !f.commands && f.link_for.is_none() && !q.is_empty() {
-        l = l.child(line(i, th.ic("newnote", 20.0), col().child(text(format!("Create \"{q}\"")).font(UI).color(th.text).truncate()), text("Shift Enter").font(SMALL).color(th.faint)));
+        l = l.child(line(i, th.ic("newnote", 20.0), col().child(text(trf("Create \"{}\"", &[&q])).font(UI).color(th.text).truncate()), text("Shift Enter").font(SMALL).color(th.faint)));
     }
     let list = el().key("results").flex_basis(0.0).grow(5.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(l);
     let mut body = row().w_full().h((h * 0.62).min(520.0)).child(list);
@@ -1586,7 +1589,7 @@ fn preview(a: &App, n: &Arc<Note>, at: Option<usize>) -> El {
     }
     let to = if to < n.text.len() { n.text[from..to].rfind("\n\n").map_or(to, |x| from + x) } else { to };
     if crate::lock::sealed(&n.text) {
-        return col().w_full().gap(8.0).child(text(a.name_of(n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(text("This note is locked.").font(SMALL).color(a.th.mut_));
+        return col().w_full().gap(8.0).child(text(a.name_of(n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(text(tr("This note is locked.")).font(SMALL).color(a.th.mut_));
     }
     let src = Src { path: n.path.clone(), map: [(0, from)].into(), depth: 2, key: vault::hash(&n.path) };
     let n = n.clone();
@@ -1626,7 +1629,7 @@ fn hover_card(a: &App) -> El {
         }
         "t" => {
             let ids: Vec<u32> = (0..a.ix.notes.len() as u32).filter(|i| a.ix.notes[*i as usize].has_tag(v)).collect();
-            let mut c = col().w_full().padding(8.0).child(row().h(30.0).px(10.0).gap(8.0).center_y().child(th.ic("tags", 16.0)).child(text(format!("#{v}, {} {}", ids.len(), if ids.len() == 1 { "note" } else { "notes" })).font(SMALL_M).color(th.mut_)));
+            let mut c = col().w_full().padding(8.0).child(row().h(30.0).px(10.0).gap(8.0).center_y().child(th.ic("tags", 16.0)).child(text(format!("#{v}, {}", trn(ids.len(), "{} note", "{} notes"))).font(SMALL_M).color(th.mut_)));
             for i in ids.iter().take(8) {
                 c = c.child(note_row(a, *i, "", "hv"));
             }
@@ -1635,7 +1638,7 @@ fn hover_card(a: &App) -> El {
         "f" => {
             let t = a.docs.get(&h.from).map(|d| d.text()).unwrap_or("");
             let key = format!("[^{v}]:");
-            let s = t.find(&key).map_or("This footnote has no text yet", |i| t[i + key.len()..].split("\n\n").next().unwrap_or("").trim());
+            let s = t.find(&key).map_or(tr("This footnote has no text yet"), |i| t[i + key.len()..].split("\n\n").next().unwrap_or("").trim());
             card(340.0, el().padding(16.0).child(block::line(a, s, UI_R.lh(22.0), &Src::at(h.from.clone(), 0))))
         }
         _ => {
@@ -1654,7 +1657,7 @@ fn hover_card(a: &App) -> El {
                         None => card(320.0, text(f.to_string()).font(SMALL).color(th.mut_).padding(14.0).wrap()),
                     }
                 }
-                None => card(300.0, row().padding(14.0).gap(10.0).center_y().child(th.ic("newnote", 18.0)).child(text(format!("Click to create \"{t}\"")).font(UI_R).color(th.mut_).wrap())),
+                None => card(300.0, row().padding(14.0).gap(10.0).center_y().child(th.ic("newnote", 18.0)).child(text(trf("Click to create \"{}\"", &[&t])).font(UI_R).color(th.mut_).wrap())),
             }
         }
     }
@@ -1665,7 +1668,7 @@ fn menu_box(a: &App) -> El {
 }
 
 fn menu_row(a: &App, key: String, icon: El, title: &str, end: &str, on: bool) -> El {
-    let (th, title) = (&a.th, t(title));
+    let th = &a.th;
     let mut r = row().key(key).role("menuitem").label(title.to_string()).w_full().h(34.0).px(9.0).gap(11.0).radius(9.0).center_y().cursor(Cursor::Pointer).fill(if on { th.sel } else { th.float }).child(icon).child(text(title.to_string()).font(UI_R).color(th.text).truncate().grow(1.0));
     if !end.is_empty() {
         r = r.child(text(end.to_string()).font(SMALL).color(th.faint));
@@ -1722,7 +1725,7 @@ fn swatches(a: &App, clear: &str, now: Option<&str>, f: impl Fn(&mut App, Option
         let (bg, fg) = a.th.label(c);
         let on = now == Some(c);
         let f = f.clone();
-        g = g.child(el().key(format!("col-{c}")).role("button").label(cap(c)).help(cap(c)).checked(on).size(40.0, 40.0).radius(12.0).center().fill(bg).border(1.0, if on { fg } else { bg }).cursor(Cursor::Pointer).child(el().size(14.0, 14.0).radius(7.0).fill(fg)).on_press(move |s: &mut App, tx: &mut Tx| f(s, Some(c), tx)));
+        g = g.child(el().key(format!("col-{c}")).role("button").label(tr(&cap(c)).to_string()).help(tr(&cap(c)).to_string()).checked(on).size(40.0, 40.0).radius(12.0).center().fill(bg).border(1.0, if on { fg } else { bg }).cursor(Cursor::Pointer).child(el().size(14.0, 14.0).radius(7.0).fill(fg)).on_press(move |s: &mut App, tx: &mut Tx| f(s, Some(c), tx)));
     }
     let none = button(a, "nocolour", clear, false).on_press(move |s: &mut App, tx: &mut Tx| f(s, None, tx));
     col().w_full().gap(14.0).child(g).child(row().w_full().child(spacer()).child(none))
@@ -1732,14 +1735,18 @@ fn toast(a: &App) -> El {
     let Some((t, act)) = &a.toast else { return el() };
     let th = &a.th;
     let mut r = row().key("toast").role("status").label(t.clone()).max_w(560.0).min_h(44.0).pl(16.0).pr(8.0).py(7.0).gap(12.0).radius(12.0).center_y().fill(th.float).border(1.0, th.strong).child(text(t.clone()).font(UI_R).color(th.text).wrap().shrink());
-    if !act.is_empty() {
-        let id = act.clone();
-        r = r.child(button(a, "toast-go", "Open", false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
+    let go = |key: &str, label: &str, id: String| {
+        button(a, key, label, false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
             s.toast = None;
             s.act(&id, tx);
-        }));
+        })
+    };
+    if act == "release-notes" {
+        r = r.child(go("toast-go", tr("What is new"), act.clone())).child(go("toast-get", tr("Download"), "release-open".into()));
+    } else if !act.is_empty() {
+        r = r.child(go("toast-go", tr("Open"), act.clone()));
     }
-    r = r.child(icon_btn(a, "close", "Dismiss", "toastx").on_press(|s: &mut App| s.toast = None));
+    r = r.child(icon_btn(a, "close", tr("Dismiss"), "toastx").on_press(|s: &mut App| s.toast = None));
     row().left_frac(0.0).right_frac(0.0).bottom_frac(0.03).justify_center().raise().child(r)
 }
 
@@ -1748,7 +1755,7 @@ fn changes(a: &App, old: &str, new: &str) -> El {
     let mut c = col().w_full().gap(1.0);
     let v = crate::merge::lines(old, new);
     if v.iter().all(|x| x.0 == ' ') {
-        return c.child(text("This version is the same as the note now.").font(UI_R).color(th.mut_));
+        return c.child(text(tr("This version is the same as the note now.")).font(UI_R).color(th.mut_));
     }
     let near = |i: usize| v[i.saturating_sub(2)..(i + 3).min(v.len())].iter().any(|x| x.0 != ' ');
     let mut gap = false;
@@ -1772,8 +1779,8 @@ fn changes(a: &App, old: &str, new: &str) -> El {
 
 fn ask(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
-    let title = |name: &str| text(t(name).to_string()).font(ts(17.0, 24.0, 600.0)).color(th.text);
-    let foot = |yes: &str| row().w_full().justify_end().gap(8.0).pt(6.0).child(button(a, "no", "Cancel", false).on_press(|s: &mut App| s.ask = None)).child(button(a, "yes", yes, true).on_press(|s: &mut App, tx: &mut Tx| s.answer(tx)));
+    let title = |name: &str| text(name.to_string()).font(ts(17.0, 24.0, 600.0)).color(th.text);
+    let foot = |yes: &str| row().w_full().justify_end().gap(8.0).pt(6.0).child(button(a, "no", tr("Cancel"), false).on_press(|s: &mut App| s.ask = None)).child(button(a, "yes", yes, true).on_press(|s: &mut App, tx: &mut Tx| s.answer(tx)));
     let input = |e: &TextEdit, hint: &str| row().w_full().h(40.0).px(12.0).radius(10.0).fill(th.sunk).border(1.0, th.line).center_y().child(field(a, e, "ask", hint).grow(1.0).on_edit_opt(|s: &mut App| match &mut s.ask {
         Some(Ask::Text { edit, .. } | Ask::Move { edit, .. } | Ask::Icon { edit, .. } | Ask::Relate { edit, .. }) => Some(edit),
         _ => None,
@@ -1783,22 +1790,22 @@ fn ask(a: &App, w: f32, h: f32) -> El {
     let close = |s: &mut App| s.ask = None;
     match a.ask.as_ref().unwrap() {
         Ask::Keys { .. } => el(),
-        Ask::Missed(list) => overlay(a, w, h, 440.0, top, pad(col()).child(title("Missed reminders")).child(crate::remind::missed(a, list)).child(row().w_full().justify_end().child(button(a, "no", "Close", false).on_press(|s: &mut App| s.ask = None))), close),
-        Ask::Password { change, one, two, wrong, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(if *change { "Change password" } else { "Lock with a password" })).child(crate::lock::form(a, *change, one, two, wrong)).child(foot(if *change { "Change password" } else { "Lock note" })), close),
+        Ask::Missed(list) => overlay(a, w, h, 440.0, top, pad(col()).child(title(tr("Missed reminders"))).child(crate::remind::missed(a, list)).child(row().w_full().justify_end().child(button(a, "no", tr("Close"), false).on_press(|s: &mut App| s.ask = None))), close),
+        Ask::Password { change, one, two, wrong, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(if *change { tr("Change password") } else { tr("Lock with a password") })).child(crate::lock::form(a, *change, one, two, wrong)).child(foot(if *change { tr("Change password") } else { tr("Lock note") })), close),
         Ask::Rules => {
             let mut l = col().w_full();
             if let Some(m) = crate::grid::def_of(a) {
                 for (i, r) in crate::rules::list(&m.def).iter().enumerate() {
-                    let remove = icon_btn(a, "remove", "Remove rule", &format!("rule{i}")).on_press(move |s: &mut App, tx: &mut Tx| crate::rules::remove(s, tx, &i.to_string()));
+                    let remove = icon_btn(a, "remove", tr("Remove rule"), &format!("rule{i}")).on_press(move |s: &mut App, tx: &mut Tx| crate::rules::remove(s, tx, &i.to_string()));
                     l = l.child(row().w_full().min_h(44.0).py(6.0).gap(10.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(crate::rules::say(&m.def, r)).font(UI_R).color(th.text).wrap().grow(1.0).min_w(0.0)).child(remove));
                 }
                 if crate::rules::list(&m.def).is_empty() {
-                    l = l.child(text("A rule fills in a property when another one changes.").font(UI_R).color(th.mut_).wrap());
+                    l = l.child(text(tr("A rule fills in a property when another one changes.")).font(UI_R).color(th.mut_).wrap());
                 }
             }
-            let new = button(a, "ruleadd", "Add rule", false).on_press(|s: &mut App, tx: &mut Tx| crate::grid::act(s, "rwhen", tx));
-            let foot = row().w_full().pt(6.0).child(new).child(spacer()).child(button(a, "yes", "Done", true).on_press(|s: &mut App| s.ask = None));
-            overlay(a, w, h, 460.0, top, pad(col()).child(title("Rules")).child(l).child(foot), close)
+            let new = button(a, "ruleadd", tr("Add rule"), false).on_press(|s: &mut App, tx: &mut Tx| crate::grid::act(s, "rwhen", tx));
+            let foot = row().w_full().pt(6.0).child(new).child(spacer()).child(button(a, "yes", tr("Done"), true).on_press(|s: &mut App| s.ask = None));
+            overlay(a, w, h, 460.0, top, pad(col()).child(title(tr("Rules"))).child(l).child(foot), close)
         }
         Ask::Relate { path, key, from, edit } => {
             let mut l = col().w_full().gap(2.0);
@@ -1808,36 +1815,36 @@ fn ask(a: &App, w: f32, h: f32) -> El {
                 let row = menu_row(a, format!("rel:{to}"), note_icon(a, &a.icon_of(n), 18.0), &a.name_of(n), "", false).hover_fill(th.sel).checked(on);
                 l = l.child(if on { row.child(th.ic("tick", 16.0)) } else { row }.on_press(move |s: &mut App, tx: &mut Tx| crate::rel::toggle(s, &p, &k, &to, tx)));
             }
-            let done = row().w_full().justify_end().child(button(a, "yes", "Done", true).on_press(|s: &mut App| s.ask = None));
-            overlay(a, w, h, 460.0, top, pad(col()).child(title(&crate::app::cap(key))).child(input(edit, "Search notes")).child(el().key("rellist").w_full().max_h(320.0).scroll(ScrollSpec::default()).child(l)).child(done), close)
+            let done = row().w_full().justify_end().child(button(a, "yes", tr("Done"), true).on_press(|s: &mut App| s.ask = None));
+            overlay(a, w, h, 460.0, top, pad(col()).child(title(&crate::app::cap(key))).child(input(edit, tr("Search notes"))).child(el().key("rellist").w_full().max_h(320.0).scroll(ScrollSpec::default()).child(l)).child(done), close)
         }
         Ask::Text { title: t, label, edit, act } if act.starts_with("font:") => {
             let i: usize = act[5..].parse().unwrap_or(0);
             let mut l = col().w_full();
             let pick = |name: &str, shown: String, st: rune::TextStyle| {
                 let n = name.to_string();
-                row().key(format!("f:{name}")).role("option").label(shown.clone()).w_full().h(44.0).px(12.0).radius(10.0).center_y().gap(12.0).hover_fill(th.sel).cursor(Cursor::Pointer).child(text(shown).font(st).color(th.text).truncate().grow(1.0)).children(crate::app::BUILT_IN.contains(&name).then(|| text("Built in").font(SMALL).color(th.faint))).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, &n, tx))
+                row().key(format!("f:{name}")).role("option").label(shown.clone()).w_full().h(44.0).px(12.0).radius(10.0).center_y().gap(12.0).hover_fill(th.sel).cursor(Cursor::Pointer).child(text(shown).font(st).color(th.text).truncate().grow(1.0)).children(crate::app::BUILT_IN.contains(&name).then(|| text(tr("Built in")).font(SMALL).color(th.faint))).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, &n, tx))
             };
             if i == 1 || i == 2 {
-                l = l.child(pick("", "Same as interface".into(), UI));
+                l = l.child(pick("", tr("Same as interface").into(), UI));
             }
             for f in a.font_list.iter().filter(|f| crate::find::has(f, &edit.text)).take(80) {
                 l = l.child(pick(f, f.replace(" VF", ""), ts(17.0, 24.0, 400.0).family(rune::tok::Family::intern(f))));
             }
             overlay(a, w, h, 460.0, top, pad(col()).child(title(t)).child(input(edit, label)).child(el().key("fontlist").w_full().h(360.0).scroll(ScrollSpec::default()).child(l)), close)
         }
-        Ask::Text { title: t, label, edit, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(t)).child(input(edit, label)).child(foot("Done")), close),
+        Ask::Text { title: t, label, edit, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(t)).child(input(edit, label)).child(foot(tr("Done"))), close),
         Ask::Sure { title: t, body, yes, .. } => overlay(a, w, h, 440.0, top, pad(col()).child(title(t)).child(text(body.clone()).font(UI_R).color(th.mut_).wrap()).child(foot(yes)), close),
         Ask::Move { from, edit } => {
             let mut l = col().w_full();
             for d in a.dirs_like(&edit.text) {
                 let (f, to) = (from.clone(), join(&d, from.rsplit('/').next().unwrap_or(from)));
-                l = l.child(menu_row(a, format!("mv:{d}"), note_icon(a, &if d.is_empty() { "inbox".into() } else { a.dir_icon(&d) }, 18.0), if d.is_empty() { "Inbox" } else { &d }, "", false).hover_fill(th.sel).on_press(move |s: &mut App| {
+                l = l.child(menu_row(a, format!("mv:{d}"), note_icon(a, &if d.is_empty() { "inbox".into() } else { a.dir_icon(&d) }, 18.0), if d.is_empty() { tr("Inbox") } else { &d }, "", false).hover_fill(th.sel).on_press(move |s: &mut App| {
                     s.ask = None;
                     s.move_to(&f, &to);
                 }));
             }
-            overlay(a, w, h, 460.0, top, pad(col()).child(title(&format!("Move \"{}\"", stem(from)))).child(input(edit, "Folder")).child(el().key("dirs").w_full().max_h(320.0).scroll(ScrollSpec::default()).child(l)), close)
+            overlay(a, w, h, 460.0, top, pad(col()).child(title(&trf("Move \"{}\"", &[&stem(from)]))).child(input(edit, tr("Folder"))).child(el().key("dirs").w_full().max_h(320.0).scroll(ScrollSpec::default()).child(l)), close)
         }
         Ask::Icon { path, edit } => {
             let mut g = row().w_full().flex_wrap().gap(6.0);
@@ -1860,18 +1867,18 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let (p, p2) = (path.clone(), path.clone());
             let e = q.trim().to_string();
             let p3 = path.clone();
-            let mut f = row().w_full().gap(8.0).child(button(a, "upload", "Upload a picture", false).on_press(move |s: &mut App, tx: &mut Tx| s.upload_icon(p3.to_string(), tx))).child(spacer());
+            let mut f = row().w_full().gap(8.0).child(button(a, "upload", tr("Upload a picture"), false).on_press(move |s: &mut App, tx: &mut Tx| s.upload_icon(p3.to_string(), tx))).child(spacer());
             if !e.is_empty() && !e.is_ascii() {
-                f = f.child(button(a, "emoji", &format!("Use {e}"), true).on_press(move |s: &mut App, tx: &mut Tx| {
+                f = f.child(button(a, "emoji", &trf("Use {}", &[&e]), true).on_press(move |s: &mut App, tx: &mut Tx| {
                     s.ask = None;
                     s.set_icon(&p, Some(&e), tx);
                 }));
             }
-            f = f.child(button(a, "noicon", "Remove icon", false).on_press(move |s: &mut App, tx: &mut Tx| {
+            f = f.child(button(a, "noicon", tr("Remove icon"), false).on_press(move |s: &mut App, tx: &mut Tx| {
                 s.ask = None;
                 s.set_icon(&p2, None, tx);
             }));
-            overlay(a, w, h, 480.0, top, pad(col()).child(title("Icon")).child(input(edit, "Search, or paste an emoji")).child(g).child(f), close)
+            overlay(a, w, h, 480.0, top, pad(col()).child(title(tr("Icon"))).child(input(edit, tr("Search, or paste an emoji"))).child(g).child(f), close)
         }
         Ask::Versions { path, list, sel, text: t } => {
             let mut l = col().w(210.0).h_full().padding(8.0).gap(2.0).border_sides([0.0, 1.0, 0.0, 0.0], th.line).key("vers").scroll(ScrollSpec::default());
@@ -1888,8 +1895,8 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let now = a.docs.get(path).map(|d| d.edit.text.clone()).or_else(|| a.ix.get(path).map(|n| n.text.to_string())).unwrap_or_default();
             let inner = if a.diff { changes(a, t, &now) } else { block::blocks(a, body, &src, &[]) };
             let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(inner.padding(24.0));
-            let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
-            overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
+            let how = seg(a, &[(tr("Text"), !a.diff), (tr("Changes since"), a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
+            overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&trf("Older versions of \"{}\"", &[&stem(path)])).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", tr("Restore this version"), true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
         }
         Ask::Face { path } => {
             let now = a.ix.get(path).map(|n| crate::face::of(n)).unwrap_or_default();
@@ -1897,34 +1904,34 @@ fn ask(a: &App, w: f32, h: f32) -> El {
                 let p = p.clone();
                 move |s: &mut App, tx: &mut Tx| s.set_prop(&p, k, v.clone(), tx)
             };
-            let mut fonts = row().w_full().gap(8.0).flex_wrap().child(button(a, "font-default", "Default", now.family.is_none()).on_press(set(path, "font", None)));
+            let mut fonts = row().w_full().gap(8.0).flex_wrap().child(button(a, "font-default", tr("Default"), now.family.is_none()).on_press(set(path, "font", None)));
             for name in crate::app::BUILT_IN {
                 fonts = fonts.child(button(a, &format!("font-{name}"), name, now.family == Some(rune::tok::Family::intern(name))).on_press(set(path, "font", Some(Val::Text(name.into())))));
             }
             let choose = |key: &'static str, all: &'static [(&'static str, Option<f32>)], now: Option<f32>| {
                 let p = path.clone();
-                let items: Vec<(&str, bool)> = all.iter().map(|x| (x.0, x.1 == now)).collect();
+                let items: Vec<(&str, bool)> = all.iter().map(|x| (tr(x.0), x.1 == now)).collect();
                 seg(a, &items, move |s, i, tx| s.set_prop(&p, key, all[i].1.map(|v| Val::parse(&v.to_string())), tx), key)
             };
             let label = |t: &str| text(t.to_string()).font(SMALL_M).color(th.mut_);
-            overlay(a, w, h, 520.0, top, pad(col()).child(title("This note")).child(label("Font")).child(fonts).child(label("Size")).child(row().child(choose("size", &crate::face::SIZES, now.size))).child(label("Width")).child(row().child(choose("width", &crate::face::WIDTHS, now.width))), close)
+            overlay(a, w, h, 520.0, top, pad(col()).child(title(tr("This note"))).child(label(tr("Font"))).child(fonts).child(label(tr("Size"))).child(row().child(choose("size", &crate::face::SIZES, now.size))).child(label(tr("Width"))).child(row().child(choose("width", &crate::face::WIDTHS, now.width))), close)
         }
         Ask::Colour { key } => {
             let now = a.set.vaults.get(&a.vkey()).and_then(|v| v.colours.get(key)).cloned();
             let k = key.clone();
-            let body = swatches(a, "No colour", now.as_deref(), move |s, c, tx| s.set_colour(&k, c, tx));
-            overlay(a, w, h, 420.0, top, pad(col()).child(title(&format!("Colour of \"{key}\""))).child(body), close)
+            let body = swatches(a, tr("No colour"), now.as_deref(), move |s, c, tx| s.set_colour(&k, c, tx));
+            overlay(a, w, h, 420.0, top, pad(col()).child(title(&trf("Colour of \"{}\"", &[&key]))).child(body), close)
         }
         Ask::Tint { back } => {
             let back = *back;
-            let body = swatches(a, "None", None, move |s, c, tx| s.tint(back, c, tx));
-            overlay(a, w, h, 420.0, top, pad(col()).child(title(if back { "Background colour" } else { "Text colour" })).child(body), close)
+            let body = swatches(a, tr("None"), None, move |s, c, tx| s.tint(back, c, tx));
+            overlay(a, w, h, 420.0, top, pad(col()).child(title(if back { tr("Background colour") } else { tr("Text colour") })).child(body), close)
         }
         Ask::Zoom { src, k, pan, .. } => {
             let (s, s2, s3) = (src.clone(), src.clone(), src.clone());
             let (width, height) = ((w - 80.0).min(w - 24.0), h - 150.0);
             let shown = block::drawing(a, src).map_or_else(
-                || text("This diagram cannot be shown").font(UI_R),
+                || text(tr("This diagram cannot be shown")).font(UI_R),
                 |(d, [dw, dh])| {
                     let fit = ((width - 60.0) / dw).min((height - 60.0) / dh);
                     el().absolute((width - dw) / 2.0 + pan[0], (height - dh) / 2.0 + pan[1]).size(dw, dh).child(d).scale(fit * k)
@@ -1940,7 +1947,7 @@ fn ask(a: &App, w: f32, h: f32) -> El {
                 }
             });
             let step = |icon: &str, label: &str, by: f32| icon_btn(a, icon, label, label).on_press(move |s: &mut App| zoom_diagram(s, by));
-            overlay(a, w, h, width, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(step("minus", "Zoom out", 0.8)).child(row().w(44.0).justify_center().child(text(format!("{:.0}%", k * 100.0)).font(SMALL).color(th.mut_))).child(step("add", "Zoom in", 1.25)).child(button(a, "copypic", "Copy as picture", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.copy_picture(&s3, tx))).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(view), close)
+            overlay(a, w, h, width, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text(tr("Diagram")).font(UI).color(th.text).grow(1.0)).child(step("minus", tr("Zoom out"), 0.8)).child(row().w(44.0).justify_center().child(text(format!("{:.0}%", k * 100.0)).font(SMALL).color(th.mut_))).child(step("add", tr("Zoom in"), 1.25)).child(button(a, "copypic", tr("Copy as picture"), false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.copy_picture(&s3, tx))).child(button(a, "savesvg", tr("Save as SVG"), false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", tr("Close"), "zx").on_press(|s: &mut App| s.ask = None))).child(view), close)
         }
     }
 }

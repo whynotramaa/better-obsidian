@@ -6,6 +6,7 @@ use rune_image::{encode_png_rgba8, probe_raster, raster_rgba_contain};
 use rune_mermaid::DiagramStyle;
 
 use crate::html::unquote;
+use crate::lang::trf;
 use crate::md::{self, Ink, Kind};
 use crate::note::{Hit, Index, stem};
 
@@ -319,6 +320,9 @@ fn walk(a: &Desk, from: &str, t: &str, deep: u8, level: u8, o: &mut Vec<Bit>) {
                     if !alt.is_empty() && size.is_none() {
                         push(o, Body::Text(Shape::Para, vec![Run::Text(alt, Look { italic: true, ink: color("grey"), ..Look::default() })]));
                     }
+                } else if let Some(Hit::Note(i)) = hit.as_ref().filter(|h| matches!(h, Hit::Note(i) if crate::lock::sealed(&a.ix.notes[*i as usize].text))) {
+                    let locked = trf("{} is locked and was left out", &[&stem(&a.ix.notes[*i as usize].path)]);
+                    push(o, Body::Text(Shape::Para, vec![Run::Text(locked, Look { italic: true, ink: color("grey"), ..Look::default() })]));
                 } else if let Some(Hit::Note(i)) = hit.filter(|_| level < 3) {
                     let n = &a.ix.notes[i as usize];
                     let live = &*n.text;

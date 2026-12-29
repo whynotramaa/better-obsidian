@@ -36,15 +36,18 @@ mod pad;
 mod pdf;
 mod plugin;
 mod reader;
+mod publish;
 mod rel;
 mod remind;
 mod rules;
 mod server;
 mod skin;
+mod shared;
 mod sync;
 mod tex;
 mod theme;
 mod ui;
+mod update;
 mod vault;
 mod vim;
 mod web;
@@ -85,7 +88,8 @@ fn setup(a: &mut App, w: Waker) {
     a.media.waker = Some(w.clone());
     a.images = Some(ImageCache::new(w));
     if let Some(h) = a.me.clone() {
-        remind::listen(h);
+        remind::listen(h.clone());
+        update::watch(h);
     }
     if let Some(p) = first_vault(&a.set) {
         a.loading = true;
@@ -93,7 +97,7 @@ fn setup(a: &mut App, w: Waker) {
     }
     a.api_sync();
     if let Some(h) = a.me.as_ref().filter(|_| a.set.damaged) {
-        h.update(|s, tx| s.say("Your settings file was damaged. It is kept as settings.json.damaged", tx));
+        h.update(|s, tx| s.say(lang::tr("Your settings file was damaged. It is kept as settings.json.damaged"), tx));
     }
     a.add_fonts(None);
 }
@@ -157,8 +161,10 @@ fn main() {
         CloseResponse::Close
     })
     .on_quit(|a, _| a.finish())
-    .on_focus(|a, on, _| {
-        if !on {
+    .on_focus(|a, on, tx| {
+        if on {
+            layout::front(a, tx);
+        } else {
             a.flush();
         }
     });

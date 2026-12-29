@@ -9,6 +9,7 @@ use rune::{AppHandle, Cursor, El, ScrollSpec, TextEdit, Tx, col, el, row, text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, View};
 use crate::block::{icon_btn, seg};
 use crate::note::{self, Index, Note, Val};
@@ -157,16 +158,16 @@ fn agent() -> ureq::Agent {
 
 fn status(code: u16, retry: Option<&str>) -> String {
     match code {
-        401 | 403 => "The key was not accepted".into(),
-        404 => "That model or address was not found".into(),
-        429 => retry.map_or("The service asked to slow down. Try again in a moment".into(), |s| format!("The service asked to slow down. Try again in {s} seconds")),
-        529 => "The service is busy. Try again in a moment".into(),
-        n => format!("The service answered with error {n}"),
+        401 | 403 => tr("The key was not accepted").into(),
+        404 => tr("That model or address was not found").into(),
+        429 => retry.map_or(tr("The service asked to slow down. Try again in a moment").into(), |s| trf("The service asked to slow down. Try again in {} seconds", &[&s])),
+        529 => tr("The service is busy. Try again in a moment").into(),
+        n => trf("The service answered with error {}", &[&n]),
     }
 }
 
 fn check(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>, base: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
-    let r = r.map_err(|_| format!("Could not reach {base}"))?;
+    let r = r.map_err(|_| trf("Could not reach {}", &[&base]))?;
     if r.status().is_success() {
         return Ok(r);
     }
@@ -176,7 +177,7 @@ fn check(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>, base: &str) -
 
 fn post(base: &str, path: &str, key: Option<&str>, anthropic: bool, head: &[(&str, String)], body: &[u8], kind: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
     if !base.starts_with("http://") && !base.starts_with("https://") {
-        return Err("The address must start with http:// or https://".into());
+        return Err(tr("The address must start with http:// or https://").into());
     }
     let mut q = agent().post(format!("{base}{path}")).header("content-type", kind);
     if let Some(k) = key {
@@ -190,14 +191,14 @@ fn post(base: &str, path: &str, key: Option<&str>, anthropic: bool, head: &[(&st
 
 fn json_post(base: &str, path: &str, key: Option<&str>, v: &Value) -> Result<Value, String> {
     let mut r = post(base, path, key, false, &[], v.to_string().as_bytes(), "application/json")?;
-    let t = r.body_mut().with_config().limit(64 << 20).read_to_string().map_err(|_| "The answer could not be read".to_string())?;
-    serde_json::from_str(&t).map_err(|_| "The answer could not be read".into())
+    let t = r.body_mut().with_config().limit(64 << 20).read_to_string().map_err(|_| tr("The answer could not be read").to_string())?;
+    serde_json::from_str(&t).map_err(|_| tr("The answer could not be read").into())
 }
 
 pub fn call(cfg: &Config, base: &str, key: Option<&str>, p: &Prompt, stop: &AtomicBool, mut on: impl FnMut(Piece)) -> Result<(), String> {
     let anthropic = cfg.provider == Provider::Anthropic;
     if cfg.model().is_empty() {
-        return Err("Choose a model in AI settings".into());
+        return Err(tr("Choose a model in AI settings").into());
     }
     let (head, b) = body(cfg, p);
     let mut r = post(base, if anthropic { "/messages" } else { "/chat/completions" }, key, anthropic, &head, b.to_string().as_bytes(), "application/json")?;
@@ -205,13 +206,13 @@ pub fn call(cfg: &Config, base: &str, key: Option<&str>, p: &Prompt, stop: &Atom
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let line = line.map_err(|_| "The answer stopped early".to_string())?;
+        let line = line.map_err(|_| tr("The answer stopped early").to_string())?;
         match piece(anthropic, &line) {
             Some(Piece::Done) => return Ok(()),
             Some(Piece::Error(why)) => return Err(why),
-            Some(Piece::Stop(r)) if r == "refusal" => return Err("The model declined to answer".into()),
-            Some(Piece::Stop(r)) if r == "max_tokens" => return Err("The answer was cut off at its length limit".into()),
-            Some(Piece::Stop(r)) if r == "schema_enforcement_failed" => return Err("The model did not answer in the right shape. Try again".into()),
+            Some(Piece::Stop(r)) if r == "refusal" => return Err(tr("The model declined to answer").into()),
+            Some(Piece::Stop(r)) if r == "max_tokens" => return Err(tr("The answer was cut off at its length limit").into()),
+            Some(Piece::Stop(r)) if r == "schema_enforcement_failed" => return Err(tr("The model did not answer in the right shape. Try again").into()),
             Some(x) => on(x),
             None => {}
         }
@@ -222,7 +223,7 @@ pub fn call(cfg: &Config, base: &str, key: Option<&str>, p: &Prompt, stop: &Atom
 fn embed(base: &str, model: &str, input: &[String]) -> Result<Vec<Vec<f32>>, String> {
     let v = json_post(base, "/embeddings", None, &json!({ "model": model, "input": input }))?;
     let out: Vec<Vec<f32>> = v["data"].as_array().map(|a| a.iter().map(|x| x["embedding"].as_array().map(|n| n.iter().filter_map(|n| n.as_f64()).map(|n| n as f32).collect()).unwrap_or_default()).collect()).unwrap_or_default();
-    if out.len() == input.len() { Ok(out) } else { Err("The local server did not return embeddings. Check the embedding model".into()) }
+    if out.len() == input.len() { Ok(out) } else { Err(tr("The local server did not return embeddings. Check the embedding model").into()) }
 }
 
 pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
@@ -421,15 +422,15 @@ fn transcribe(whisper: &str, audio: &Path) -> Result<String, String> {
         std::fs::File::open(audio).and_then(|f| f.take(200 << 20).read_to_end(&mut b)).map_err(|e| e.to_string())?;
         b.extend(format!("\r\n--{edge}--\r\n").into_bytes());
         let mut r = post(base, "/audio/transcriptions", None, false, &[], &b, &format!("multipart/form-data; boundary={edge}"))?;
-        let t = r.body_mut().read_to_string().map_err(|_| "The answer could not be read".to_string())?;
-        return serde_json::from_str::<Value>(&t).ok().and_then(|v| v["text"].as_str().map(|s| s.trim().to_string())).ok_or("The server did not return text".into());
+        let t = r.body_mut().read_to_string().map_err(|_| tr("The answer could not be read").to_string())?;
+        return serde_json::from_str::<Value>(&t).ok().and_then(|v| v["text"].as_str().map(|s| s.trim().to_string())).ok_or(tr("The server did not return text").into());
     }
     let mut parts = whisper.split_whitespace();
-    let program = parts.next().ok_or("Set up a transcriber in AI settings")?;
-    let out = std::process::Command::new(program).args(parts).arg(audio).stdin(std::process::Stdio::null()).output().map_err(|e| format!("The command could not be started. {e}"))?;
+    let program = parts.next().ok_or(tr("Set up a transcriber in AI settings"))?;
+    let out = std::process::Command::new(program).args(parts).arg(audio).stdin(std::process::Stdio::null()).output().map_err(|e| trf("The command could not be started. {}", &[&e]))?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
-        return Err(why.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("The command failed").to_string());
+        return Err(why.lines().rfind(|l| !l.trim().is_empty()).unwrap_or(tr("The command failed")).to_string());
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -464,9 +465,9 @@ impl App {
     fn ai_ready(&mut self, tx: &mut Tx) -> bool {
         let p = self.set.ai.provider;
         let why = if p == Provider::Off {
-            "Choose where the AI runs first"
+            tr("Choose where the AI runs first")
         } else if matches!(p, Provider::Anthropic | Provider::OpenAi) && key(p).is_none() {
-            "Save your key first"
+            tr("Save your key first")
         } else {
             return true;
         };
@@ -500,7 +501,7 @@ impl App {
         if !self.ai_ready(tx) {
             return;
         }
-        let Some((path, old)) = self.selection() else { return self.say("Select some text in an unlocked note first", tx) };
+        let Some((path, old)) = self.selection() else { return self.say(tr("Select some text in an unlocked note first"), tx) };
         let p = Prompt { system: format!("{how} Reply with the new text only, in Markdown, with no preamble."), user: old.clone(), ..Default::default() };
         if let Some(run) = self.ai_job(Kind::Rewrite { path, old, title }) {
             self.ai_spawn(run, move |r| r.stream(&p));
@@ -511,7 +512,7 @@ impl App {
         self.flush();
         let n = self.note_path().filter(|p| self.docs.get(p).is_some_and(|d| d.secret.is_none())).and_then(|p| self.ix.get(&p).cloned());
         if n.is_none() {
-            self.say("Open an unlocked note first", tx);
+            self.say(tr("Open an unlocked note first"), tx);
         }
         n
     }
@@ -534,12 +535,12 @@ impl App {
         let text = n.text.clone();
         if let Some(run) = self.ai_job(Kind::Suggest { path: n.path.clone() }) {
             self.ai_spawn(run, move |r| {
-                let v = object(&r.whole(&p)?).ok_or("The model did not answer in the right shape. Try again")?;
+                let v = object(&r.whole(&p)?).ok_or(tr("The model did not answer in the right shape. Try again"))?;
                 let links = strings(&v["links"]).into_iter().filter(|t| titles.contains(t) && !text.contains(&format!("[[{t}]]"))).map(|t| format!("[[{t}]]"));
                 let tags = strings(&v["tags"]).into_iter().map(|t| t.trim_start_matches('#').replace(' ', "-")).filter(|t| !t.is_empty() && !have.contains(&t.to_lowercase())).map(|t| format!("#{t}"));
                 let picks: Vec<String> = links.chain(tags).collect();
                 r.update(move |j| {
-                    j.out = if picks.is_empty() { "Nothing new to suggest".into() } else { String::new() };
+                    j.out = if picks.is_empty() { tr("Nothing new to suggest").into() } else { String::new() };
                     j.picks = picks;
                 });
                 Ok(())
@@ -560,7 +561,7 @@ impl App {
 
     pub fn ai_words(&mut self, file: &str, tx: &mut Tx) {
         if self.set.ai.whisper.trim().is_empty() {
-            self.say("Set up a transcriber first", tx);
+            self.say(tr("Set up a transcriber first"), tx);
             return self.ai_page(tx);
         }
         let (Some(n), Some(root)) = (self.open_note(tx), self.root.clone()) else { return };
@@ -603,7 +604,7 @@ impl App {
                 }
             }
             if notes.is_empty() {
-                return Err("No note mentions that".into());
+                return Err(tr("No note mentions that").into());
             }
             let (p, list) = question(&r.cfg, &notes, &q);
             if list.is_empty() {
@@ -621,7 +622,7 @@ impl App {
         match j.kind {
             Kind::Rewrite { path, old, .. } => {
                 if self.docs.get(&path).is_none_or(|d| !d.edit.text.contains(&old)) {
-                    return self.say("That text has changed, so nothing was replaced", tx);
+                    return self.say(tr("That text has changed, so nothing was replaced"), tx);
                 }
                 self.change_text(&path, |t| t.replacen(&old, &out, 1), tx);
             }
@@ -662,11 +663,11 @@ pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
         "ai-page" => a.ai_page(tx),
         "ai-ask" => a.ai_ask(tx),
         "ai-links" => a.ai_suggest(tx),
-        "ai-summarise" => a.ai_rewrite("Summary", "Summarise the text.".into(), tx),
-        "ai-rewrite" => a.ai_rewrite("Rewrite", "Rewrite the text so it is clearer, keeping its meaning and language.".into(), tx),
-        "ai-translate" if arg.is_empty() => a.input("Translate into", "Language", "", "ai-lang:", tx),
-        "ai-translate" => a.ai_rewrite("Translation", format!("Translate the text into {arg}."), tx),
-        "ai-prop" if arg.is_empty() => a.input("Fill a property", "Property name", "", "ai-fill:", tx),
+        "ai-summarise" => a.ai_rewrite(tr("Summary"), "Summarise the text.".into(), tx),
+        "ai-rewrite" => a.ai_rewrite(tr("Rewrite"), "Rewrite the text so it is clearer, keeping its meaning and language.".into(), tx),
+        "ai-translate" if arg.is_empty() => a.input(tr("Translate into"), tr("Language"), "", "ai-lang:", tx),
+        "ai-translate" => a.ai_rewrite(tr("Translation"), format!("Translate the text into {arg}."), tx),
+        "ai-prop" if arg.is_empty() => a.input(tr("Fill a property"), tr("Property name"), "", "ai-fill:", tx),
         "ai-prop" => a.ai_fill(arg.to_string(), tx),
         "ai-words" => a.ai_words(arg, tx),
         "ai-meaning" => {
@@ -697,17 +698,17 @@ pub fn card(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
     let Some(j) = &a.ai.job else { return el() };
     let title = match &j.kind {
-        Kind::Ask => "Ask your notes".to_string(),
-        Kind::Meaning => "Close in meaning".into(),
+        Kind::Ask => tr("Ask your notes").to_string(),
+        Kind::Meaning => tr("Close in meaning").into(),
         Kind::Rewrite { title, .. } => (*title).into(),
-        Kind::Suggest { .. } => "Suggested links and tags".into(),
-        Kind::Fill { key, .. } => format!("Value for {key}"),
-        Kind::Words { .. } => "Words in the recording".into(),
+        Kind::Suggest { .. } => tr("Suggested links and tags").into(),
+        Kind::Fill { key, .. } => trf("Value for {}", &[&key]),
+        Kind::Words { .. } => tr("Words in the recording").into(),
     };
-    let head = row().w_full().h(32.0).gap(10.0).center_y().child(text(title).font(ts(17.0, 24.0, 600.0)).color(th.text).grow(1.0).truncate()).child(icon_btn(a, "close", "Close", "ai-x").on_press(|s: &mut App| s.ai_close()));
+    let head = row().w_full().h(32.0).gap(10.0).center_y().child(text(title).font(ts(17.0, 24.0, 600.0)).color(th.text).grow(1.0).truncate()).child(icon_btn(a, "close", tr("Close"), "ai-x").on_press(|s: &mut App| s.ai_close()));
     let mut c = col().w_full().padding(20.0).gap(12.0).child(head);
     if j.kind == Kind::Ask {
-        let input = field(a, &j.edit, "ai-question", "What do you want to know?").grow(1.0).on_edit_opt(|s: &mut App| s.ai.job.as_mut().map(|j| &mut j.edit)).on_submit(|s: &mut App, _: &mut Tx| {
+        let input = field(a, &j.edit, "ai-question", tr("What do you want to know?")).grow(1.0).on_edit_opt(|s: &mut App| s.ai.job.as_mut().map(|j| &mut j.edit)).on_submit(|s: &mut App, _: &mut Tx| {
             if let Some(q) = s.ai.job.as_ref().map(|j| j.edit.text.trim().to_string()).filter(|q| !q.is_empty()) {
                 s.ai_search(Kind::Ask, q);
             }
@@ -719,13 +720,13 @@ pub fn card(a: &App, w: f32, h: f32) -> El {
         l = l.child(text(j.out.clone()).font(UI_R).color(th.text).wrap());
     }
     if j.busy && j.out.is_empty() {
-        l = l.child(text("Thinking").font(UI_R).color(th.faint));
+        l = l.child(text(tr("Thinking")).font(UI_R).color(th.faint));
     }
     if !j.why.is_empty() {
         l = l.child(text(j.why.clone()).font(UI).color(th.vivid(3)).wrap());
     }
     if !j.cites.is_empty() {
-        l = l.child(text("From your notes").font(UI.wt(600.0)).color(th.text).pt(6.0));
+        l = l.child(text(tr("From your notes")).font(UI.wt(600.0)).color(th.text).pt(6.0));
     }
     for (i, (n, p)) in j.cites.iter().enumerate() {
         l = l.child(source(a, format!("cite:{i}"), Some(*n), p));
@@ -737,14 +738,14 @@ pub fn card(a: &App, w: f32, h: f32) -> El {
         }
     }
     for (i, x) in j.picks.iter().enumerate() {
-        let body = row().gap(8.0).center_y().child(text(x.clone()).font(UI).color(th.text).truncate().grow(1.0).min_w(0.0)).child(text("Add").font(SMALL_M).color(th.mut_));
-        l = l.child(pick(a, format!("pick:{i}"), format!("Add {x}"), if x.starts_with('#') { "tags" } else { "link" }, body).on_press(move |s: &mut App, tx: &mut Tx| s.ai_add(i, tx)));
+        let body = row().gap(8.0).center_y().child(text(x.clone()).font(UI).color(th.text).truncate().grow(1.0).min_w(0.0)).child(text(tr("Add")).font(SMALL_M).color(th.mut_));
+        l = l.child(pick(a, format!("pick:{i}"), trf("Add {}", &[&x]), if x.starts_with('#') { "tags" } else { "link" }, body).on_press(move |s: &mut App, tx: &mut Tx| s.ai_add(i, tx)));
     }
     c = c.child(el().key("ai-body").w_full().max_h((h * 0.55).min(420.0)).scroll(ScrollSpec::default()).child(l));
     if matches!(j.kind, Kind::Rewrite { .. } | Kind::Fill { .. } | Kind::Words { .. }) {
-        let mut foot = row().w_full().justify_end().gap(8.0).child(button(a, "ai-no", "Discard", false).on_press(|s: &mut App| s.ai_close()));
+        let mut foot = row().w_full().justify_end().gap(8.0).child(button(a, "ai-no", tr("Discard"), false).on_press(|s: &mut App| s.ai_close()));
         if !j.busy && j.why.is_empty() && !j.out.trim().is_empty() {
-            foot = foot.child(button(a, "ai-yes", "Accept", true).on_press(|s: &mut App, tx: &mut Tx| s.ai_accept(tx)));
+            foot = foot.child(button(a, "ai-yes", tr("Accept"), true).on_press(|s: &mut App, tx: &mut Tx| s.ai_accept(tx)));
         }
         c = c.child(foot);
     }
@@ -759,8 +760,8 @@ pub fn page(a: &App) -> El {
         let input = field(a, &a.ai.fields[i], key, hint).grow(1.0).on_edit(move |s: &mut App| &mut s.ai.fields[i]).on_input_change(|s: &mut App, _| s.ai_store());
         row().w(300.0).h(36.0).px(12.0).radius(10.0).border(1.0, th.line).center_y().child(input)
     };
-    let mut c = col().w_full().child(heading(a, "AI", "Off until you set it up. Nothing is sent until you ask for something, and locked notes are never sent."));
-    c = c.child(setting(a, "Runs on", "", seg(a, &[("Off", now == Provider::Off), ("This computer", now == Provider::Local), ("Anthropic", now == Provider::Anthropic), ("OpenAI", now == Provider::OpenAi)], |a, i, tx| {
+    let mut c = col().w_full().child(heading(a, "AI", tr("Off until you set it up. Nothing is sent until you ask for something, and locked notes are never sent.")));
+    c = c.child(setting(a, tr("Runs on"), "", seg(a, &[(tr("Off"), now == Provider::Off), (tr("This computer"), now == Provider::Local), ("Anthropic", now == Provider::Anthropic), ("OpenAI", now == Provider::OpenAi)], |a, i, tx| {
         a.set.ai.provider = [Provider::Off, Provider::Local, Provider::Anthropic, Provider::OpenAi][i];
         a.ai_close();
         a.store();
@@ -768,28 +769,28 @@ pub fn page(a: &App) -> El {
     }, "ai-provider")));
     if now != Provider::Off && a.ai.fields.len() == 4 {
         if now == Provider::Local {
-            c = c.child(setting(a, "Server address", "Ollama or LM Studio. Leave empty for Ollama.", entry(0, "ai-address", LOCAL)));
+            c = c.child(setting(a, tr("Server address"), tr("Ollama or LM Studio. Leave empty for Ollama."), entry(0, "ai-address", LOCAL)));
         }
-        let (hint, note) = if now == Provider::Anthropic { (CLAUDE[0], "claude-opus-5-6, claude-sonnet-5-6 or claude-haiku-5-5.") } else { ("Model name", "The name your service gives the model.") };
-        c = c.child(setting(a, "Model", note, entry(1, "ai-model", hint)));
+        let (hint, note) = if now == Provider::Anthropic { (CLAUDE[0], "claude-opus-5-6, claude-sonnet-5-6 or claude-haiku-5-5.") } else { (tr("Model name"), tr("The name your service gives the model.")) };
+        c = c.child(setting(a, tr("Model"), note, entry(1, "ai-model", hint)));
         if matches!(now, Provider::Anthropic | Provider::OpenAi) {
             let saved = key(now).is_some();
-            let input = field(a, &a.ai.key, "ai-key", if saved { "A key is saved" } else { "Paste your key" }).secure().grow(1.0).on_edit(|s: &mut App| &mut s.ai.key).on_submit(|s: &mut App, tx: &mut Tx| keep_key(s, tx));
-            let mut end = row().gap(8.0).center_y().child(row().w(if saved { 134.0 } else { 230.0 }).h(36.0).px(12.0).radius(10.0).border(1.0, th.line).center_y().child(input)).child(button(a, "key-save", "Save", false).on_press(|s: &mut App, tx: &mut Tx| keep_key(s, tx)));
+            let input = field(a, &a.ai.key, "ai-key", if saved { tr("A key is saved") } else { tr("Paste your key") }).secure().grow(1.0).on_edit(|s: &mut App| &mut s.ai.key).on_submit(|s: &mut App, tx: &mut Tx| keep_key(s, tx));
+            let mut end = row().gap(8.0).center_y().child(row().w(if saved { 134.0 } else { 230.0 }).h(36.0).px(12.0).radius(10.0).border(1.0, th.line).center_y().child(input)).child(button(a, "key-save", tr("Save"), false).on_press(|s: &mut App, tx: &mut Tx| keep_key(s, tx)));
             if saved {
-                end = end.child(button(a, "key-drop", "Remove", false).on_press(move |s: &mut App, tx: &mut Tx| {
+                end = end.child(button(a, "key-drop", tr("Remove"), false).on_press(move |s: &mut App, tx: &mut Tx| {
                     if let Err(e) = std::fs::remove_file(key_file(now)) {
-                        s.say(format!("The key could not be removed. {e}"), tx);
+                        s.say(trf("The key could not be removed. {}", &[&e]), tx);
                     }
                 }));
             }
-            c = c.child(setting(a, "Your key", "Kept on this computer, outside your notes.", end));
+            c = c.child(setting(a, tr("Your key"), tr("Kept on this computer, outside your notes."), end));
         }
         if now == Provider::Local {
-            c = c.child(setting(a, "Embedding model", "Turns on search by meaning, all on this computer.", entry(2, "ai-embed", "nomic-embed-text")));
+            c = c.child(setting(a, tr("Embedding model"), tr("Turns on search by meaning, all on this computer."), entry(2, "ai-embed", "nomic-embed-text")));
         }
     }
-    c.child(setting(a, "Recordings to text", "A whisper server address, or a command that prints the words.", entry(3, "ai-whisper", "whisper-cli -m model.bin -nt")))
+    c.child(setting(a, tr("Recordings to text"), tr("A whisper server address, or a command that prints the words."), entry(3, "ai-whisper", "whisper-cli -m model.bin -nt")))
 }
 
 fn keep_key(a: &mut App, tx: &mut Tx) {
@@ -800,9 +801,9 @@ fn keep_key(a: &mut App, tx: &mut Tx) {
     match save_key(a.set.ai.provider, &k) {
         Ok(()) => {
             a.ai.key = TextEdit::new("");
-            a.say("Key saved", tx);
+            a.say(tr("Key saved"), tx);
         }
-        Err(e) => a.say(format!("The key could not be saved. {e}"), tx),
+        Err(e) => a.say(trf("The key could not be saved. {}", &[&e]), tx),
     }
 }
 

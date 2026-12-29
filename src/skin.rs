@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use rune::{Color, El, FileDialogOptions, TextEdit, Tx, row};
 use serde::{Deserialize, Serialize};
 
+use crate::lang::{tr, trf};
 use crate::app::{Ask, App, mi};
 use crate::theme::{self, Theme};
 use crate::ui::{button, setting};
@@ -208,15 +209,15 @@ impl App {
     fn save_theme(&mut self, name: &str, tx: &mut Tx) {
         let name = safe_name(name);
         if name.is_empty() {
-            return self.say("That name cannot be used", tx);
+            return self.say(tr("That name cannot be used"), tx);
         }
         let skin = Skin { light: capture(self.paint(theme::light().with_accent(self.set.accent))), dark: capture(self.paint(theme::dark().with_accent(self.set.accent))), fonts: std::array::from_fn(|i| self.font(i).to_string()) };
         match keep(&name, &skin) {
             Ok(()) => {
-                self.say(format!("Theme \"{name}\" saved"), tx);
+                self.say(trf("Theme \"{}\" saved", &[&name]), tx);
                 self.pick_theme(&name, tx);
             }
-            Err(e) => self.say(format!("The theme could not be saved. {e}"), tx),
+            Err(e) => self.say(trf("The theme could not be saved. {}", &[&e]), tx),
         }
     }
 }
@@ -224,37 +225,37 @@ impl App {
 pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
     match id {
         "theme-menu" => {
-            let mut items = vec![mi("", "Built in", "theme-use:")];
+            let mut items = vec![mi("", tr("Built in"), "theme-use:")];
             items.extend(a.skin.themes.iter().map(|n| mi("", n, format!("theme-use:{n}"))));
             let at = [a.mouse[0], a.mouse[1], 1.0, 1.0];
             a.menu = Some(crate::app::Menu { key: None, at, items, sel: 0 });
         }
         "theme-use" => a.pick_theme(arg, tx),
         "theme-save" if arg.is_empty() => {
-            a.ask = Some(Ask::Text { title: "Save this look as a theme".into(), label: "Theme name".into(), edit: TextEdit::new(""), act: "theme-name:".into() });
+            a.ask = Some(Ask::Text { title: tr("Save this look as a theme").into(), label: tr("Theme name").into(), edit: TextEdit::new(""), act: "theme-name:".into() });
             tx.focus_when_shown("ask", false);
         }
         "theme-save" => a.save_theme(arg, tx),
-        "theme-import" => tx.open_file(FileDialogOptions { title: "Choose a theme file".into(), ..Default::default() }, |a: &mut App, r, tx| {
-            let Ok(Some(p)) = r else { return };
+        "theme-import" => tx.open_file(FileDialogOptions { title: tr("Choose a theme file").into(), ..Default::default() }, |a: &mut App, r, tx| {
+            let Some(p) = a.picked(r, tx) else { return };
             let name = safe_name(p.file_stem().and_then(|n| n.to_str()).unwrap_or(""));
             let read = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Skin>(&b).ok()).filter(|s| *s != Skin::default());
             match read {
                 Some(skin) if !name.is_empty() => match keep(&name, &skin) {
                     Ok(()) => a.pick_theme(&name, tx),
-                    Err(e) => a.say(format!("The theme could not be saved. {e}"), tx),
+                    Err(e) => a.say(trf("The theme could not be saved. {}", &[&e]), tx),
                 },
-                _ => a.say("That is not a theme file", tx),
+                _ => a.say(tr("That is not a theme file"), tx),
             }
         }),
         "theme-export" => {
             let name = a.set.theme.clone();
-            tx.save_file(FileDialogOptions { title: "Share theme".into(), ..Default::default() }, move |a: &mut App, r, tx| {
-                let Ok(Some(p)) = r else { return };
+            tx.save_file(FileDialogOptions { title: tr("Share theme").into(), ..Default::default() }, move |a: &mut App, r, tx| {
+                let Some(p) = a.picked(r, tx) else { return };
                 let p = if p.extension().is_none() { p.with_extension("json") } else { p };
                 match std::fs::copy(file(&name), p) {
-                    Ok(_) => a.say("Theme copied", tx),
-                    Err(e) => a.say(format!("The theme could not be copied. {e}"), tx),
+                    Ok(_) => a.say(tr("Theme copied"), tx),
+                    Err(e) => a.say(trf("The theme could not be copied. {}", &[&e]), tx),
                 }
             });
         }
@@ -265,14 +266,14 @@ pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
 pub fn rows(a: &App) -> [El; 2] {
     let chosen = a.set.theme.as_str();
     let act = |key: &str, label: &str, id: &'static str| button(a, key, label, false).on_press(move |s: &mut App, tx: &mut Tx| s.act(id, tx));
-    let mut end = row().gap(8.0).center_y().child(act("theme-pick", if chosen.is_empty() { "Built in" } else { chosen }, "theme-menu")).child(act("theme-save", "Save", "theme-save")).child(act("theme-import", "Import", "theme-import"));
+    let mut end = row().gap(8.0).center_y().child(act("theme-pick", if chosen.is_empty() { tr("Built in") } else { chosen }, "theme-menu")).child(act("theme-save", tr("Save"), "theme-save")).child(act("theme-import", tr("Import"), "theme-import"));
     if !chosen.is_empty() {
-        end = end.child(act("theme-export", "Share", "theme-export"));
+        end = end.child(act("theme-export", tr("Share"), "theme-export"));
     }
-    let snippets = crate::ui::switch(a, "Obsidian CSS snippets", a.set.snippets, |s| {
+    let snippets = crate::ui::switch(a, tr("Obsidian CSS snippets"), a.set.snippets, |s| {
         s.set.snippets = !s.set.snippets;
     });
-    [setting(a, "Saved themes", "A theme holds colours and fonts in one file you can send to someone.", end), setting(a, "Obsidian CSS snippets", "Uses the colours and fonts from the snippets you turned on in Obsidian.", snippets)]
+    [setting(a, tr("Saved themes"), tr("A theme holds colours and fonts in one file you can send to someone."), end), setting(a, tr("Obsidian CSS snippets"), tr("Uses the colours and fonts from the snippets you turned on in Obsidian."), snippets)]
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 use rune::Tx;
 
+use crate::lang::{tr, trf};
 use crate::app::{App, Ask, today};
 use crate::base::{At, Def, Y, map};
 use crate::grid::{amend, file_text, load};
@@ -16,11 +17,11 @@ pub fn list(d: &Def) -> &[Y] {
 
 pub fn say(d: &Def, r: &Y) -> String {
     let to = match r.str("to") {
-        TODAY => "today's date".to_string(),
-        "" => "nothing".to_string(),
+        TODAY => tr("today's date").to_string(),
+        "" => tr("nothing").to_string(),
         v => v.to_string(),
     };
-    format!("When {} is {}, set {} to {to}", d.label(r.str("when")), r.str("is"), d.label(r.str("set")))
+    trf("When {} is {}, set {} to {}", &[&d.label(r.str("when")), &r.str("is"), &d.label(r.str("set")), &to])
 }
 
 fn fired(rules: &[Y], key: &str, val: &Val, day: &str) -> Vec<(String, Option<Val>)> {

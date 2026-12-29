@@ -6,6 +6,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use rune::{Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
 
+use crate::lang::{date, tr, trf, trn};
 use crate::app::{App, View, moment, today};
 use crate::bits::{self, Desk};
 use crate::block::{self, Src, blocks, icon_btn, note_icon, note_row};
@@ -59,14 +60,14 @@ pub fn calendar(a: &App) -> El {
         }
     }
     let mut c = col().w_full().radius(12.0).border(1.0, th.line).clip_rounded(12.0);
-    c = c.child(row().w_full().h(32.0).border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(row().w(44.0).h(32.0).center().child(text("Week").font(SMALL).color(th.faint))).children(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(|d| row().flex_basis(0.0).grow(1.0).h(32.0).px(10.0).center_y().child(text(d).font(SMALL_M).color(th.mut_)))));
+    c = c.child(row().w_full().h(32.0).border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(row().w(44.0).h(32.0).center().child(text(tr("Week")).font(SMALL).color(th.faint))).children([tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")].map(|d| row().flex_basis(0.0).grow(1.0).h(32.0).px(10.0).center_y().child(text(d).font(SMALL_M).color(th.mut_)))));
     for w in 0..weeks {
         let mon = start.checked_add((w * 7).days()).unwrap_or(start);
         let made = a.ix.get(&weekly_path(a, mon)).is_some();
         let line = [0.0, 0.0, if w + 1 < weeks { 1.0 } else { 0.0 }, 0.0];
         let mut r = row().w_full().min_h(92.0).border_sides(line, th.line);
         r = r.child(
-            col().key(format!("wk{w}")).role("button").label(format!("Weekly note, week {}", mon.iso_week_date().week())).w(44.0).pt(8.0).items_center().border_sides([0.0, 1.0, 0.0, 0.0], th.line).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(mon.iso_week_date().week().to_string()).font(SMALL_M).color(if made { th.text } else { th.faint })).on_press(move |s: &mut App, tx: &mut Tx| weekly(s, mon, tx)),
+            col().key(format!("wk{w}")).role("button").label(trf("Weekly note, week {}", &[&mon.iso_week_date().week()])).w(44.0).pt(8.0).items_center().border_sides([0.0, 1.0, 0.0, 0.0], th.line).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(mon.iso_week_date().week().to_string()).font(SMALL_M).color(if made { th.text } else { th.faint })).on_press(move |s: &mut App, tx: &mut Tx| weekly(s, mon, tx)),
         );
         for i in 0..7 {
             let d = mon.checked_add(i.days()).unwrap_or(mon);
@@ -75,25 +76,25 @@ pub fn calendar(a: &App) -> El {
             if now {
                 num = num.fill(th.acc);
             }
-            let mut b = col().key(format!("cal{d}")).role("button").label(format!("Daily note for {d}")).flex_basis(0.0).grow(1.0).min_w(0.0).padding(5.0).gap(3.0).border_sides([0.0, if i < 6 { 1.0 } else { 0.0 }, 0.0, 0.0], th.line).cursor(Cursor::Pointer).hover_fill(th.sunk.alpha(0.6)).child(num);
+            let mut b = col().key(format!("cal{d}")).role("button").label(trf("Daily note for {}", &[&d])).flex_basis(0.0).grow(1.0).min_w(0.0).padding(5.0).gap(3.0).border_sides([0.0, if i < 6 { 1.0 } else { 0.0 }, 0.0, 0.0], th.line).cursor(Cursor::Pointer).hover_fill(th.sunk.alpha(0.6)).child(num);
             if let Some(n) = a.ix.get(&a.daily_path(d)) {
                 let g = gist(n);
-                b = b.child(col().w_full().min_w(0.0).px(6.0).py(3.0).radius(7.0).fill(th.sunk).child(text(if g.is_empty() { "Daily note".into() } else { g }).font(SMALL).color(th.mut_).wrap().max_lines(2)));
+                b = b.child(col().w_full().min_w(0.0).px(6.0).py(3.0).radius(7.0).fill(th.sunk).child(text(if g.is_empty() { tr("Daily note").into() } else { g }).font(SMALL).color(th.mut_).wrap().max_lines(2)));
             }
             let v = due.get(d.to_string().as_str()).map(Vec::as_slice).unwrap_or_default();
             for (_, t) in v.iter().take(2) {
                 b = b.child(row().w_full().px(6.0).h(22.0).gap(5.0).center_y().child(th.icm("todo", 12.0, if d < today() { th.vivid(3) } else { th.mut_ })).child(text(md::plain(t)).font(SMALL).color(th.text).truncate()));
             }
             if v.len() > 2 {
-                b = b.child(text(format!("{} more", v.len() - 2)).font(SMALL).color(th.faint).px(6.0));
+                b = b.child(text(trn(v.len() - 2, "{} more", "{} more in all")).font(SMALL).color(th.faint).px(6.0));
             }
             r = r.child(b.on_press(move |s: &mut App, tx: &mut Tx| s.daily(d, tx)));
         }
         c = c.child(r);
     }
-    let mut out = col().w_full().max_w(1080.0).gap(8.0).child(nav(a, f.strftime("%B %Y").to_string())).child(c);
+    let mut out = col().w_full().max_w(1080.0).gap(8.0).child(nav(a, date(&f.strftime("%B %Y").to_string()))).child(c);
     if !wrote.is_empty() {
-        out = out.child(text("What you wrote").font(ts(16.0, 24.0, 600.0)).color(th.text).pt(24.0));
+        out = out.child(text(tr("What you wrote")).font(ts(16.0, 24.0, 600.0)).color(th.text).pt(24.0));
     }
     let mut left = 80;
     for (d, mut ids) in wrote.into_iter().rev() {
@@ -103,7 +104,7 @@ pub fn calendar(a: &App) -> El {
         ids.sort_by_key(|i| std::cmp::Reverse(a.ix.notes[*i as usize].mtime));
         ids.truncate(left);
         left -= ids.len();
-        out = out.child(row().w_full().gap(16.0).pt(6.0).child(text(d.strftime("%a %-d").to_string()).font(SMALL_M).color(th.mut_).w(56.0).pt(10.0)).child(col().grow(1.0).min_w(0.0).children(ids.iter().map(|i| note_row(a, *i, &gist(&a.ix.notes[*i as usize]), "wr")))));
+        out = out.child(row().w_full().gap(16.0).pt(6.0).child(text(date(&d.strftime("%a %-d").to_string())).font(SMALL_M).color(th.mut_).w(56.0).pt(10.0)).child(col().grow(1.0).min_w(0.0).children(ids.iter().map(|i| note_row(a, *i, &gist(&a.ix.notes[*i as usize]), "wr")))));
     }
     col().key("cal-page").w_full().grow(1.0).flex_basis(0.0).min_h(0.0).scroll(ScrollSpec::default()).child(row().w_full().px(24.0).pt(6.0).pb(60.0).justify_center().child(out))
 }
@@ -133,7 +134,7 @@ pub fn slides(a: &App, p: &Arc<str>, i: usize) -> El {
     let body = blocks(a, &t[x..z], &Src { depth: 1, ..Src::at(p.clone(), x) }, &[]);
     a.big.set(1.0);
     let go = |n: isize| move |s: &mut App| step(s, n);
-    let bar = row().w_full().h(56.0).px(16.0).gap(4.0).center_y().child(text(format!("{} of {}", i + 1, v.len())).font(SMALL).color(th.faint)).child(spacer()).child(icon_btn(a, "back", "Previous slide", "slprev").on_press(go(-1))).child(icon_btn(a, "forward", "Next slide", "slnext").on_press(go(1))).child(icon_btn(a, "close", "Stop", "slstop").on_press(|s: &mut App| s.slides = None));
+    let bar = row().w_full().h(56.0).px(16.0).gap(4.0).center_y().child(text(trf("{} of {}", &[&(i + 1), &v.len()])).font(SMALL).color(th.faint)).child(spacer()).child(icon_btn(a, "back", tr("Previous slide"), "slprev").on_press(go(-1))).child(icon_btn(a, "forward", tr("Next slide"), "slnext").on_press(go(1))).child(icon_btn(a, "close", tr("Stop"), "slstop").on_press(|s: &mut App| s.slides = None));
     let page = col().key(format!("slide{i}")).w_full().grow(1.0).flex_basis(0.0).min_h(0.0).scroll(ScrollSpec::default()).child(col().w_full().min_h_frac(1.0).px(48.0).pb(56.0).center().child(col().w_full().max_w(980.0).child(body)));
     col().w_full().h_full().fill(th.panel).child(bar).child(page)
 }
@@ -274,7 +275,7 @@ pub fn rate(s: &mut App, how: usize, tx: &mut Tx) {
         tx,
     );
     if !hit {
-        s.say("That card changed, so its date was not saved", tx);
+        s.say(tr("That card changed, so its date was not saved"), tx);
     }
     if how == 0 {
         c.plan = Some((on, days, ease));
@@ -303,16 +304,16 @@ pub fn study(a: &App) -> El {
         let v = all(a);
         let due = v.iter().filter(|c| is_due(c)).count();
         let (t, sub) = if v.is_empty() {
-            ("No flashcards yet", "Add #flashcards to a note, then write cards as \"Question::Answer\". For longer ones, put a line with only ? between the question and the answer.".to_string())
+            (tr("No flashcards yet"), tr("Add #flashcards to a note, then write cards as \"Question::Answer\". For longer ones, put a line with only ? between the question and the answer.").to_string())
         } else if due == 0 {
-            let on = v.iter().filter_map(|c| c.plan.map(|p| p.0)).min().map(|d| d.strftime("%-d %B").to_string()).unwrap_or_default();
-            ("All done for today", format!("{} cards in all. The next one is due on {on}.", v.len()))
+            let on = v.iter().filter_map(|c| c.plan.map(|p| p.0)).min().map(|d| date(&d.strftime("%-d %B").to_string())).unwrap_or_default();
+            (tr("All done for today"), format!("{} {}", trn(v.len(), "{} card in all.", "{} cards in all."), trf("The next one is due on {}.", &[&on])))
         } else {
-            ("Flashcards", format!("{due} of {} cards are due.", v.len()))
+            (tr("Flashcards"), trf("Due now: {} of {}", &[&due, &trn(v.len(), "{} card", "{} cards")]))
         };
         let mut b = col().center().gap(6.0).max_w(420.0).child(th.ic("cards", 36.0)).child(text(t).font(ts(16.0, 24.0, 600.0)).color(th.text).pt(8.0)).child(text(sub).font(UI_R).color(th.mut_).wrap().align(rune::Align::Center));
         if due > 0 {
-            b = b.child(row().pt(12.0).child(btn(a, "deal", "Start", "", true).on_press(deal)));
+            b = b.child(row().pt(12.0).child(btn(a, "deal", tr("Start"), "", true).on_press(deal)));
         }
         return mid(b);
     };
@@ -322,17 +323,17 @@ pub fn study(a: &App) -> El {
         b = b.child(el().w_full().h(1.0).fill(th.line)).child(show(&c.a));
     }
     let p = c.path.to_string();
-    let from = a.ix.get(&p).map(|n| row().key("cardfrom").role("link").label("Open note").gap(8.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(a.name_of(n)).font(SMALL).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx)));
-    let head = row().w_full().center_y().children(from).child(spacer()).child(text(format!("{} left", a.deck.len())).font(SMALL).color(th.faint));
+    let from = a.ix.get(&p).map(|n| row().key("cardfrom").role("link").label(tr("Open note")).gap(8.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(a.name_of(n)).font(SMALL).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx)));
+    let head = row().w_full().center_y().children(from).child(spacer()).child(text(trn(a.deck.len(), "{} left", "{} left in all")).font(SMALL).color(th.faint));
     let mut r = row().w_full().gap(8.0).justify_center().flex_wrap();
     if a.flip {
-        for (i, t) in ["Again", "Hard", "Good", "Easy"].into_iter().enumerate() {
+        for (i, t) in [tr("Again"), tr("Hard"), tr("Good"), tr("Easy")].into_iter().enumerate() {
             let d = next(c, i).0;
-            let when = if d == 0.0 { "today".into() } else if d < 31.0 { format!("{d} d") } else { format!("{} mo", (d / 30.4).round()) };
+            let when = if d == 0.0 { tr("today").into() } else if d < 31.0 { trf("{} d", &[&d]) } else { trf("{} mo", &[&(d / 30.4).round()]) };
             r = r.child(btn(a, &format!("rate{i}"), t, &when, i == 2).on_press(move |s: &mut App, tx: &mut Tx| rate(s, i, tx)));
         }
     } else {
-        r = r.child(btn(a, "flip", "Show answer", "", true).on_press(|s: &mut App| s.flip = true));
+        r = r.child(btn(a, "flip", tr("Show answer"), "", true).on_press(|s: &mut App| s.flip = true));
     }
     col().key("study").w_full().grow(1.0).flex_basis(0.0).min_h(0.0).scroll(ScrollSpec::default()).child(row().w_full().px(24.0).pt(24.0).pb(40.0).justify_center().child(col().w_full().max_w(640.0).gap(14.0).child(head).child(b).child(r)))
 }
@@ -345,7 +346,7 @@ fn btn(a: &App, key: &str, t: &str, sub: &str, main: bool) -> El {
     if sub.is_empty() { b } else { b.child(text(sub.to_string()).font(SMALL).color(if main { th.onacc.alpha(0.7) } else { th.mut_ })) }
 }
 
-const CSS: &str = "body{max-width:720px;margin:48px auto;padding:0 24px;font:17px/1.65 system-ui,sans-serif;color:#232220;background:#fbfaf9}h1,h2,h3{line-height:1.25;letter-spacing:-.01em}pre{background:#f1f0ee;padding:14px 16px;border-radius:12px;overflow:auto}code{font-size:.9em}blockquote{margin:1em 0;padding:2px 18px;border-left:3px solid #d9d7d3}table{border-collapse:collapse}td,th{border:1px solid #e3e1dd;padding:6px 12px;text-align:left}img{max-width:100%}a{color:inherit}@media(prefers-color-scheme:dark){body{color:#ececee;background:#2b2c30}pre{background:#232428}blockquote,td,th{border-color:#44464c}}@media print{body{margin:0 auto;background:none;color:#000}}";
+pub const CSS: &str = "body{max-width:720px;margin:48px auto;padding:0 24px;font:17px/1.65 system-ui,sans-serif;color:#232220;background:#fbfaf9}h1,h2,h3{line-height:1.25;letter-spacing:-.01em}pre{background:#f1f0ee;padding:14px 16px;border-radius:12px;overflow:auto}code{font-size:.9em}blockquote{margin:1em 0;padding:2px 18px;border-left:3px solid #d9d7d3}table{border-collapse:collapse}td,th{border:1px solid #e3e1dd;padding:6px 12px;text-align:left}img{max-width:100%}a{color:inherit}@media(prefers-color-scheme:dark){body{color:#ececee;background:#2b2c30}pre{background:#232428}blockquote,td,th{border-color:#44464c}}@media print{body{margin:0 auto;background:none;color:#000}}";
 
 fn pictures(a: &Desk, from: &str, t: &str) -> String {
     let mut o = String::new();
@@ -376,18 +377,18 @@ pub fn export(s: &mut App, p: &str, kind: &'static str, tx: &mut Tx) {
     let (name, p, font) = (s.name_of(n), p.to_string(), if s.font(2).is_empty() { s.font(0).to_string() } else { s.font(2).to_string() });
     let desk = Desk { ix: s.ix.clone(), root, web: s.set.web, style: bits::paper_style() };
     let title = match kind {
-        "pdf" => "Save as PDF",
-        "docx" => "Save as a Word document",
-        _ => "Save as a web page",
+        "pdf" => tr("Save as PDF"),
+        "docx" => tr("Save as a Word document"),
+        _ => tr("Save as a web page"),
     };
-    tx.save_file(FileDialogOptions { title: title.into(), file_name: Some(format!("{}.{kind}", stem(&p))), ..Default::default() }, move |_: &mut App, r, _| {
-        let Ok(Some(f)) = r else { return };
+    tx.save_file(FileDialogOptions { title: title.into(), file_name: Some(format!("{}.{kind}", stem(&p))), ..Default::default() }, move |a: &mut App, r, tx| {
+        let Some(f) = a.picked(r, tx) else { return };
         let f = if f.extension().is_none() { f.with_extension(kind) } else { f };
         std::thread::spawn(move || {
             let done = desk.export(kind, &p, &name, &font, &t).and_then(|b| std::fs::write(&f, b).map_err(|e| e.to_string()));
             me.update(move |a, tx| match done {
-                Ok(()) => a.say(format!("Saved \"{}\"", f.file_name().unwrap_or_default().to_string_lossy()), tx),
-                Err(e) => a.say(format!("Could not save it. {e}"), tx),
+                Ok(()) => a.say(trf("Saved \"{}\"", &[&f.file_name().unwrap_or_default().to_string_lossy()]), tx),
+                Err(e) => a.say(trf("Could not save it. {}", &[&e]), tx),
             });
         });
     });
@@ -395,11 +396,14 @@ pub fn export(s: &mut App, p: &str, kind: &'static str, tx: &mut Tx) {
 
 impl Desk {
     pub fn export(&self, kind: &str, path: &str, name: &str, font: &str, t: &str) -> Result<Vec<u8>, String> {
+        if crate::lock::sealed(t) {
+            return Err(tr("Remove the password before exporting this note").into());
+        }
         match kind {
             "pdf" => pdf::make(name, font, &bits::read(self, path, t)),
             "docx" => docx::make(name, &bits::read(self, path, t)),
             "html" => Ok(web_page(self, path, name, t).into_bytes()),
-            _ => Err("Use a file name that ends in .pdf, .docx or .html.".into()),
+            _ => Err(tr("Use a file name that ends in .pdf, .docx or .html.").into()),
         }
     }
 }
@@ -409,4 +413,23 @@ fn web_page(d: &Desk, p: &str, name: &str, t: &str) -> String {
     let body = crate::html::from_md(&pictures(d, p, &t[md::front(t)..])).replace('\u{1}', "<img alt=\"\" src=\"data:image/").replace('\u{2}', "\">");
     let head = if body.trim_start().starts_with("<h1") { String::new() } else { format!("<h1>{name}</h1>\n") };
     format!("<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{name}</title>\n<style>{CSS}</style>\n{head}{body}</html>\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::note::{Index, parse};
+
+    #[test]
+    fn a_locked_note_never_leaves_as_an_export() {
+        let secret = "This note is locked in Mike.\n\n```mike-lock\nCIPHERTEXT\n```\n";
+        let ix = Index::build(vec![Arc::new(parse("Secret.md".into(), secret.into(), 0, 0))], Vec::new(), Vec::new(), 1);
+        let desk = Desk { ix: Arc::new(ix), root: ".".into(), web: false, style: bits::paper_style() };
+        for kind in ["pdf", "docx", "html"] {
+            assert!(desk.export(kind, "Secret.md", "Secret", "", secret).is_err());
+        }
+        let around = bits::read(&desk, "Day.md", "![[Secret]]\n");
+        assert_eq!(around.len(), 1);
+        assert!(matches!(&around[0].body, bits::Body::Text(_, r) if matches!(&r[0], bits::Run::Text(t, _) if t == "Secret is locked and was left out")));
+    }
 }

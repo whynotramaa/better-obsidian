@@ -1,6 +1,7 @@
 use rune::Tx;
 use serde_json::{Value, json};
 
+use crate::lang::{tr, trf};
 use crate::app::{App, clean, today};
 use crate::note::{Val, set_prop};
 use crate::{html, web};
@@ -31,11 +32,11 @@ fn page(url: &str, h: &str, day: &str) -> (String, String) {
 pub fn note(args: &Value) -> Result<Value, String> {
     let url = args["url"].as_str().unwrap_or("").trim();
     if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Err("Give a web address that starts with http".into());
+        return Err(tr("Give a web address that starts with http").into());
     }
     let h = match args["html"].as_str().filter(|h| !h.is_empty()) {
         Some(h) => h.to_string(),
-        None => String::from_utf8_lossy(&web::bytes(url, 3_000_000).map_err(|e| format!("That page could not be read. {e}"))?).into_owned(),
+        None => String::from_utf8_lossy(&web::bytes(url, 3_000_000).map_err(|e| trf("That page could not be read. {}", &[&e]))?).into_owned(),
     };
     let (title, text) = page(url, &h, &today().to_string());
     Ok(json!({ "name": format!("{FOLDER}/{title}"), "text": text }))
@@ -44,7 +45,7 @@ pub fn note(args: &Value) -> Result<Value, String> {
 impl App {
     pub fn clip(&mut self, url: String, tx: &mut Tx) {
         let Some(me) = self.me.clone().filter(|_| self.root.is_some()) else { return };
-        self.say("Clipping the page", tx);
+        self.say(tr("Clipping the page"), tx);
         std::thread::spawn(move || {
             let done = note(&json!({ "url": url }));
             me.update(move |a: &mut App, tx| match done {

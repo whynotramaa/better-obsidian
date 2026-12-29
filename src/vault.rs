@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::lang::{tr, trf, trn};
 use crate::sync;
 use crate::lock::{self, Pass, Secret};
 use crate::md;
@@ -28,6 +29,7 @@ pub enum Cmd {
     Merge { from: String, into: String },
     Trash(String),
     TrashList,
+    EmptyTrash,
     Untrash(PathBuf),
     Versions(Arc<str>),
     Unlock { path: Arc<str>, pass: Pass },
@@ -238,7 +240,7 @@ impl Vault {
     }
 
     fn safe(&self, rel: &str) -> io::Result<PathBuf> {
-        let bad = || io::Error::new(io::ErrorKind::InvalidInput, "That name cannot be used");
+        let bad = || io::Error::new(io::ErrorKind::InvalidInput, tr("That name cannot be used"));
         let p = Path::new(rel);
         if rel.is_empty() || p.components().any(|c| !matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.'))) || rel.contains(['\\', '\0', '\n']) {
             return Err(bad());
@@ -248,7 +250,7 @@ impl Vault {
         loop {
             match fs::canonicalize(up) {
                 Ok(r) if r.starts_with(&self.root) => return Ok(full),
-                Ok(_) => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "That path is outside the vault")),
+                Ok(_) => return Err(io::Error::new(io::ErrorKind::PermissionDenied, tr("That path is outside the vault"))),
                 Err(_) => up = up.parent().ok_or_else(bad)?,
             }
         }
@@ -317,7 +319,7 @@ impl Vault {
             Err(e) => return Err(e),
         };
         if crate::lock::sealed(&old) {
-            return Err(io::Error::other("That note is locked"));
+            return Err(io::Error::other(tr("That note is locked")));
         }
         if let Some(d) = full.parent() {
             fs::create_dir_all(d)?;
@@ -354,7 +356,7 @@ impl Vault {
                 }
                 if disk != base {
                     if lock::sealed(&disk) && !lock::sealed(text) {
-                        return Err(io::Error::other("The note was locked in the meantime, so your change was not written"));
+                        return Err(io::Error::other(tr("The note was locked in the meantime, so your change was not written")));
                     }
                     self.snap(path, &disk, true);
                     copy = Some(self.keep(path, &disk)?);
@@ -384,7 +386,7 @@ impl Vault {
     }
 
     fn encrypt(text: &str, pass: &str) -> io::Result<String> {
-        lock::seal(text, pass).ok_or_else(|| io::Error::other("Could not encrypt the note"))
+        lock::seal(text, pass).ok_or_else(|| io::Error::other(tr("Could not encrypt the note")))
     }
 
     fn protect(&mut self, path: &str, pass: &str) -> io::Result<Option<String>> {
@@ -396,7 +398,7 @@ impl Vault {
         self.load(path);
         self.snaps.remove(path);
         match fs::remove_dir_all(self.hist(path)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io::Error::other(format!("The note is locked, but its older versions could not be deleted. {e}"))),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io::Error::other(trf("The note is locked, but its older versions could not be deleted. {}", &[&e]))),
             _ => {}
         }
         let copy = format!("{} (other version ", path.trim_end_matches(".md"));
@@ -422,11 +424,11 @@ impl Vault {
             return Ok(Vec::new());
         }
         if to.starts_with(&format!("{from}/")) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "A folder cannot go inside itself"));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, tr("A folder cannot go inside itself")));
         }
         let case = from.eq_ignore_ascii_case(to) && fs::canonicalize(&a).ok() == fs::canonicalize(&b).ok();
         if !case && fs::symlink_metadata(&b).is_ok() {
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("\"{}\" already exists there", stem(to))));
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, trf("\"{}\" already exists there", &[&stem(to)])));
         }
         if let Some(d) = b.parent() {
             fs::create_dir_all(d)?;
@@ -643,7 +645,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                         out(Event::Opened(x.root.clone()));
                         v = Some(x);
                     }
-                    Err(e) => out(Event::Toast(format!("Could not open that folder. {e}"))),
+                    Err(e) => out(Event::Toast(trf("Could not open that folder. {}", &[&e]))),
                 }
                 continue;
             }
@@ -687,7 +689,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     let root = v.root.clone();
                     let mut before = |rel: &str| v.remember(rel);
                     let result = match &folder {
-                        Some(other) => sync::folder(&root, other, &state, &mut before).map_err(|e| e.to_string()),
+                        Some(other) => sync::password(&root).and_then(|pass| sync::folder(&root, other, &state, pass.as_deref(), &mut before)).map_err(|e| e.to_string()),
                         None => sync::git_join(&root, &state, &mut before),
                     };
                     if let Ok(r) = &result
@@ -767,7 +769,7 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                 Cmd::Merge { from, into } => {
                     let (Some(a), Some(b)) = (v.notes.get(from.as_str()).cloned(), v.notes.get(into.as_str()).cloned()) else { return Ok(()) };
                     if lock::sealed(&a.text) || lock::sealed(&b.text) {
-                        return Err(io::Error::other("Locked notes cannot be merged"));
+                        return Err(io::Error::other(tr("Locked notes cannot be merged")));
                     }
                     v.put(&into, &format!("{}\n\n{}", b.text.trim_end(), a.body().trim_start()))?;
                     let to = v.index.link_name(&into);
@@ -794,7 +796,12 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     v.touched(fs::read_dir(&root)?.flatten().map(|e| e.path()).collect());
                     v.reindex();
                     later.push(Event::Trash(bin(&root)));
-                    later.push(Event::Toast("Put back".into()));
+                    later.push(Event::Toast(tr("Put back").into()));
+                }
+                Cmd::EmptyTrash => {
+                    let n = purge(&v.root)?;
+                    later.push(Event::Trash(bin(&v.root)));
+                    later.push(Event::Toast(trn(n, "{} item deleted for good", "{} items deleted for good")));
                 }
                 Cmd::Versions(p) => {
                     let l = versions(&v.hist(&p));
@@ -811,8 +818,8 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     let left = v.protect(&path, &pass)?;
                     v.reindex();
                     later.push(Event::Toast(match left {
-                        Some(p) => format!("Locked. The copy \"{}\" still holds plain text", stem(&p)),
-                        None => "Note locked".into(),
+                        Some(p) => trf("Locked. The copy \"{}\" still holds plain text", &[&stem(&p)]),
+                        None => tr("Note locked").into(),
                     }));
                 }
                 Cmd::Seal { path, text, secret, plain } => match v.seal(&path, &text, &secret, plain) {
@@ -835,12 +842,12 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                         })
                     })?;
                     if n > 0 {
-                        later.push(Event::Toast(format!("Updated links in {n} {}", if n == 1 { "note" } else { "notes" })));
+                        later.push(Event::Toast(trf("Updated links in {}", &[&trn(n, "{} note", "{} notes")])));
                     }
                 }
                 Cmd::Tag { old, new } => {
                     let n = v.edit_all(|n, _| n.has_tag(&old).then(|| retag(&n.text, n.body, &old, &new)))?;
-                    later.push(Event::Toast(format!("Changed #{old} in {n} notes")));
+                    later.push(Event::Toast(trf("Changed #{} in {}", &[&old, &trn(n, "{} note", "{} notes")])));
                 }
                 Cmd::Prop { old, new } => {
                     let n = v.edit_all(|n, _| {
@@ -850,16 +857,16 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                             None => note::set_prop(&n.text, &old, None),
                         })
                     })?;
-                    later.push(Event::Toast(format!("Changed {old} in {n} {}", if n == 1 { "note" } else { "notes" })));
+                    later.push(Event::Toast(trf("Changed {} in {}", &[&old, &trn(n, "{} note", "{} notes")])));
                 }
                 Cmd::Retype { key, kind } => {
                     let n = v.edit_all(|n, _| note::retype(&n.text, &key, n.prop(&key)?, &kind))?;
-                    later.push(Event::Toast(format!("Changed {key} in {n} {}", if n == 1 { "note" } else { "notes" })));
+                    later.push(Event::Toast(trf("Changed {} in {}", &[&key, &trn(n, "{} note", "{} notes")])));
                 }
                 Cmd::Replace { find, with, paths } => {
                     let set: BTreeSet<_> = paths.into_iter().collect();
                     let n = v.edit_all(|n, _| set.contains(&n.path).then(|| replace_ci(&n.text, &find, &with)))?;
-                    later.push(Event::Toast(format!("Replaced in {n} notes")));
+                    later.push(Event::Toast(trf("Replaced in {}", &[&trn(n, "{} note", "{} notes")])));
                 }
                 Cmd::Touched(mut p) => {
                     std::thread::sleep(Duration::from_millis(30));
@@ -960,7 +967,21 @@ fn bin(root: &Path) -> Vec<Gone> {
 fn unbin(id: &Path) -> io::Result<()> {
     let items = trash::os_limited::list().map_err(io::Error::other)?;
     let hit: Vec<_> = items.into_iter().filter(|i| Path::new(&i.id) == id).collect();
-    trash::os_limited::restore_all(hit).map_err(|e| io::Error::other(format!("Could not put it back. {e}")))
+    trash::os_limited::restore_all(hit).map_err(|e| io::Error::other(trf("Could not put it back. {}", &[&e])))
+}
+
+#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+fn purge(root: &Path) -> io::Result<usize> {
+    let items = trash::os_limited::list().map_err(io::Error::other)?;
+    let ours: Vec<_> = items.into_iter().filter(|i| i.original_path().starts_with(root)).collect();
+    let n = ours.len();
+    trash::os_limited::purge_all(ours).map_err(io::Error::other)?;
+    Ok(n)
+}
+
+#[cfg(target_os = "macos")]
+fn purge(_: &Path) -> io::Result<usize> {
+    Err(io::Error::other(tr("Empty the Trash in Finder")))
 }
 
 #[cfg(target_os = "macos")]
@@ -970,5 +991,5 @@ fn bin(_: &Path) -> Vec<Gone> {
 
 #[cfg(target_os = "macos")]
 fn unbin(_: &Path) -> io::Result<()> {
-    Err(io::Error::other("Open the Trash in Finder to put it back"))
+    Err(io::Error::other(tr("Open the Trash in Finder to put it back")))
 }

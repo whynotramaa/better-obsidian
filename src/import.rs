@@ -6,6 +6,7 @@ use std::sync::mpsc::Sender;
 use base64::Engine;
 use serde_json::Value;
 
+use crate::lang::{tr, trf};
 use crate::app::clean;
 use crate::html;
 use crate::note::{Val, dir, join, set_prop, unesc};
@@ -28,7 +29,7 @@ fn bare(p: &str) -> &str {
 }
 
 fn unzip(name: &str, bytes: &[u8], room: &mut u64, out: &mut Vec<Item>) -> Result<(), String> {
-    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("{name} could not be read. {e}"))?;
+    let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| trf("{} could not be read. {}", &[&name, &e]))?;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
         if f.is_dir() {
@@ -38,7 +39,7 @@ fn unzip(name: &str, bytes: &[u8], room: &mut u64, out: &mut Vec<Item>) -> Resul
         let mut b = Vec::new();
         f.by_ref().take(ONE.min(*room)).read_to_end(&mut b).map_err(|e| e.to_string())?;
         if b.len() as u64 != f.size() {
-            return Err(format!("{path} is too big to import"));
+            return Err(trf("{} is too big to import", &[&path]));
         }
         *room -= b.len() as u64;
         if ext(&path) == "zip" {
@@ -52,7 +53,7 @@ fn unzip(name: &str, bytes: &[u8], room: &mut u64, out: &mut Vec<Item>) -> Resul
 
 fn walk(root: &Path, rel: &str, room: &mut u64, out: &mut Vec<Item>) -> Result<(), String> {
     let p = if rel.is_empty() { root.to_path_buf() } else { root.join(rel) };
-    let fail = |e: std::io::Error| format!("{} could not be read. {e}", p.display());
+    let fail = |e: std::io::Error| trf("{} could not be read. {}", &[&p.display(), &e]);
     let m = std::fs::symlink_metadata(&p).map_err(fail)?;
     if m.is_dir() {
         for e in std::fs::read_dir(&p).map_err(fail)?.flatten() {
@@ -63,7 +64,7 @@ fn walk(root: &Path, rel: &str, room: &mut u64, out: &mut Vec<Item>) -> Result<(
         }
     } else if m.is_file() {
         if m.len() > ONE.min(*room) {
-            return Err(format!("{} is too big to import", p.display()));
+            return Err(trf("{} is too big to import", &[&p.display()]));
         }
         let b = std::fs::read(&p).map_err(fail)?;
         *room -= m.len();
@@ -156,7 +157,7 @@ fn keep(v: &Value, name: &str) -> Option<(String, String)> {
 
 fn evernote(xml: &str, under: &str, out: &mut Vec<Item>) -> Result<(), String> {
     let opts = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
-    let doc = roxmltree::Document::parse_with_options(xml, opts).map_err(|e| format!("That Evernote file could not be read. {e}"))?;
+    let doc = roxmltree::Document::parse_with_options(xml, opts).map_err(|e| trf("That Evernote file could not be read. {}", &[&e]))?;
     for n in doc.root_element().children().filter(|n| n.has_tag_name("note")) {
         let text = |k: &str| n.children().find(|c| c.has_tag_name(k)).and_then(|c| c.text()).unwrap_or("");
         let title = clean(if text("title").is_empty() { "Untitled" } else { text("title") });
@@ -222,10 +223,10 @@ pub fn run(from: &Path, taken: impl Fn(&str) -> bool, cmd: &Sender<Cmd>) -> Resu
     let items = convert(read(from)?)?;
     let notes = items.iter().filter(|i| ext(&i.path) == "md").count();
     if notes == 0 {
-        return Err("There are no notes in that to import".into());
+        return Err(tr("There are no notes in that to import").into());
     }
     let name = clean(&from.file_stem().unwrap_or_default().to_string_lossy());
-    let base = format!("Imported/{}", if name.is_empty() { "Notes" } else { &name });
+    let base = format!("Imported/{}", if name.is_empty() { tr("Notes") } else { &name });
     let mut into = base.clone();
     let mut n = 2;
     while taken(&into) {
