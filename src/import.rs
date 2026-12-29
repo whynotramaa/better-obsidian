@@ -100,7 +100,7 @@ fn tidy(p: &str) -> String {
             let s = s.strip_suffix(".textbundle").unwrap_or(s);
             let (name, e) = if i + 1 == n && !ext(s).is_empty() { (bare(s), format!(".{}", ext(s))) } else { (s, String::new()) };
             let name = clean(unnotion(name));
-            (!name.is_empty()).then(|| name + &e)
+            (!name.is_empty()).then(|| name + e.as_str())
         })
         .collect();
     parts.join("/")

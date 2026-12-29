@@ -26,6 +26,7 @@ mod more;
 mod note;
 mod pad;
 mod pdf;
+mod plugin;
 mod rel;
 mod rules;
 mod server;

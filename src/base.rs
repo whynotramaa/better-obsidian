@@ -1001,7 +1001,7 @@ fn math(o: &str, a: &Val, b: &Val) -> Val {
             };
             if n.is_finite() { Val::Num((n * 1e10).round() / 1e10) } else { Val::Null }
         }
-        _ if o == "+" => Val::Text(a.show() + &b.show()),
+        _ if o == "+" => Val::Text(a.show() + b.show().as_str()),
         _ => Val::Null,
     }
 }

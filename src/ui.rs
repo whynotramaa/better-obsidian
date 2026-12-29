@@ -1306,6 +1306,13 @@ fn settings(a: &App) -> El {
             s.say("Bookmark address copied", tx);
         })))
         .child(setting(a, "Links from other apps", "Makes links that start with mike:// open in this app.", button(a, "uselinks", "Set up", false).on_press(|s: &mut App| s.set_up_links())))
+        .child(sect("Plugins"))
+        .child(setting(a, "Plugins", "Small scripts that run in a sandbox. Each one asks before it reads or changes your notes.", button(a, "plugfolder", "Open folder", false).on_press(|s: &mut App, tx: &mut Tx| s.act("plugin-folder", tx))))
+        .child(setting(a, "Permissions", "Make every plugin ask again.", button(a, "plugforget", "Forget", false).on_press(|s: &mut App, tx: &mut Tx| {
+            s.set.grants.clear();
+            s.store();
+            s.say("Plugins will ask again", tx);
+        })))
         .child(sect("Shortcuts"));
     for (id, name, ..) in ACTIONS {
         let k = a.keys_for(id);

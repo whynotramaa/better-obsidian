@@ -27,6 +27,7 @@ krilla = { version = "0.8", features = ["simple-text", "raster-images"] }
 resvg = { version = "0.51", default-features = false, features = ["text", "raster-images", "fontdb", "system-fonts"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 roxmltree = "0.21"
+rhai = { version = "1.24", default-features = false, features = ["std", "serde", "no_module", "no_custom_syntax", "no_closure"] }
 rustybuzz = "0.20"
 
 [profile.release]

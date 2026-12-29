@@ -162,7 +162,7 @@ fn styles() -> String {
     add("Quote", "Quote", r#"<w:pBdr><w:left w:val="single" w:sz="16" w:space="10" w:color="D8D5CF"/></w:pBdr>"#, r#"<w:color w:val="4A4844"/>"#);
     add("Code", "Code", r#"<w:shd w:val="clear" w:color="auto" w:fill="F5F4F1"/><w:spacing w:line="260" w:lineRule="auto"/>"#, r#"<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="18"/>"#);
     let side = ["top", "left", "bottom", "right", "insideH", "insideV"].map(|x| format!(r#"<w:{x} w:val="single" w:sz="4" w:space="0" w:color="D8D5CF"/>"#)).concat();
-    s + &format!(r#"<w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:tblPr><w:tblBorders>{side}</w:tblBorders></w:tblPr></w:style></w:styles>"#)
+    s + format!(r#"<w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:tblPr><w:tblBorders>{side}</w:tblBorders></w:tblPr></w:style></w:styles>"#).as_str()
 }
 
 fn numbering(lists: &[u32]) -> String {

@@ -12,7 +12,7 @@ use rune::{AppHandle, ClipboardContent, FileDialogOptions, Image, ImageCache, Ke
 use serde::{Deserialize, Serialize};
 
 use crate::vim;
-use crate::{api, import, server};
+use crate::{api, import, plugin, server};
 use crate::editor::{self, Fonts, Look, Sheet};
 use crate::find::{self, Found};
 use crate::lock::{self, Secret};
@@ -41,6 +41,7 @@ pub struct Settings {
     pub typewriter: bool,
     pub vim: bool,
     pub api: bool,
+    pub grants: plugin::Grants,
     pub titles: bool,
     pub sort: String,
     pub slim: bool,
@@ -92,6 +93,7 @@ impl Default for Settings {
             typewriter: false,
             vim: false,
             api: false,
+            grants: Default::default(),
             titles: true,
             sort: "name".into(),
             slim: false,
@@ -324,6 +326,7 @@ pub struct App {
     api: Option<(u16, Arc<AtomicBool>)>,
     pub api_error: Option<String>,
     pub pending_link: Option<String>,
+    pub asking: Option<(String, plugin::Grant)>,
     pub form: HashMap<String, TextEdit>,
     pub form_tried: bool,
     pub save_due: bool,
@@ -393,6 +396,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("copy-link", "Copy link to this note", "copy-link", ""),
     ("app-link", "Copy link for other apps", "copy-link", ""),
     ("clip", "Clip a web page", "globe", ""),
+    ("plugins", "Run a plugin", "commands", ""),
     ("import-file", "Import notes from a file", "note", ""),
     ("import-folder", "Import notes from a folder", "note", ""),
     ("reveal", "Show in file manager", "reveal", ""),
@@ -536,6 +540,7 @@ impl App {
             api: None,
             api_error: None,
             pending_link: None,
+            asking: None,
             form: HashMap::new(),
             form_tried: false,
             save_due: false,
@@ -2228,6 +2233,10 @@ impl App {
             "app-link" => self.copy_app_link(&me, tx),
             "clip" => self.input("Clip a web page", "Address of the page", "", "clip-now:", tx),
             "clip-now" => self.clip(arg.to_string(), tx),
+            "plugins" => self.plugin_menu(),
+            "plugin-run" => self.run_plugin(arg),
+            "plugin-folder" => self.plugin_folder(tx),
+            "plugin-allow" => self.allow_plugin(),
             "import-file" => tx.open_file(FileDialogOptions { title: "Choose an export to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
                 if let Ok(Some(p)) = r {
                     s.import(p, tx);
@@ -2582,12 +2591,17 @@ impl App {
             return Err("Open a folder of notes in Mike first.".into());
         }
         let (value, write) = api::call(&self.ix, op, args)?;
-        match write {
-            Some(w) if w.how == api::How::New => self.send(Cmd::Create { path: w.path, text: w.text, open: false }),
-            Some(w) => self.change_text(&w.path, |old| if w.how == api::How::Append { api::appended(old, &w.text) } else { w.text.clone() }, tx),
-            None => {}
+        if let Some(w) = write {
+            self.apply(w, tx);
         }
         Ok(value)
+    }
+
+    pub fn apply(&mut self, w: api::Write, tx: &mut Tx) {
+        match w.how {
+            api::How::New => self.send(Cmd::Create { path: w.path, text: w.text, open: false }),
+            how => self.change_text(&w.path, |old| if how == api::How::Append { api::appended(old, &w.text) } else { w.text.clone() }, tx),
+        }
     }
 
     pub fn import(&mut self, from: PathBuf, tx: &mut Tx) {
