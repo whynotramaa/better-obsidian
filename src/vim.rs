@@ -1,4 +1,7 @@
+use std::collections::HashMap;
 use std::ops::Range;
+
+const HALF_PAGE: &str = "12";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Mode {
@@ -16,6 +19,7 @@ pub enum Key {
     Enter,
     Back,
     Redo,
+    Page(bool),
 }
 
 #[derive(Debug, PartialEq)]
@@ -29,13 +33,19 @@ pub struct Vim {
     pub mode: Mode,
     pub search: Option<String>,
     pending: String,
-    reg: (String, bool),
+    regs: HashMap<char, (String, bool)>,
+    to: char,
+    marks: HashMap<char, (usize, usize)>,
+    macros: HashMap<char, Vec<Key>>,
+    recording: Option<(char, Vec<Key>)>,
+    last_macro: Option<char>,
+    depth: u8,
     find: Option<(char, char)>,
     word: String,
     column: Option<usize>,
     tail: usize,
     head: usize,
-    change: (Vec<Key>, String),
+    change: Vec<Key>,
     typing: Option<(Vec<Key>, usize)>,
 }
 
@@ -50,6 +60,7 @@ impl Vim {
     pub fn label(&self) -> String {
         match (&self.search, self.mode) {
             (Some(q), _) => format!("/{q}"),
+            (_, Mode::Normal) if self.recording.is_some() => format!("Recording {}", self.recording.as_ref().map_or(' ', |r| r.0)),
             (_, Mode::Normal) => format!("Normal {}", self.pending).trim_end().to_string(),
             (_, Mode::Insert) => "Insert".into(),
             (_, Mode::Visual) => "Visual".into(),
@@ -272,6 +283,7 @@ fn object(t: &str, p: usize, around: bool, what: char) -> Option<(Range<usize>, 
 }
 
 struct Cmd {
+    reg: char,
     count: Option<usize>,
     op: Option<char>,
     name: char,
@@ -294,6 +306,11 @@ fn parse(keys: &str, visual: bool) -> Parsed {
         }
         n
     };
+    let mut reg = '"';
+    if it.next_if_eq(&'"').is_some() {
+        let Some(r) = it.next() else { return Parsed::More };
+        reg = r;
+    }
     let mut count = number(&mut it);
     let mut op = None;
     let Some(mut name) = it.next() else { return Parsed::More };
@@ -305,7 +322,7 @@ fn parse(keys: &str, visual: bool) -> Parsed {
         let Some(n) = it.next() else { return Parsed::More };
         name = n;
     }
-    let takes = matches!(name, 'f' | 't' | 'F' | 'T' | 'r' | 'g') || matches!(name, 'i' | 'a') && (visual || op.is_some());
+    let takes = matches!(name, 'f' | 't' | 'F' | 'T' | 'r' | 'g' | 'm' | '`' | 'q' | '@') || matches!(name, 'i' | 'a') && (visual || op.is_some());
     let arg = if takes {
         let Some(a) = it.next() else { return Parsed::More };
         Some(a)
@@ -315,7 +332,7 @@ fn parse(keys: &str, visual: bool) -> Parsed {
     if name == 'g' && arg != Some('g') {
         return Parsed::Bad;
     }
-    Parsed::Done(Cmd { count, op, name, arg })
+    Parsed::Done(Cmd { reg, count, op, name, arg })
 }
 
 fn motion(v: &mut Vim, t: &str, p: usize, c: &Cmd) -> Option<(usize, Kind)> {
@@ -358,6 +375,10 @@ fn motion(v: &mut Vim, t: &str, p: usize, c: &Cmd) -> Option<(usize, Kind)> {
             (to, if how.is_lowercase() { Kind::Through } else { Kind::Before })
         }
         '%' => (matching(t, p)?, Kind::Through),
+        '`' => {
+            let (line, n) = *v.marks.get(&c.arg?)?;
+            (col(t, down(t, 0, line), n), Kind::Before)
+        }
         _ => return None,
     })
 }
@@ -414,7 +435,7 @@ fn operate(v: &mut Vim, t: &mut String, op: char, r: Range<usize>, kind: Kind) -
     }
     let lines = kind == Kind::Lines;
     let r = if lines { whole(t, &r) } else { r };
-    v.reg = (t[r.clone()].to_string(), lines);
+    store(v, t[r.clone()].to_string(), lines);
     match op {
         'y' => on(t, r.start),
         'c' => {
@@ -437,8 +458,13 @@ fn operate(v: &mut Vim, t: &mut String, op: char, r: Range<usize>, kind: Kind) -
     }
 }
 
+fn store(v: &mut Vim, s: String, lines: bool) {
+    v.regs.insert('"', (s.clone(), lines));
+    v.regs.insert(v.to, (s, lines));
+}
+
 fn paste(v: &Vim, t: &mut String, p: usize, before: bool, n: usize) -> usize {
-    let (s, lines) = (&v.reg.0, v.reg.1);
+    let Some((s, lines)) = v.regs.get(&v.to).map(|r| (&r.0, r.1)) else { return p };
     if lines {
         let block = vec![s.as_str(); n].join("\n");
         if before {
@@ -571,6 +597,12 @@ fn normal(v: &mut Vim, t: &mut String, p: usize, c: &Cmd) -> (usize, Option<Act>
         'J' => join(t, p, n),
         'p' | 'P' => paste(v, t, p, c.name == 'P', n),
         'u' => return (p, Some(Act::Undo)),
+        'm' => {
+            if let Some(a) = c.arg {
+                v.marks.insert(a, (t[..p].matches('\n').count(), t[start(t, p)..p].chars().count()));
+            }
+            p
+        }
         'n' | 'N' => {
             let back = c.name == 'N';
             (0..n).try_fold(p, |p, _| search(t, p, &v.word, back)).unwrap_or(p)
@@ -616,11 +648,11 @@ fn visual(v: &mut Vim, t: &mut String, c: &Cmd) -> Option<usize> {
         }
         'p' | 'P' => {
             v.mode = Mode::Normal;
-            let new = v.reg.clone();
+            let new = v.regs.get(&v.to).map_or_else(String::new, |r| r.0.clone());
             let r = if lines { whole(t, &range) } else { range };
-            v.reg = (t[r.clone()].to_string(), lines);
+            store(v, t[r.clone()].to_string(), lines);
             let at = r.start;
-            t.replace_range(r, &new.0);
+            t.replace_range(r, &new);
             return Some(on(t, at));
         }
         'i' | 'a' => {
@@ -656,8 +688,14 @@ fn shown(v: &Vim, t: &str) -> (usize, usize) {
 
 fn insert_key(v: &mut Vim, t: &str, p: usize) -> usize {
     v.mode = Mode::Normal;
-    if let Some((keys, from)) = v.typing.take() {
-        v.change = (keys, t.get(from..p).unwrap_or_default().to_string());
+    let typed = v.typing.take();
+    let text: Vec<Key> = typed.as_ref().and_then(|x| t.get(x.1..p)).unwrap_or_default().chars().map(Key::Ch).chain([Key::Esc]).collect();
+    if let Some(r) = v.recording.as_mut().filter(|_| v.depth == 0) {
+        r.1.extend(&text);
+    }
+    if let Some((mut keys, _)) = typed.filter(|x| !x.0.is_empty()) {
+        keys.extend(text);
+        v.change = keys;
     }
     if p > start(t, p) { prev(t, p) } else { p }
 }
@@ -671,6 +709,15 @@ pub fn press(v: &mut Vim, text: &str, sel: (usize, usize), key: Key) -> Out {
             p = insert_key(v, &t, p);
         }
         return out(t, p, p, None);
+    }
+    if v.depth == 0 {
+        if key == Key::Ch('q') && v.pending.is_empty() && v.search.is_none() && let Some((name, keys)) = v.recording.take() {
+            v.macros.insert(name, keys);
+            return out(t, sel.0, sel.1, None);
+        }
+        if let Some(r) = &mut v.recording {
+            r.1.push(key);
+        }
     }
     if let Some(q) = &mut v.search {
         match key {
@@ -695,6 +742,12 @@ pub fn press(v: &mut Vim, text: &str, sel: (usize, usize), key: Key) -> Out {
     }
     let ch = match key {
         Key::Ch(c) => c,
+        Key::Page(forward) => {
+            if v.pending.is_empty() {
+                v.pending.push_str(HALF_PAGE);
+            }
+            if forward { 'j' } else { 'k' }
+        }
         Key::Back => 'h',
         Key::Enter => 'j',
         Key::Redo => {
@@ -724,6 +777,7 @@ pub fn press(v: &mut Vim, text: &str, sel: (usize, usize), key: Key) -> Out {
         Parsed::Done(c) => c,
     };
     let keys: Vec<Key> = std::mem::take(&mut v.pending).chars().map(Key::Ch).collect();
+    v.to = c.reg;
     if visual_on {
         let done = visual(v, &mut t, &c);
         if v.mode == Mode::Insert {
@@ -738,14 +792,31 @@ pub fn press(v: &mut Vim, text: &str, sel: (usize, usize), key: Key) -> Out {
         let (a, f) = shown(v, &t);
         return out(t, a, f, None);
     }
-    if c.name == '.' && c.op.is_none() {
-        return repeat(v, t, p);
+    if c.op.is_none() {
+        match (c.name, c.arg) {
+            ('.', _) => {
+                let change = v.change.clone();
+                let done = play(v, t, p, &change);
+                v.change = change;
+                return done;
+            }
+            ('q', Some(name)) => {
+                v.recording = Some((name, Vec::new()));
+                return out(t, p, p, None);
+            }
+            ('@', Some(name)) => {
+                v.last_macro = if name == '@' { v.last_macro } else { Some(name) };
+                let keys = v.last_macro.and_then(|n| v.macros.get(&n)).cloned().unwrap_or_default();
+                return play(v, t, p, &keys.repeat(c.count.unwrap_or(1).min(1000)));
+            }
+            _ => {}
+        }
     }
     let (q, act) = normal(v, &mut t, p, &c);
     if v.mode == Mode::Insert {
         v.typing = Some((keys, q));
     } else if t != text {
-        v.change = (keys, String::new());
+        v.change = keys;
     }
     if matches!(v.mode, Mode::Visual | Mode::Line) {
         let (a, f) = shown(v, &t);
@@ -754,18 +825,23 @@ pub fn press(v: &mut Vim, text: &str, sel: (usize, usize), key: Key) -> Out {
     out(t, q, q, act)
 }
 
-fn repeat(v: &mut Vim, mut t: String, mut p: usize) -> Out {
-    let (keys, typed) = v.change.clone();
-    for k in &keys {
-        let o = press(v, &t, (p, p), *k);
-        (t, p) = (o.text, o.focus);
+fn play(v: &mut Vim, mut t: String, p: usize, keys: &[Key]) -> Out {
+    let (mut a, mut f) = (p, p);
+    if v.depth < 10 {
+        v.depth += 1;
+        for k in keys {
+            if let (Mode::Insert, Key::Ch(c)) = (v.mode, *k) {
+                t.insert(f, c);
+                f += c.len_utf8();
+                a = f;
+                continue;
+            }
+            let o = press(v, &t, (a, f), *k);
+            (t, a, f) = (o.text, o.anchor, o.focus);
+        }
+        v.depth -= 1;
     }
-    if v.mode == Mode::Insert {
-        t.insert_str(p, &typed);
-        p = insert_key(v, &t, p + typed.len());
-    }
-    v.change = (keys, typed);
-    Out { text: t, anchor: p, focus: p, act: None }
+    Out { text: t, anchor: a, focus: f, act: None }
 }
 
 #[cfg(test)]
@@ -804,6 +880,24 @@ mod tests {
         for (from, keys, want) in cases {
             assert_eq!(run(from, keys), *want, "{from:?} {keys:?}");
         }
+    }
+
+    #[test]
+    fn registers_marks_macros_and_pages() {
+        each(&[
+            ("|one two", "\"ayw\"byy$\"ap", "one twoone| "),
+            ("|ab\ncd", "majl`a", "|ab\ncd"),
+            ("x|y\nz", "mbG`bx", "|x\nz"),
+            ("|a\nb\nc", "qaIx\u{1b}jq@a@@", "xa\nxb\n|xc"),
+            ("|abcdef", "qqxq3@q", "|ef"),
+            ("|ab", "qaq@a", "|ab"),
+            ("|ab", "qa@aq@a", "|ab"),
+        ]);
+        let text = "n\n".repeat(30);
+        let mut v = Vim::default();
+        let down = press(&mut v, &text, (0, 0), Key::Page(true));
+        assert_eq!(down.focus, 24);
+        assert_eq!(press(&mut v, &text, (24, 24), Key::Page(false)).focus, 0);
     }
 
     #[test]

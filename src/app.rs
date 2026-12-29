@@ -353,6 +353,14 @@ pub struct App {
 
 pub const PALETTE: &str = "palette-spot";
 
+fn control(c: char) -> vim::Key {
+    match c {
+        'd' => vim::Key::Page(true),
+        'u' => vim::Key::Page(false),
+        _ => vim::Key::Redo,
+    }
+}
+
 pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("find", "Find or create a note", "find", "ctrl+o"),
     ("commands", "Show all actions", "commands", "ctrl+p"),
@@ -1773,8 +1781,8 @@ impl App {
         let keys: Vec<vim::Key> = match &ev.key {
             Key::Escape if self.sug.is_none() => vec![vim::Key::Esc],
             _ if insert => return false,
-            Key::Command('r') => vec![vim::Key::Redo],
-            Key::Text(s) if ev.mods.ctrl && s.eq_ignore_ascii_case("r") => vec![vim::Key::Redo],
+            Key::Command(c) if matches!(c, 'r' | 'd' | 'u') => vec![control(*c)],
+            Key::Text(s) if ev.mods.ctrl && matches!(s.to_lowercase().as_str(), "r" | "d" | "u") => s.to_lowercase().chars().map(control).collect(),
             Key::Text(s) if !chord => s.chars().map(vim::Key::Ch).collect(),
             Key::Enter if !chord => vec![vim::Key::Enter],
             Key::Backspace if !chord => vec![vim::Key::Back],
