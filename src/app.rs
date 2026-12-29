@@ -1266,6 +1266,20 @@ impl App {
         self.store();
     }
 
+    pub fn link_note(&self, from: &str, id: &str) -> Option<String> {
+        let (k, v) = id.split_once(':').filter(|l| matches!(l.0, "n" | "m"))?;
+        let target = v.split_once('#').map_or(v, |x| x.0);
+        let target = if k == "m" { note::unesc(target) } else { target.trim().to_string() };
+        match self.ix.find(from, &target, k == "m") {
+            Some(Hit::Note(i)) => Some(self.ix.notes[i as usize].path.to_string()),
+            _ => None,
+        }
+    }
+
+    pub fn hovered_note(&self) -> Option<String> {
+        self.hover.as_ref().and_then(|h| self.link_note(&h.from, &h.id))
+    }
+
     pub fn follow(&mut self, from: &str, id: &str, new: bool, tx: &mut Tx) {
         self.hover = None;
         let (k, v) = id.split_once(':').unwrap_or(("", id));
@@ -2495,6 +2509,7 @@ impl App {
             "theme-menu" | "theme-use" | "theme-save" | "theme-import" | "theme-export" => crate::skin::act(self, id, arg, tx),
             "open" => self.open(View::Note(arg.into()), false, tx),
             "open-tab" => self.open(View::Note(arg.into()), true, tx),
+            "at-side" => self.peek(arg, tx),
             "open-file" => {
                 if let Some(r) = &self.root {
                     let _ = tx.open_path(r.join(arg));

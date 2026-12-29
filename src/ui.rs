@@ -163,6 +163,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
     vec![
         i("open-tab", tr("Open in new tab"), "open-tab"),
         i("beside", tr("Open beside"), "split"),
+        i("sidebar", tr("Open at the side"), "at-side"),
         i("star", tr("Star or unstar"), "star"),
         i("swap-icon", tr("Change icon"), "icon"),
         i("image", tr("Cover picture"), "cover"),
@@ -719,6 +720,10 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             for (ic, l, h) in [("h2", tr("Heading"), "## "), ("tasks", tr("Task"), "- [ ] "), ("bullets", tr("List"), "- "), ("quote", tr("Quote"), "> "), ("text", tr("Plain text"), "")] {
                 items.push(mi(ic, &trf("Turn into {}", &[&l.to_lowercase()]), format!("turn:{h}")));
             }
+            if let Some(n) = s.hovered_note() {
+                items.insert(0, mi("sidebar", tr("Open at the side"), format!("at-side:{n}")));
+                s.hover = None;
+            }
             s.menu = Some(Menu { key: None, at: [p.x, p.y, 1.0, 1.0], items, sel: 0 });
         })
 }
@@ -728,16 +733,8 @@ fn press(s: &mut App, p: &str, ev: &rune::InputPress, tx: &mut Tx) -> bool {
     let Some(g) = ev.glyph_offset() else { return false };
     d.placed = true;
     if ev.mods().ctrl && ev.mods().shift {
-        let link = d.sheet.paint.links.iter().find(|l| l.0.contains(&g)).and_then(|l| l.1.split_once(':')).filter(|l| matches!(l.0, "n" | "m"));
-        let note = link.and_then(|(k, v)| {
-            let target = v.split_once('#').map_or(v, |x| x.0);
-            let target = if k == "m" { crate::note::unesc(target) } else { target.trim().to_string() };
-            match s.ix.find(p, &target, k == "m") {
-                Some(crate::note::Hit::Note(i)) => Some(s.ix.notes[i as usize].path.clone()),
-                _ => None,
-            }
-        });
-        let Some(note) = note else { return false };
+        let link = d.sheet.paint.links.iter().find(|l| l.0.contains(&g)).map(|l| l.1.clone());
+        let Some(note) = link.and_then(|id| s.link_note(p, &id)) else { return false };
         s.peek(&note, tx);
         return true;
     }

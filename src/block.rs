@@ -1,12 +1,12 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Align, Cursor, El, Image, Link, Span, SurfaceFit, TextStyle, Tx, col, el, memo, rich, row, spacer, text, text_input};
+use rune::{Align, Cursor, El, Image, Link, Mods, Span, SurfaceFit, TextStyle, Tx, col, el, memo, rich, row, spacer, text, text_input};
 use rune_kit::Kit;
 use rune_kit::syntax::{Highlighter, SyntaxTheme};
 
 use crate::lang::{tr, trf};
-use crate::app::{App, Ask, Cell, Mode, View};
+use crate::app::{App, Ask, Cell, Menu, Mode, View, mi};
 use crate::editor::{self, Paint};
 use crate::html::unquote;
 use crate::md::{self, Block, Kind, R};
@@ -85,6 +85,16 @@ pub fn painted(a: &App, t: &str, mut p: Paint, st: TextStyle, src: &Src) -> El {
             s.follow(&f, id, new, tx);
         });
         e = e.on_link_hover(move |s: &mut App, id: Option<&str>, r: Option<[f32; 4]>, tx: &mut Tx| s.point(&g, id, r, tx));
+        if a.hover.as_ref().is_some_and(|h| h.from == src.path) && let Some(n) = a.hovered_note() {
+            let side = n.clone();
+            e = e
+                .on_press_with(Mods { ctrl: true, shift: true, ..Mods::NONE }, move |s: &mut App, tx: &mut Tx| s.peek(&side, tx))
+                .on_secondary_press(move |s: &mut App, at, _| {
+                    s.hover = None;
+                    let items = vec![mi("open-tab", tr("Open in new tab"), format!("open-tab:{n}")), mi("sidebar", tr("Open at the side"), format!("at-side:{n}"))];
+                    s.menu = Some(Menu { key: None, at: [at.x, at.y, 1.0, 1.0], items, sel: 0 });
+                });
+        }
     }
     if t.chars().any(|c| matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfefc)) { e.dir_by_paragraph() } else { e }
 }
