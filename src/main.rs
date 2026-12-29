@@ -72,6 +72,7 @@ fn setup(a: &mut App, w: Waker) {
         a.send(vault::Cmd::Open(p));
     }
     a.api_sync();
+    a.add_fonts(None);
 }
 
 fn poll(a: &mut App, now: f64, tx: &mut Tx) -> bool {

@@ -1299,6 +1299,7 @@ fn settings(a: &App) -> El {
         .child(setting(a, "Headings", "", font(1, &s.head_font)))
         .child(setting(a, "Notes", "", font(2, &s.note_font)))
         .child(setting(a, "Code", "", font(3, &s.code_font)))
+        .child(setting(a, "Your own font", "A .ttf or .otf file", button(a, "add-font", "Add a font file", false).on_press(|s: &mut App, tx: &mut Tx| s.act("add-font", tx))))
         .child(setting(a, "Text size", "", step("size", format!("{}", s.size), |s, d| s.set.size = (s.set.size + d).clamp(12.0, 28.0))))
         .child(setting(a, "Line height", "", step("lead", format!("{:.2}", s.leading), |s, d| s.set.leading = (s.set.leading + d * 0.05).clamp(1.2, 2.2))))
         .child(setting(a, "Note width", "", step("width", format!("{}", s.width), |s, d| s.set.width = (s.set.width + d * 40.0).clamp(480.0, 1200.0))))
@@ -1668,13 +1669,15 @@ fn ask(a: &App, w: f32, h: f32) -> El {
         Ask::Text { title: t, label, edit, act } if act.starts_with("font:") => {
             let i: usize = act[5..].parse().unwrap_or(0);
             let mut l = col().w_full();
+            let pick = |name: &str, shown: String, st: rune::TextStyle| {
+                let n = name.to_string();
+                row().key(format!("f:{name}")).role("option").label(shown.clone()).w_full().h(44.0).px(12.0).radius(10.0).center_y().hover_fill(th.sel).cursor(Cursor::Pointer).child(text(shown).font(st).color(th.text).truncate()).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, &n, tx))
+            };
             if i == 1 || i == 2 {
-                l = l.child(menu_row(a, "f:".into(), el(), "Same as interface", "", false).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, "", tx)));
+                l = l.child(pick("", "Same as interface".into(), UI));
             }
             for f in a.font_list.iter().filter(|f| crate::find::has(f, &edit.text)).take(80) {
-                let n = f.clone();
-                let fam = rune::tok::Family::intern(f);
-                l = l.child(row().key(format!("f:{f}")).role("option").label(f.clone()).w_full().h(44.0).px(12.0).radius(10.0).center_y().hover_fill(th.sel).cursor(Cursor::Pointer).child(text(f.replace(" VF", "")).font(ts(17.0, 24.0, 400.0).family(fam)).color(th.text).truncate()).on_press(move |s: &mut App, tx: &mut Tx| s.pick_font(i, &n, tx)));
+                l = l.child(pick(f, f.replace(" VF", ""), ts(17.0, 24.0, 400.0).family(rune::tok::Family::intern(f))));
             }
             overlay(a, w, h, 460.0, top, pad(col()).child(title(t)).child(input(edit, label)).child(el().key("fontlist").w_full().h(360.0).scroll(ScrollSpec::default()).child(l)), close)
         }

@@ -295,6 +295,7 @@ pub struct App {
     pub drawer: bool,
     pub resize: Option<(u64, f32, f32)>,
     pub face: std::cell::Cell<Face>,
+    pub added_fonts: Vec<String>,
     pub cover_width: Rc<std::cell::Cell<f32>>,
     pub narrow: std::cell::Cell<bool>,
     pub tall: std::cell::Cell<f32>,
@@ -419,6 +420,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("app-link", "Copy link for other apps", "copy-link", ""),
     ("clip", "Clip a web page", "globe", ""),
     ("plugins", "Run a plugin", "commands", ""),
+    ("add-font", "Add a font file", "fontfile", ""),
     ("import-file", "Import notes from a file", "note", ""),
     ("import-folder", "Import notes from a folder", "note", ""),
     ("reveal", "Show in file manager", "reveal", ""),
@@ -525,6 +527,7 @@ impl App {
             drawer: false,
             resize: None,
             face: Default::default(),
+            added_fonts: Vec::new(),
             cover_width: Rc::new(std::cell::Cell::new(700.0)),
             narrow: Default::default(),
             tall: Default::default(),
@@ -2288,6 +2291,11 @@ impl App {
             "plugin-run" => self.run_plugin(arg),
             "plugin-folder" => self.plugin_folder(tx),
             "plugin-allow" => self.allow_plugin(),
+            "add-font" => tx.open_file(FileDialogOptions { title: "Choose a font file".into(), filters: vec![("Fonts".to_string(), ["ttf", "otf", "ttc"].map(String::from).to_vec())], ..Default::default() }, |s: &mut App, r, _| {
+                if let Ok(Some(p)) = r {
+                    s.add_fonts(Some(p));
+                }
+            }),
             "import-file" => tx.open_file(FileDialogOptions { title: "Choose an export to import".into(), ..Default::default() }, |s: &mut App, r, tx| {
                 if let Ok(Some(p)) = r {
                     s.import(p, tx);
@@ -3097,11 +3105,40 @@ impl App {
     pub fn load_fonts(&mut self) {
         if self.font_list.is_empty() {
             let out = std::process::Command::new("fc-list").args([":", "family"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-            let mut v: Vec<String> = out.lines().filter_map(|l| l.split(',').next()).map(|s| s.replace('\\', "")).chain(BUILT_IN.map(String::from)).filter(|s| !s.is_empty() && !s.starts_with('.') && !s.starts_with("Noto Sans ") && s != "Mike Glyphs").collect();
+            let mut v: Vec<String> = out.lines().filter_map(|l| l.split(',').next()).map(|s| s.replace('\\', "")).chain(BUILT_IN.map(String::from)).chain(self.added_fonts.iter().cloned()).filter(|s| !s.is_empty() && !s.starts_with('.') && !s.starts_with("Noto Sans ") && s != "Mike Glyphs").collect();
             v.sort_by_key(|s| s.to_lowercase());
             v.dedup();
             self.font_list = v;
         }
+    }
+
+    pub fn add_fonts(&mut self, pick: Option<PathBuf>) {
+        let Some(me) = self.me.clone() else { return };
+        std::thread::spawn(move || {
+            let dir = vault::data_dir().join("fonts");
+            let files = match &pick {
+                Some(f) => vec![f.clone()],
+                None => std::fs::read_dir(&dir).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default(),
+            };
+            let read: Vec<(PathBuf, std::io::Result<Vec<u8>>)> = files.into_iter().map(|f| (f.clone(), std::fs::read(&f))).collect();
+            me.update(move |s, tx| {
+                for (f, bytes) in read {
+                    let names = bytes.as_ref().map(|b| tx.add_font(b.clone())).unwrap_or_default();
+                    if pick.is_some() {
+                        match (names.first(), bytes) {
+                            (Some(n), Ok(b)) => {
+                                s.say(format!("Added {n}"), tx);
+                                let to = dir.join(f.file_name().unwrap_or_default());
+                                std::thread::spawn(move || std::fs::create_dir_all(to.parent().unwrap_or(&to)).and_then(|_| std::fs::write(&to, b)));
+                            }
+                            _ => s.say("That file is not a font", tx),
+                        }
+                    }
+                    s.added_fonts.extend(names);
+                }
+                s.font_list.clear();
+            });
+        });
     }
 
     pub fn pick_font(&mut self, i: usize, name: &str, tx: &mut Tx) {
