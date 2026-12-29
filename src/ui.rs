@@ -165,6 +165,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("star", "Star or unstar", "star"),
         i("swap-icon", "Change icon", "icon"),
         i("image", "Cover picture", "cover"),
+        i("toc", "Outline", "outline"),
         i("text", "Font, width and size", "face"),
         i("rename", "Rename", "rename"),
         i("moveto", "Move to folder", "move"),
@@ -806,7 +807,7 @@ fn outline(a: &App, p: &str) -> El {
     if open {
         c = c.fill(th.float).border(1.0, th.strong).w(250.0).max_h(420.0).scroll(ScrollSpec::default());
     } else {
-        c = c.gap(9.0);
+        c = c.gap(9.0).role("button").label("Outline").cursor(Cursor::Pointer).on_press(|s: &mut App| s.panel = Some("outline"));
     }
     for (n, at, t) in hs.iter().take(80) {
         if open {

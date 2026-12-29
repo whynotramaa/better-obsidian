@@ -396,6 +396,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
     ("cover", "Cover picture", "image", ""),
+    ("outline", "Outline", "toc", ""),
     ("face", "Font, width and size of this note", "text", ""),
     ("lock", "Lock or unlock editing", "lock", ""),
     ("encrypt", "Lock note with a password", "lock", ""),
@@ -2323,6 +2324,7 @@ impl App {
                     self.changed(&p, tx);
                 }
             }
+            "outline" => self.panel = Some("outline"),
             "cover" => crate::cover::choose(self, &me),
             "face" => self.ask = Some(Ask::Face { path: me.into() }),
             "cover-pick" => crate::cover::pick(me, tx),
