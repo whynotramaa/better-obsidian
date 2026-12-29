@@ -2038,6 +2038,10 @@ impl App {
         let raw = d.sheet.blocks.iter().any(|b| b.kind == Kind::Code && b.at.start < d.edit.focus && d.edit.focus <= b.at.end);
         let done = match &ev.key {
             Key::Enter if plain && !ev.mods.shift && !raw && d.mode == Mode::Write => editor::enter(&mut d.edit),
+            Key::Up | Key::Down if ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift && d.mode != Mode::Read => {
+                editor::move_block(&mut d.edit, ev.key == Key::Up);
+                true
+            }
             Key::Tab if plain && ev.mods.shift => editor::outdent(&mut d.edit),
             Key::Tab if plain => {
                 if !editor::indent(&mut d.edit) {
