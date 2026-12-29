@@ -1,50 +1,143 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
+use serde_json::{Value, json};
+
+use crate::api;
 use crate::bits::{self, Desk};
 use crate::note::{Hit, Index};
 use crate::vault::{self, Cmd, Event};
 
 const HELP: &str = "Mike keeps notes as plain Markdown files.
 
-mike [FOLDER]                       Open the app
-mike export NOTE FILE [FOLDER]      Save a note as .pdf, .docx or .html
-mike help                           Show this text
+mike [FOLDER]                 Open the app
+mike list [FOLDER]            List notes, or those in one folder
+mike search WORDS             Find notes by the words in them
+mike read NOTE                Print a note
+mike tasks                    List the tasks that are not done
+mike new NAME [TEXT]          Make a note
+mike append NOTE TEXT         Add text to the end of a note
+mike write NOTE TEXT          Replace the text of a note
+mike export NOTE FILE         Save a note as .pdf, .docx or .html
+mike help                     Show this text
 
-FOLDER is your vault. Without it, Mike uses the folder you are in.";
+--vault FOLDER sets the vault. Without it, Mike uses the folder you are in.
+TEXT can be - to read it from the input.";
 
-fn index(root: PathBuf) -> Result<Arc<Index>, String> {
-    let (tx, rx) = channel();
-    let cmd = vault::start(Arc::new(move |e| drop(tx.send(e))));
-    cmd.send(Cmd::Open(root)).map_err(|e| e.to_string())?;
-    loop {
-        match rx.recv().map_err(|e| e.to_string())? {
-            Event::Index(ix) => return Ok(ix),
-            Event::Toast(e) => return Err(e),
-            _ => {}
+pub struct Store {
+    pub ix: Arc<Index>,
+    root: PathBuf,
+    cmd: Sender<Cmd>,
+    rx: Receiver<Event>,
+}
+
+impl Store {
+    pub fn open(root: PathBuf) -> Result<Self, String> {
+        let (tx, rx) = channel();
+        let cmd = vault::start(Arc::new(move |e| drop(tx.send(e))));
+        cmd.send(Cmd::Open(root.clone())).map_err(|e| e.to_string())?;
+        loop {
+            match rx.recv().map_err(|e| e.to_string())? {
+                Event::Index(ix) => return Ok(Store { ix, root, cmd, rx }),
+                Event::Toast(e) => return Err(e),
+                _ => {}
+            }
         }
+    }
+
+    fn refresh(&mut self) -> Result<Option<String>, String> {
+        let (done, wait) = channel();
+        self.cmd.send(Cmd::Flush(done)).map_err(|e| e.to_string())?;
+        wait.recv().map_err(|e| e.to_string())?;
+        let mut made = None;
+        while let Ok(e) = self.rx.try_recv() {
+            match e {
+                Event::Index(ix) => self.ix = ix,
+                Event::Created(p) => made = Some(p),
+                Event::Toast(why) | Event::Failed { why, .. } => return Err(why),
+                _ => {}
+            }
+        }
+        Ok(made)
+    }
+
+    pub fn run(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        self.refresh()?;
+        let (mut value, write) = api::call(&self.ix, op, args)?;
+        let Some(w) = write else { return Ok(value) };
+        let cmd = match self.ix.get(&w.path).filter(|_| !w.new) {
+            Some(n) => Cmd::Save { path: n.path.clone(), text: w.text, base: n.text.clone() },
+            None => Cmd::Create { path: w.path, text: w.text, open: true },
+        };
+        self.cmd.send(cmd).map_err(|e| e.to_string())?;
+        if let Some(p) = self.refresh()? {
+            value["path"] = p.into();
+        }
+        Ok(value)
+    }
+
+    fn export(&self, note: &str, file: &str) -> Result<(), String> {
+        let Some(Hit::Note(i)) = self.ix.find("", note, false) else { return Err(format!("There is no note called \"{note}\".")) };
+        let n = self.ix.notes[i as usize].clone();
+        let kind = Path::new(file).extension().and_then(|x| x.to_str()).unwrap_or("");
+        let desk = Desk { ix: self.ix.clone(), root: self.root.clone(), web: false, style: bits::paper_style() };
+        std::fs::write(file, desk.export(kind, &n.path, &n.title, "", &n.text)?).map_err(|e| e.to_string())
     }
 }
 
-fn export(note: &str, file: &str, root: PathBuf) -> Result<(), String> {
-    let ix = index(root.clone())?;
-    let Some(Hit::Note(i)) = ix.find("", note, false) else { return Err(format!("There is no note called \"{note}\".")) };
-    let n = ix.notes[i as usize].clone();
-    let kind = Path::new(file).extension().and_then(|x| x.to_str()).unwrap_or("");
-    let desk = Desk { ix, root, web: false, style: bits::paper_style() };
-    std::fs::write(file, desk.export(kind, &n.path, &n.title, "", &n.text)?).map_err(|e| e.to_string())
+fn shown(v: &Value) -> String {
+    let s = |k: &str| v[k].as_str().unwrap_or("");
+    match v {
+        Value::Array(l) => l.iter().map(shown).collect::<Vec<_>>().join("\n"),
+        Value::String(t) => t.clone(),
+        _ if v.get("due").is_some() => format!("{}: {} {}", s("path"), s("text"), s("due")).trim_end().to_string(),
+        _ if v.get("line").is_some() => format!("{}: {}", s("path"), s("line")),
+        _ if v.get("text").is_some() => s("text").trim_end_matches('\n').to_string(),
+        _ => s("path").to_string(),
+    }
+}
+
+fn input(t: &str) -> Result<String, String> {
+    if t != "-" {
+        return Ok(t.to_string());
+    }
+    std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())
+}
+
+fn command(name: &str, rest: &[String], root: PathBuf) -> Result<(), String> {
+    if name == "export" {
+        let [note, file] = rest else { return Err("Say which note and which file, such as: mike export \"Trip\" trip.pdf".into()) };
+        return Store::open(root)?.export(note, file);
+    }
+    let Some(op) = api::OPS.iter().find(|o| o.name == name) else { return Err(format!("There is nothing called \"{name}\".")) };
+    let mut args = json!({});
+    for ((key, _), value) in op.args.iter().zip(rest) {
+        args[*key] = input(value)?.into();
+    }
+    let out = shown(&Store::open(root)?.run(name, &args)?);
+    if !out.is_empty() {
+        println!("{out}");
+    }
+    Ok(())
+}
+
+pub fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == name).filter(|i| i + 1 < args.len())?;
+    args.remove(i);
+    Some(args.remove(i))
 }
 
 pub fn run(args: &[String]) -> Option<i32> {
-    let here = |i: usize| args.get(i).map_or_else(|| ".".into(), PathBuf::from);
-    let done = match args.first()?.as_str() {
+    let mut args = args.to_vec();
+    let root = flag(&mut args, "--vault").map_or_else(|| ".".into(), PathBuf::from);
+    let (name, rest) = args.split_first()?;
+    let done = match name.as_str() {
         "help" | "--help" | "-h" => {
             println!("{HELP}");
             Ok(())
         }
-        "export" if args.len() >= 3 => export(&args[1], &args[2], here(3)),
-        "export" => Err("Say which note and which file, such as: mike export \"Trip\" trip.pdf".into()),
+        n if n == "export" || api::OPS.iter().any(|o| o.name == n) => command(n, rest, root),
         _ => return None,
     };
     Some(done.map_or_else(
