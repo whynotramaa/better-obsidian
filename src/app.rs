@@ -713,6 +713,13 @@ impl App {
         }
     }
 
+    pub fn picked(&mut self, r: rune::FileDialogResult, tx: &mut Tx) -> Option<PathBuf> {
+        r.unwrap_or_else(|_| {
+            self.say(tr("This desktop has no file picker (XDG portal)"), tx);
+            None
+        })
+    }
+
     pub fn say(&mut self, s: impl Into<String>, tx: &mut Tx) {
         self.say_with(s, "", tx);
     }
@@ -1698,7 +1705,7 @@ impl App {
 
     fn pick_file(&mut self, tx: &mut Tx) {
         tx.open_file(FileDialogOptions { title: tr("Choose a file").into(), ..Default::default() }, |s: &mut App, r, tx| {
-            if let Ok(Some(f)) = r {
+            if let Some(f) = s.picked(r, tx) {
                 s.add_files(&[f], tx);
             }
         });
@@ -2429,12 +2436,12 @@ impl App {
             "plugin-folder" => self.plugin_folder(tx),
             "plugin-allow" => self.allow_plugin(),
             "import-file" => tx.open_file(FileDialogOptions { title: tr("Choose an export to import").into(), ..Default::default() }, |s: &mut App, r, tx| {
-                if let Ok(Some(p)) = r {
+                if let Some(p) = s.picked(r, tx) {
                     s.import(p, tx);
                 }
             }),
             "import-folder" => tx.open_folder(FileDialogOptions { title: tr("Choose a folder to import").into(), ..Default::default() }, |s: &mut App, r, tx| {
-                if let Ok(Some(p)) = r {
+                if let Some(p) = s.picked(r, tx) {
                     s.import(p, tx);
                 }
             }),
@@ -2526,8 +2533,8 @@ impl App {
                     let _ = tx.open_path(r.join(arg));
                 }
             }
-            "vault" => tx.open_folder(FileDialogOptions { title: tr("Open a folder of notes").into(), ..Default::default() }, |s: &mut App, r, _| {
-                if let Ok(Some(p)) = r {
+            "vault" => tx.open_folder(FileDialogOptions { title: tr("Open a folder of notes").into(), ..Default::default() }, |s: &mut App, r, tx| {
+                if let Some(p) = s.picked(r, tx) {
                     s.open_vault(p);
                 }
             }),
@@ -2995,7 +3002,7 @@ impl App {
     pub fn upload_icon(&mut self, p: String, tx: &mut Tx) {
         let filters = vec![(tr("Pictures").to_string(), PICS.iter().map(|x| x.to_string()).collect())];
         tx.open_file(FileDialogOptions { title: tr("Choose a picture").into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
-            let Ok(Some(f)) = r else { return };
+            let Some(f) = s.picked(r, tx) else { return };
             let Some(to) = s.take_picture(&f, tx) else { return };
             s.ask = None;
             s.set_icon(&p, Some(&to), tx);
@@ -3267,7 +3274,7 @@ impl App {
     pub fn save_svg(&mut self, src: &str, tx: &mut Tx) {
         let Some(s) = crate::block::svg(self, src) else { return self.say(tr("This diagram cannot be saved"), tx) };
         tx.save_file(FileDialogOptions { title: tr("Save diagram").into(), ..Default::default() }, move |a: &mut App, r, tx| {
-            if let Ok(Some(p)) = r {
+            if let Some(p) = a.picked(r, tx) {
                 let p = if p.extension().is_none() { p.with_extension("svg") } else { p };
                 match std::fs::write(&p, s) {
                     Ok(_) => a.say(tr("Diagram saved"), tx),

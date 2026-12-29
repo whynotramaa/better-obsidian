@@ -419,8 +419,8 @@ impl App {
 }
 
 fn pick_folder(tx: &mut Tx) {
-    tx.open_folder(FileDialogOptions { title: tr("Choose the shared folder").into(), ..Default::default() }, |a: &mut App, r, _| {
-        if let Ok(Some(p)) = r {
+    tx.open_folder(FileDialogOptions { title: tr("Choose the shared folder").into(), ..Default::default() }, |a: &mut App, r, tx| {
+        if let Some(p) = a.picked(r, tx) {
             a.sync_set(|c| *c = Config { mode: Mode::Folder, folder: p });
             a.sync_now();
         }

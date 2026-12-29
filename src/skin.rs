@@ -237,7 +237,7 @@ pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
         }
         "theme-save" => a.save_theme(arg, tx),
         "theme-import" => tx.open_file(FileDialogOptions { title: tr("Choose a theme file").into(), ..Default::default() }, |a: &mut App, r, tx| {
-            let Ok(Some(p)) = r else { return };
+            let Some(p) = a.picked(r, tx) else { return };
             let name = safe_name(p.file_stem().and_then(|n| n.to_str()).unwrap_or(""));
             let read = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Skin>(&b).ok()).filter(|s| *s != Skin::default());
             match read {
@@ -251,7 +251,7 @@ pub fn act(a: &mut App, id: &str, arg: &str, tx: &mut Tx) {
         "theme-export" => {
             let name = a.set.theme.clone();
             tx.save_file(FileDialogOptions { title: tr("Share theme").into(), ..Default::default() }, move |a: &mut App, r, tx| {
-                let Ok(Some(p)) = r else { return };
+                let Some(p) = a.picked(r, tx) else { return };
                 let p = if p.extension().is_none() { p.with_extension("json") } else { p };
                 match std::fs::copy(file(&name), p) {
                     Ok(_) => a.say(tr("Theme copied"), tx),

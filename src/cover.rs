@@ -64,7 +64,7 @@ pub fn shift(a: &mut App, path: &str, by: f32, tx: &mut Tx) {
 pub fn pick(path: String, tx: &mut Tx) {
     let filters = vec![(tr("Pictures").to_string(), PICS.iter().map(|x| x.to_string()).collect())];
     tx.open_file(FileDialogOptions { title: tr("Choose a picture").into(), filters, ..Default::default() }, move |s: &mut App, r, tx| {
-        let Ok(Some(f)) = r else { return };
+        let Some(f) = s.picked(r, tx) else { return };
         if let Some(to) = s.take_picture(&f, tx) {
             set(s, &path, Some(&to), tx);
         }

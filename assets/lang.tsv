@@ -698,6 +698,7 @@ Could not sync. {}	No se pudo sincronizar. {}	Impossible de synchroniser. {}	Syn
 Synced at {}. {} received	Sincronizado a las {}. {} recibidos	Synchronisé à {}. {} reçus	Synchronisiert um {}. {} empfangen	{} पर सिंक हुआ। {} प्राप्त
 , {} sent	, {} enviados	, {} envoyés	, {} gesendet	, {} भेजे गए
 Could not send. {}	No se pudo enviar. {}	Envoi impossible. {}	Senden fehlgeschlagen. {}	भेजा नहीं जा सका। {}
+This desktop has no file picker (XDG portal)	Este escritorio no tiene selector de archivos (portal XDG)	Ce bureau n’a pas de sélecteur de fichiers (portail XDG)	Dieser Desktop hat keine Dateiauswahl (XDG-Portal)	इस डेस्कटॉप पर फ़ाइल चुनने वाला नहीं है (XDG पोर्टल)
 Choose the shared folder	Elegir la carpeta compartida	Choisir le dossier partagé	Geteilten Ordner wählen	साझा फ़ोल्डर चुनें
 No folder chosen	Ninguna carpeta elegida	Aucun dossier choisi	Kein Ordner gewählt	कोई फ़ोल्डर नहीं चुना
 Uses the repository already set up in this vault. It is never force pushed.	Usa el repositorio que ya está configurado en este almacén. Nunca se hace un push forzado.	Utilise le dépôt déjà configuré dans ce coffre. Aucun envoi forcé n’est jamais fait.	Nutzt das in diesem Tresor eingerichtete Repository. Es wird nie erzwungen gepusht.	इस वॉल्ट में पहले से सेट रिपॉज़िटरी उपयोग होती है। कभी फ़ोर्स पुश नहीं होता।

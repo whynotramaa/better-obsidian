@@ -381,8 +381,8 @@ pub fn export(s: &mut App, p: &str, kind: &'static str, tx: &mut Tx) {
         "docx" => tr("Save as a Word document"),
         _ => tr("Save as a web page"),
     };
-    tx.save_file(FileDialogOptions { title: title.into(), file_name: Some(format!("{}.{kind}", stem(&p))), ..Default::default() }, move |_: &mut App, r, _| {
-        let Ok(Some(f)) = r else { return };
+    tx.save_file(FileDialogOptions { title: title.into(), file_name: Some(format!("{}.{kind}", stem(&p))), ..Default::default() }, move |a: &mut App, r, tx| {
+        let Some(f) = a.picked(r, tx) else { return };
         let f = if f.extension().is_none() { f.with_extension(kind) } else { f };
         std::thread::spawn(move || {
             let done = desk.export(kind, &p, &name, &font, &t).and_then(|b| std::fs::write(&f, b).map_err(|e| e.to_string()));
