@@ -16,6 +16,7 @@ mod grid;
 mod html;
 mod icons;
 mod lock;
+mod mcp;
 mod md;
 mod merge;
 mod more;

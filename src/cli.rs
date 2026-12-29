@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::api;
 use crate::bits::{self, Desk};
+use crate::mcp;
 use crate::note::{Hit, Index};
 use crate::vault::{self, Cmd, Event};
 
@@ -20,6 +21,7 @@ mike new NAME [TEXT]          Make a note
 mike append NOTE TEXT         Add text to the end of a note
 mike write NOTE TEXT          Replace the text of a note
 mike export NOTE FILE         Save a note as .pdf, .docx or .html
+mike mcp [--write]            Let AI tools read the vault over MCP, and change it with --write
 mike help                     Show this text
 
 --vault FOLDER sets the vault. Without it, Mike uses the folder you are in.
@@ -131,12 +133,14 @@ pub fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
 pub fn run(args: &[String]) -> Option<i32> {
     let mut args = args.to_vec();
     let root = flag(&mut args, "--vault").map_or_else(|| ".".into(), PathBuf::from);
+    let writes = args.iter().position(|a| a == "--write").map(|i| args.remove(i)).is_some();
     let (name, rest) = args.split_first()?;
     let done = match name.as_str() {
         "help" | "--help" | "-h" => {
             println!("{HELP}");
             Ok(())
         }
+        "mcp" => Store::open(root).and_then(|mut s| mcp::serve(writes, |op, args| s.run(op, args))),
         n if n == "export" || api::OPS.iter().any(|o| o.name == n) => command(n, rest, root),
         _ => return None,
     };

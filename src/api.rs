@@ -7,17 +7,19 @@ use crate::note::{Hit, Index, Note, join};
 
 pub struct Op {
     pub name: &'static str,
+    pub about: &'static str,
     pub args: &'static [(&'static str, &'static str)],
+    pub writes: bool,
 }
 
 pub const OPS: [Op; 7] = [
-    Op { name: "list", args: &[("folder", "Folder to list")] },
-    Op { name: "search", args: &[("query", "Words, tag:, path: or [property:value]")] },
-    Op { name: "read", args: &[("note", "Name or path of the note")] },
-    Op { name: "tasks", args: &[] },
-    Op { name: "new", args: &[("name", "Name, with folders if wanted"), ("text", "Markdown")] },
-    Op { name: "write", args: &[("note", "Name or path of the note"), ("text", "Markdown")] },
-    Op { name: "append", args: &[("note", "Name or path of the note"), ("text", "Markdown")] },
+    Op { name: "list", about: "List the notes, optionally inside one folder", args: &[("folder", "Folder to list")], writes: false },
+    Op { name: "search", about: "Find notes by the words in them", args: &[("query", "Words, tag:, path: or [property:value]")], writes: false },
+    Op { name: "read", about: "Read one note", args: &[("note", "Name or path of the note")], writes: false },
+    Op { name: "tasks", about: "List the tasks that are not done", args: &[], writes: false },
+    Op { name: "new", about: "Make a note", args: &[("name", "Name, with folders if wanted"), ("text", "Markdown")], writes: true },
+    Op { name: "write", about: "Replace the text of a note", args: &[("note", "Name or path of the note"), ("text", "Markdown")], writes: true },
+    Op { name: "append", about: "Add text to the end of a note", args: &[("note", "Name or path of the note"), ("text", "Markdown")], writes: true },
 ];
 
 pub struct Write {
