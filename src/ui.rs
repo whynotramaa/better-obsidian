@@ -43,7 +43,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if side && narrow {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
-    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a));
+    body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a)).child(crate::media::bar(a, w, h));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
     }

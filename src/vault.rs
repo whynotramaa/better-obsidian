@@ -690,7 +690,10 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     if let Some(d) = full.parent() {
                         fs::create_dir_all(d)?;
                     }
-                    write_new(&full, &fs::read(from)?)?;
+                    write_new(&full, &fs::read(&from)?)?;
+                    if from.starts_with(data_dir()) {
+                        fs::remove_file(from)?;
+                    }
                     v.touched(vec![full]);
                     v.reindex();
                 }

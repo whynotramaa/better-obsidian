@@ -17,6 +17,7 @@ mod html;
 mod icons;
 mod lock;
 mod md;
+mod media;
 mod merge;
 mod more;
 mod note;
@@ -55,6 +56,7 @@ const FONTS: &[&[u8]] = &[
 
 fn setup(a: &mut App, w: Waker) {
     a.me = HANDLE.get().cloned();
+    a.media.waker = Some(w.clone());
     a.images = Some(ImageCache::new(w));
     if let Some(h) = a.me.clone() {
         remind::listen(h);
@@ -68,7 +70,7 @@ fn setup(a: &mut App, w: Waker) {
 }
 
 fn poll(a: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let ran = a.tick(now, tx);
+    let ran = a.tick(now, tx) | media::tick(a, tx);
     if *a.view() == app::View::Graph && a.graph.heat > 0.0 {
         a.graph.step();
         tx.wake_after(std::time::Duration::ZERO);

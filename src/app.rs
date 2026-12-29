@@ -324,6 +324,7 @@ pub struct App {
     pub remarks: Option<crate::comment::Side>,
     pub armed: Option<i64>,
     pub capture: TextEdit,
+    pub media: crate::media::Media,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -366,6 +367,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
     ("star", "Star or unstar", "star", ""),
+    ("record", "Record audio into this note", "record", ""),
     ("capture", "Quick capture", "add", ""),
     ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
@@ -447,6 +449,7 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("results", "Search results", "```query\n@\n```", "text"),
     ("date", "Today's date", "", "date"),
     ("reminder", "Reminder", "", "remind"),
+    ("record", "Record audio", "", "record"),
     ("divider", "Divider", "---\n", "text"),
     ("template", "Template", "", "template"),
 ];
@@ -533,6 +536,7 @@ impl App {
             remarks: None,
             armed: None,
             capture: Default::default(),
+            media: Default::default(),
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -1050,6 +1054,7 @@ impl App {
         self.cell = None;
         self.bar = None;
         self.gate = Default::default();
+        self.media.stop_all();
         if self.remarks.is_some() {
             self.remarks = Some(Default::default());
         }
@@ -1519,6 +1524,7 @@ impl App {
             }
             "template" => self.act("template", tx),
             "remind" => self.act("remind", tx),
+            "record" => self.act("record", tx),
             "image" => self.pick_file(tx),
             _ => {}
         }
@@ -1553,6 +1559,14 @@ impl App {
             d.edit.insert(&out);
             self.changed(&p, tx);
         }
+    }
+
+    pub fn take_recording(&mut self, note: &str, file: PathBuf, tx: &mut Tx) {
+        let name = file.file_name().and_then(|x| x.to_str()).unwrap_or("Recording.wav");
+        let to = self.free_name(&self.attach_to(name));
+        self.send(Cmd::Import { from: file, to: to.clone() });
+        let link = format!("![[{}]]\n", stem(&to));
+        self.change_text(note, |t| format!("{t}{}{link}", if t.is_empty() || t.ends_with('\n') { "" } else { "\n" }), tx);
     }
 
     pub fn free_name(&self, p: &str) -> String {
@@ -1983,6 +1997,7 @@ impl App {
             }
             "comment" => crate::comment::on_line(self, tx),
             "capture" => crate::capture::open(self, tx),
+            "record" => crate::media::record(self, tx),
             "remind" if !me.is_empty() => self.input("Set a reminder", "When, such as tomorrow 9am", "", &format!("remind-at:{me}"), tx),
             "find-in" => {
                 if self.doc().is_some() {

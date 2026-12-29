@@ -28,6 +28,9 @@ krilla = { version = "0.8", features = ["simple-text", "raster-images"] }
 resvg = { version = "0.51", default-features = false, features = ["text", "raster-images", "fontdb", "system-fonts"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 rustybuzz = "0.20"
+hayro = "0.10"
+hayro-interpret = "0.10"
+hayro-syntax = "0.10"
 
 [profile.release]
 lto = "thin"
