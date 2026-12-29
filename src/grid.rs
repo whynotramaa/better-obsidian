@@ -589,6 +589,14 @@ fn list(a: &App, m: &Me, g: &base::Groups) -> El {
     cs.retain(|p| p != "file.name" && g.iter().flat_map(|x| &x.1).any(|i| at(a, m, *i).prop(p) != Val::Null));
     cs.truncate(4);
     let mut c = col().w_full();
+    if !m.page {
+        let label = |p: &str| text(m.def.label(p)).font(SMALL_M).color(th.mut_).truncate();
+        let mut head = row().w_full().h(32.0).px(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(row().w(300.0).shrink().min_w(120.0).child(label("file.name")));
+        for p in &cs {
+            head = head.child(row().w(wide(&m.def, p) + 20.0).shrink().min_w(0.0).pr(14.0).child(label(p)));
+        }
+        c = c.child(head);
+    }
     for (k, ids) in g.iter() {
         if m.def.looks[m.i].group.is_some() {
             c = c.child(row().pt(12.0).pb(4.0).child(if k.is_empty() { text("Empty").font(SMALL_M).color(th.mut_) } else { pill(a, k) }));
