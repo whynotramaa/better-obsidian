@@ -590,9 +590,14 @@ pub fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
         head = head.child(c);
     }
     let head = head.child(tile).child(title).child(chips(a, n, d.lock));
-    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { col().w_full().hover_group().child(editor(a, cx, p)) };
+    let crumb = d.only.and_then(|at| crate::editor::unit_at(d.text(), at)).map(|u| {
+        let name = md::plain(d.text()[u.at.clone()].lines().next().unwrap_or("").trim_start().trim_start_matches(['#', '-', '*', ' ']));
+        let p = key.clone();
+        row().w_full().gap(8.0).pb(10.0).center_y().child(button(a, "unfocus", "Whole note", false).h(30.0).on_press(move |s: &mut App| s.focus_on(&p, None))).child(th.icm("right", 11.0, th.faint)).child(text(name).font(SMALL_M).color(th.mut_).truncate())
+    });
+    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { col().ml(-block::GUTTER).pl(block::GUTTER).hover_group().child(editor(a, cx, p)) };
     let wide = a.width() + 64.0;
-    let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).child(body);
+    let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).children(crumb).child(body);
     c = c.child(el().key(format!("tail:{p}")).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
         if let Some(d) = s.docs.get_mut(&k4).filter(|d| d.mode != Mode::Read) {
             let n = d.edit.text.len();
@@ -673,7 +678,14 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             } else {
                 block::widget(a, t, b, &src)
             };
-            (*at, LineWidgetHeight::Auto, el().w_full().py(7.0).child(w))
+            let mut w = el().w_full().py(7.0).child(w);
+            if !*live && d.mode == Mode::Write {
+                w = w.child(block::handle(a, &k, b.at.start).absolute(-42.0, 10.0));
+                if a.grab.is_some_and(|g| g.1 == b.at.start) {
+                    w = w.child(block::landing(a).w_full().absolute(0.0, 0.0));
+                }
+            }
+            (*at, LineWidgetHeight::Auto, w)
         }));
     }
     if a.set.vim && !d.lock {
@@ -687,10 +699,33 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
     }
     if d.mode == Mode::Write {
         let t = d.text();
-        e = e.line_widgets(crate::editor::folds(&sh.blocks, &d.folded).into_iter().map(|(at, shut)| {
-            let b = sh.blocks.iter().find(|b| b.at.start == at);
-            let x = b.filter(|b| b.kind == Kind::Item).map_or(0.0, |b| t[b.at.start..b.mark].chars().take_while(|c| c.is_whitespace()).count() as f32 * 9.0);
-            (at, LineWidgetHeight::Fixed(0.01), el().w_full().h(0.01).child(block::fold_arrow(a, &k, at, shut).absolute(x - 22.0, if b.is_some_and(|b| b.kind == Kind::Item) { -24.0 } else { -27.0 })))
+        let arrows = crate::editor::folds(&sh.blocks, &d.folded);
+        let only = d.only.map(|at| crate::editor::within(t, at));
+        let mut fold = None;
+        let folded: Vec<usize> = sh.blocks.iter().filter(|b| crate::editor::tucked(&mut fold, b, &d.folded)).map(|b| b.at.start).collect();
+        let us: Vec<_> = crate::editor::units(t).into_iter().filter(|u| !folded.contains(&u.at.start) && !sh.widgets.iter().any(|w| !w.2 && w.1.at.start == u.at.start) && only.as_ref().is_none_or(|r| r.contains(&u.at.start))).collect();
+        let end = a.grab.is_some_and(|g| g.1 == t.len());
+        let last = us.len().saturating_sub(1);
+        e = e.line_widgets(us.into_iter().enumerate().map(|(n, u)| {
+            let at = u.at.start;
+            let x = if u.kind == Kind::Item { t[at..].chars().take_while(|c| c.is_whitespace()).count() as f32 * 9.0 } else { 0.0 };
+            let up = match u.kind {
+                Kind::Item => -24.0,
+                Kind::Head(_) => -27.0,
+                _ => -23.0,
+            };
+            let first = t[at..].find('\n').map_or(t.len(), |i| at + i);
+            let mut w = el().w_full().h(0.01).child(block::handle(a, &k, at).absolute(x - 42.0, up));
+            if let Some(&(_, shut)) = arrows.iter().find(|x| x.0 == at) {
+                w = w.child(block::fold_arrow(a, &k, at, shut).absolute(x - 22.0, up));
+            }
+            if a.grab.is_some_and(|g| g.1 == at) {
+                w = w.child(block::landing(a).w_full().absolute(x, up - 6.0));
+            }
+            if end && n == last {
+                w = w.child(block::landing(a).w_full().absolute(x, 1.0));
+            }
+            (first, LineWidgetHeight::Fixed(0.01), w)
         }));
     }
     let ks: [Arc<str>; 9] = std::array::from_fn(|_| k.clone());
@@ -727,7 +762,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
             if crate::layout::popped(tx) {
                 return;
             }
-            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("highlight", "Text colour", "tint:text"), mi("highlight", "Background colour", "tint:back"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note")];
+            let mut items = vec![mi("reminder", "Set a reminder", "remind"), mi("comment", "Comment", "comment"), mi("bold", "Bold", "bold"), mi("italic", "Italic", "italic"), mi("highlight", "Highlight", "highlight"), mi("highlight", "Text colour", "tint:text"), mi("highlight", "Background colour", "tint:back"), mi("inline-code", "Code", "inline-code"), mi("link", "Link", "link"), mi("split-note", "Move to a new note", "split-note"), mi("focus", "Focus on this heading or item", "zoom-here")];
             if s.set.ai.provider != crate::ai::Provider::Off {
                 items.extend([mi("p-bulb", "Summarise", "ai-summarise"), mi("p-bulb", "Rewrite", "ai-rewrite"), mi("p-bulb", "Translate", "ai-translate")]);
             }

@@ -124,11 +124,13 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
     let fonts = editor::Fonts { size: a.px(), ..a.fonts.clone() };
     let mut fold = None;
     let arrows = if src.depth == 0 { editor::folds(&bs, folded) } else { Vec::new() };
+    let only = a.docs.get(&src.path).filter(|_| src.depth == 0).and_then(|d| d.only).map(|at| editor::within(t, at));
+    let last = if src.depth == 0 && a.grab.is_some_and(|g| g.1 == t.len()) { editor::units(t).pop().map(|u| u.at.start) } else { None };
     while i < bs.len() {
         let b = &bs[i];
         i += 1;
         let repeats = src.depth != 1 && matches!(b.kind, Kind::Head(_)) && t[md::front(t)..b.at.start].trim().is_empty() && md::plain(&t[b.mark..b.at.end]).trim() == stem(&src.path);
-        if editor::tucked(&mut fold, b, folded) || repeats {
+        if editor::tucked(&mut fold, b, folded) || repeats || only.as_ref().is_some_and(|r| !r.contains(&b.at.start)) {
             continue;
         }
         let e = match b.kind {
@@ -165,12 +167,26 @@ pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
             }
             _ => el().w_full().py(6.0).child(widget(a, t, b, src)),
         };
-        let e = match arrows.iter().find(|x| x.0 == b.at.start) {
-            Some(&(at, shut)) => {
-                let (x, y) = if b.kind == Kind::Item { (b.indent as f32 * 7.0, (a.px() * a.set.leading - 18.0) / 2.0 + 1.0) } else { (0.0, if i > 1 { 18.0 } else { 8.0 }) };
-                e.hover_group().child(fold_arrow(a, &src.path, at, shut).absolute(x - 22.0, y))
+        let e = if src.depth == 0 {
+            let at = b.at.start;
+            let (x, y) = match b.kind {
+                Kind::Item => (b.indent as f32 * 7.0, (a.px() * a.set.leading - 18.0) / 2.0 + 1.0),
+                Kind::Head(_) => (0.0, if i > 1 { 18.0 } else { 8.0 }),
+                _ => (0.0, 5.0),
+            };
+            let mut e = row().ml(-GUTTER).pl(GUTTER).hover_group().child(e).child(handle(a, &src.path, at).absolute(x + 2.0, y));
+            if let Some(&(_, shut)) = arrows.iter().find(|x| x.0 == at) {
+                e = e.child(fold_arrow(a, &src.path, at, shut).absolute(x + 22.0, y));
             }
-            None => e,
+            if a.grab.is_some_and(|g| g.1 == at) {
+                e = e.child(landing(a).w(a.width()).absolute(x + GUTTER, -3.0));
+            }
+            if last == Some(at) {
+                e = e.child(landing(a).w(a.width()).absolute(x + GUTTER, y + 24.0));
+            }
+            e
+        } else {
+            e
         };
         c = c.child(e);
     }
@@ -181,6 +197,18 @@ pub fn fold_arrow(a: &App, path: &Arc<str>, at: usize, shut: bool) -> El {
     let p = path.clone();
     let e = row().key(format!("fold{at}")).role("button").label(if shut { "Unfold" } else { "Fold" }).size(18.0, 18.0).radius(5.0).center().hover_fill(a.th.sunk).cursor(Cursor::Pointer).child(a.th.icm(if shut { "right" } else { "down" }, 12.0, a.th.faint)).on_press(move |s: &mut App| s.fold(&p, at));
     if shut { e } else { e.group_opacity(0.0, 1.0) }
+}
+
+pub fn handle(a: &App, path: &Arc<str>, at: usize) -> El {
+    let p = path.clone();
+    let e = row().key(format!("grab{at}")).role("button").label("Move block").size(18.0, 18.0).radius(5.0).center().hover_fill(a.th.sunk).cursor(Cursor::Grab).child(a.th.icm("drag", 13.0, a.th.faint)).on_layout(move |s: &mut App, r| {
+        s.tops.insert(at, r[1]);
+    }).on_drag(move |s: &mut App, d, tx| s.drag_block(&p, at, d, tx));
+    if a.grab.is_some_and(|g| g.0 == at) { e } else { e.group_opacity(0.0, 1.0) }
+}
+
+pub fn landing(a: &App) -> El {
+    el().h(2.0).radius(1.0).fill(a.th.acc)
 }
 
 fn item(a: &App, t: &str, b: &Block, st: TextStyle, src: &Src) -> El {
@@ -316,6 +344,7 @@ fn callout(a: &App, s: &str, src: &Src, at: usize, k: u64) -> El {
 }
 
 pub const OUT: f32 = 12.0;
+pub const GUTTER: f32 = 44.0;
 
 pub fn copy_btn(a: &App, k: u64, what: String) -> El {
     let th = &a.th;

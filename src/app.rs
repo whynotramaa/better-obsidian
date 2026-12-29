@@ -175,6 +175,7 @@ pub struct Doc {
     pub head: Option<(usize, String)>,
     pub focused: bool,
     pub placed: bool,
+    pub only: Option<usize>,
     pub lock: bool,
     pub secret: Option<Arc<Secret>>,
 }
@@ -315,6 +316,8 @@ pub struct App {
     pub sidebar: bool,
     pub drawer: bool,
     pub resize: Option<(u64, f32, f32)>,
+    pub tops: HashMap<usize, f32>,
+    pub grab: Option<(usize, usize, i32)>,
     pub face: std::cell::Cell<Face>,
     pub added_fonts: Vec<String>,
     pub cover_width: Rc<std::cell::Cell<f32>>,
@@ -504,6 +507,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("line-down", "Move line down", "line-down", "alt+down"),
     ("next-match", "Select next match too", "next-match", "ctrl+d"),
     ("fold", "Fold or unfold", "fold", "ctrl+."),
+    ("zoom-here", "Focus on this heading or item", "focus", ""),
 ];
 
 pub const SLASH: &[(&str, &str, &str, &str)] = &[
@@ -583,6 +587,8 @@ impl App {
             sidebar: !set.slim,
             drawer: false,
             resize: None,
+            tops: HashMap::new(),
+            grab: None,
             face: Default::default(),
             added_fonts: Vec::new(),
             cover_width: Rc::new(std::cell::Cell::new(700.0)),
@@ -1155,6 +1161,7 @@ impl App {
             head: None,
             focused: false,
             placed: false,
+            only: None,
             lock,
             secret,
         };
@@ -1185,7 +1192,7 @@ impl App {
         let mut sel = d.edit.range();
         let body = d.body();
         sel = (sel.0.max(body), sel.1.max(body));
-        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some(), colours: self.set.vaults.get(&key).map(|v| &v.colours) };
+        let k = Look { th: &th, fonts: &fonts, source: d.mode == Mode::Source, folded: &d.folded, only: d.only.map(|at| editor::within(d.text(), at)), finds: &d.finds, focused: d.focused && d.mode != Mode::Read, found: &|d, m| ix.find(p, d, m).is_some(), colours: self.set.vaults.get(&key).map(|v| &v.colours) };
         d.sheet = Rc::new(editor::sheet(&d.edit.text, sel, &k));
         if !d.sheet.paint.math.is_empty() || !d.edit.marks().is_empty() {
             d.edit.set_marks(d.sheet.paint.math.iter().map(|(r, k)| MarkRange { start: r.start, end: r.end, mark: Mark::Pill(format!("{k}{}", &d.edit.text[r.clone()])) }).collect());
@@ -2015,6 +2022,19 @@ impl App {
         }
         let Some(d) = self.docs.get_mut(p) else { return false };
         let plain = !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
+        if plain && d.mode != Mode::Read && !self.set.vim {
+            let (a, b) = d.edit.range();
+            let to = match ev.key {
+                Key::Escape => editor::unit_at(&d.edit.text, d.edit.focus).map(|u| (u.at.start, u.at.end)),
+                Key::Up | Key::Down if ev.mods.shift && a != b && editor::units(&d.edit.text).iter().any(|u| u.at.start == a) && editor::units(&d.edit.text).iter().any(|u| u.at.end == b) => editor::grow(&d.edit.text, a, b, d.edit.focus, ev.key == Key::Down),
+                _ => None,
+            };
+            if let Some((from, to)) = to {
+                d.edit.set_selection(from, to);
+                self.restyle(p);
+                return true;
+            }
+        }
         let raw = d.sheet.blocks.iter().any(|b| b.kind == Kind::Code && b.at.start < d.edit.focus && d.edit.focus <= b.at.end);
         let done = match &ev.key {
             Key::Enter if plain && !ev.mods.shift && !raw && d.mode == Mode::Write => editor::enter(&mut d.edit),
@@ -2564,6 +2584,16 @@ impl App {
             "strike" => self.wrap("~~", "~~", tx),
             "highlight" => self.wrap("==", "==", tx),
             "inline-code" => self.wrap("`", "`", tx),
+            "zoom-here" => {
+                if let Some(p) = self.note_path() {
+                    let d = &self.docs[&p];
+                    let at = editor::units(d.text()).into_iter().rfind(|u| u.at.start <= d.edit.focus && (matches!(u.kind, Kind::Head(_)) || u.kind == Kind::Item && d.edit.focus <= u.at.end)).map(|u| u.at.start);
+                    match at {
+                        Some(at) => self.focus_on(&p, Some(at)),
+                        None => self.say("Put the cursor under a heading or on a list item first", tx),
+                    }
+                }
+            }
             "tint" => self.ask = Some(Ask::Tint { back: arg == "back" }),
             "link" => self.wrap("[[", "]]", tx),
             "turn" => self.edit(tx, |e| editor::turn(e, arg)),
@@ -2921,6 +2951,51 @@ impl App {
             },
             tx,
         );
+    }
+
+    pub fn drag_block(&mut self, p: &str, at: usize, d: &mut rune::Drag, tx: &mut Tx) {
+        use rune::Phase::*;
+        let Some(doc) = self.docs.get(p) else { return };
+        let us = editor::units(doc.text());
+        let y = self.tops.get(&at).map_or(0.0, |t| t + d.dy);
+        let to = us.iter().find(|u| self.tops.get(&u.at.start).is_some_and(|t| t + 12.0 > y)).map_or(doc.text().len(), |u| u.at.start);
+        let shift = if us.iter().any(|u| u.at.start == at && u.kind == Kind::Item) { (d.dx / 28.0).round() as i32 } else { 0 };
+        let moved = d.dx.hypot(d.dy) > 4.0;
+        match d.phase {
+            Down => {}
+            Move => self.grab = moved.then_some((at, to, shift)),
+            _ if moved => {
+                self.grab = None;
+                let Some((text, _)) = editor::move_unit(doc.text(), at, to, shift) else { return };
+                if let Some(doc) = self.docs.get_mut(p) {
+                    let end = doc.edit.text.len();
+                    editor::put(&mut doc.edit, 0..end, &text, at);
+                    doc.folded.clear();
+                    doc.only = None;
+                    self.changed(p, tx);
+                }
+            }
+            _ => self.pick_block(p, at, tx),
+        }
+    }
+
+    fn pick_block(&mut self, p: &str, at: usize, tx: &mut Tx) {
+        let Some(d) = self.docs.get_mut(p).filter(|d| d.mode != Mode::Read) else { return };
+        let Some(u) = editor::unit_at(&d.edit.text, at) else { return };
+        d.edit.set_selection(u.at.start, u.at.end);
+        d.focused = true;
+        self.restyle(p);
+        tx.focus(format!("edit:{p}"), false);
+    }
+
+    pub fn focus_on(&mut self, p: &str, at: Option<usize>) {
+        if let Some(d) = self.docs.get_mut(p) {
+            d.only = at;
+            if let Some(at) = at {
+                d.edit.set_caret(at);
+            }
+            self.restyle(p);
+        }
     }
 
     pub fn fold(&mut self, p: &str, at: usize) {
