@@ -974,7 +974,7 @@ pub fn act(s: &mut App, op: &str, tx: &mut Tx) {
         "newcol" => match x.as_str() {
             "relation" => {
                 let mut v = vec![mi("database", "This database", "db:rfrom|self")];
-                v.extend(s.ix.files.iter().filter(|f| f.ends_with(".base")).map(|f| mi("database", stem(f).trim_end_matches(".base"), format!("db:rfrom|{f}"))));
+                v.extend(s.ix.files.iter().filter(|f| f.ends_with(".base") && m.key.strip_prefix("f:") != Some(&***f)).map(|f| mi("database", stem(f).trim_end_matches(".base"), format!("db:rfrom|{f}"))));
                 v.extend(s.ix.dirs.iter().filter(|d| !s.is_tmpl(&format!("{d}/"))).map(|d| mi(s.dir_icon(d), d, format!("db:rfrom|{d}"))));
                 pop(s, "dbm", v);
             }
