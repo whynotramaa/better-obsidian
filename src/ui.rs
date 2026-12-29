@@ -627,7 +627,7 @@ fn editor(a: &App, _cx: &mut Cx<App>, p: &str) -> El {
     let sh = &d.sheet;
     let st = if d.mode == Mode::Source { mono(15.0, 25.0) } else { block::style(a) };
     let k: Arc<str> = d.path.clone();
-    let mut e = text_input(&d.edit, st).key(format!("edit:{p}")).label("Note text").return_inserts_newline(true).color(th.text).w_full().spans(sh.spans.to_vec()).spellcheck(a.set.spell);
+    let mut e = text_input(&d.edit, st).key(format!("edit:{p}")).label("Note text").return_inserts_newline(true).color(th.text).w_full().spans(sh.spans.to_vec()).spellcheck(a.set.spell).spellcheck_skip(sh.blocks.iter().filter(|b| matches!(b.kind, Kind::Code | Kind::Math)).map(|b| b.at.clone()));
     if !sh.paint.hide.is_empty() {
         e = e.conceal(sh.paint.hide.iter().cloned());
     }

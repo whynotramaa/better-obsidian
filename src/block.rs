@@ -315,6 +315,8 @@ fn callout(a: &App, s: &str, src: &Src, at: usize, k: u64) -> El {
     row().w_full().radius(12.0).fill(bg).px(16.0).py(12.0).gap(12.0).child(el().h(a.px() * a.set.leading).center().child(a.th.icm(icon, 20.0, fg))).child(c)
 }
 
+pub const OUT: f32 = 12.0;
+
 pub fn copy_btn(a: &App, k: u64, what: String) -> El {
     let th = &a.th;
     let done = a.copied == Some(k);
@@ -446,7 +448,7 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
             s.jump_to(&p, inner, tx);
         }
     };
-    let bar = |name: &str, icon: &str| row().w_full().h(46.0).pl(14.0).pr(8.0).gap(8.0).center_y().child(th.ic(icon, 18.0)).child(text(name.to_string()).font(SMALL_M).color(th.mut_));
+    let bar = |name: &str, icon: &str| row().w_full().h(46.0).pl(OUT).pr(8.0).gap(8.0).center_y().child(th.ic(icon, 18.0)).child(text(name.to_string()).font(SMALL_M).color(th.mut_));
     if lang == "mermaid" {
         let r = diagram(a, &body, k);
         let as_code = a.code_view.contains(&k);
@@ -457,16 +459,16 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
                 head.child(seg(a, &[("Diagram", !as_code), ("Code", as_code)], move |s: &mut App, i, _| {
                     if i == 1 { s.code_view.insert(k); } else { s.code_view.remove(&k); }
                 }, &format!("dv{k}")))
-                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone(), k: 1.0, pan: [0.0; 2], last: [0.0; 2] })))
+                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).size(30.0, 30.0).radius(9.0).fill(th.raise).border(1.0, th.line).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone(), k: 1.0, pan: [0.0; 2], last: [0.0; 2] })))
             }
             Err(_) => head,
         }
         .child(copy_btn(a, k, body.clone()));
-        let c = col().w_full().radius(14.0).min_w(0.0);
+        let c = col().mx(-OUT).grow(1.0).radius(14.0).min_w(0.0);
         return match r {
             Ok(d) if !as_code => c.border(1.0, th.line).child(head).child(row().w_full().px(22.0).pb(22.0).pt(6.0).center().child(d)),
-            Ok(_) => c.fill(th.sunk).child(head).child(el().w_full().px(18.0).pb(16.0).scroll_x().child(highlighted(th, "mermaid", &body)).on_press(enter)),
-            Err(why) => c.fill(th.sunk).child(head).child(el().w_full().px(18.0).pb(10.0).scroll_x().child(highlighted(th, "mermaid", &body)).on_press(enter)).child(
+            Ok(_) => c.fill(th.sunk).child(head).child(el().w_full().px(OUT).pb(16.0).scroll_x().child(highlighted(th, "mermaid", &body)).on_press(enter)),
+            Err(why) => c.fill(th.sunk).child(head).child(el().w_full().px(OUT).pb(10.0).scroll_x().child(highlighted(th, "mermaid", &body)).on_press(enter)).child(
                 row().px(16.0).pb(14.0).gap(8.0).center_y().child(th.ic("warning", 18.0)).child(text(why).font(UI_R).color(th.text).wrap()),
             ),
         };
@@ -482,12 +484,13 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
         s.menu = Some(crate::app::Menu { key: Some(format!("lang{k}")), at: [0.0; 4], items, sel: 0 });
     });
     col()
-        .w_full()
+        .mx(-OUT)
+        .grow(1.0)
         .min_w(0.0)
         .radius(14.0)
         .fill(th.sunk)
-        .child(row().w_full().h(46.0).pl(14.0).pr(8.0).center_y().child(pick).child(spacer()).child(copy_btn(a, k, body.clone())))
-        .child(el().w_full().px(18.0).pb(16.0).pt(2.0).scroll_x().child(highlighted(th, &lang, &body)).on_press(enter))
+        .child(row().w_full().h(46.0).pl(OUT).pr(8.0).center_y().child(pick).child(spacer()).child(copy_btn(a, k, body.clone())))
+        .child(el().w_full().px(OUT).pb(16.0).pt(2.0).scroll_x().child(highlighted(th, &lang, &body)).on_press(enter))
 }
 
 const LANGS: &[&str] = &["", "ascii", "mermaid", "bash", "c", "cpp", "csharp", "css", "diff", "go", "html", "java", "javascript", "json", "kotlin", "lua", "markdown", "php", "python", "ruby", "rust", "sql", "swift", "toml", "typescript", "yaml"];

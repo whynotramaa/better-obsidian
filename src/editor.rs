@@ -347,7 +347,7 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
                             f = f.mono().size(14.0);
                         }
                         p.spans.push(f);
-                        p.fills.push(LineFill::new(b.at.start, b.at.end).bg(th.sunk).radius(10.0).outset(12.0, 4.0));
+                        p.fills.push(LineFill::new(b.at.start, b.at.end).bg(th.sunk).radius(14.0).outset(crate::block::OUT, 4.0));
                     }
                     let live = b.kind == Kind::Math || (b.kind == Kind::Code && &t[b.lang.clone()] == "mermaid");
                     if live {
