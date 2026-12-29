@@ -525,7 +525,7 @@ pub fn seg(a: &App, items: &[(&str, bool)], f: impl Fn(&mut App, usize, &mut Tx)
     let th = &a.th;
     let mut r = row().fill(th.sunk).radius(10.0).padding(3.0);
     for (i, (n, on)) in items.iter().enumerate() {
-        let f = f.clone();
+        let (f, n) = (f.clone(), crate::lang::t(n));
         let mut b = row().key(format!("{key}:{i}")).role("tab").checked(*on).label(n.to_string()).h(28.0).px(13.0).radius(7.0).center().cursor(Cursor::Pointer).child(text(n.to_string()).font(UI).color(if *on { th.text } else { th.mut_ })).on_press(move |s: &mut App, tx: &mut Tx| f(s, i, tx));
         if *on {
             b = b.fill(th.raise).border(1.0, th.line);
@@ -536,6 +536,7 @@ pub fn seg(a: &App, items: &[(&str, bool)], f: impl Fn(&mut App, usize, &mut Tx)
 }
 
 pub fn icon_btn(a: &App, icon: &str, label: &str, key: &str) -> El {
+    let label = crate::lang::t(label);
     el().key(key.to_string()).role("button").label(label.to_string()).help(label.to_string()).size(32.0, 32.0).radius(9.0).center().hover_fill(a.th.hover).cursor(Cursor::Pointer).child(a.th.ic(icon, 18.0))
 }
 
@@ -651,6 +652,12 @@ fn embed(a: &App, s: &str, src: &Src, at: usize) -> El {
             }
             if f.ends_with(".base") {
                 return crate::grid::embed(a, &f);
+            }
+            if f.to_ascii_lowercase().ends_with(".pdf") {
+                return crate::reader::view(a, &f, hash(s) ^ src.key, crate::reader::page_of(sub), Some(crate::reader::TALL));
+            }
+            if crate::media::kind(&f).is_some() {
+                return crate::media::embed(a, &f);
             }
             file_row(a, &f)
         }

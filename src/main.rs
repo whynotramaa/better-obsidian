@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 
+mod ai;
 mod api;
 mod app;
 mod base;
 mod bits;
 mod block;
+mod capture;
 mod button;
 mod cli;
 mod clip;
@@ -21,18 +23,25 @@ mod html;
 mod icons;
 mod import;
 mod links;
+mod lang;
+mod layout;
 mod lock;
 mod mcp;
 mod md;
+mod media;
 mod merge;
 mod more;
 mod note;
 mod pad;
 mod pdf;
 mod plugin;
+mod reader;
 mod rel;
+mod remind;
 mod rules;
 mod server;
+mod skin;
+mod sync;
 mod tex;
 mod theme;
 mod ui;
@@ -64,7 +73,11 @@ const FONTS: &[&[u8]] = &[
 
 fn setup(a: &mut App, w: Waker) {
     a.me = HANDLE.get().cloned();
+    a.media.waker = Some(w.clone());
     a.images = Some(ImageCache::new(w));
+    if let Some(h) = a.me.clone() {
+        remind::listen(h);
+    }
     let arg = std::env::args().skip(1).take_while(|x| !x.starts_with("--")).map(PathBuf::from).find(|p| p.is_dir());
     let last = a.set.recents.iter().find(|p| p.is_dir()).cloned();
     if let Some(p) = arg.or(last) {
@@ -76,7 +89,7 @@ fn setup(a: &mut App, w: Waker) {
 }
 
 fn poll(a: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let ran = a.tick(now, tx);
+    let ran = a.tick(now, tx) | media::tick(a, tx);
     if *a.view() == app::View::Graph && a.graph.heat > 0.0 {
         a.graph.step();
         tx.wake_after(std::time::Duration::ZERO);
@@ -127,6 +140,7 @@ fn main() {
     })
     .app_id("mike")
     .on_open_url(|a, url, tx| a.open_link(url, tx))
+    .global_shortcut_named("ctrl+shift+space", "capture", "Quick capture", capture::open)
     .on_close_request(|a, _| {
         a.finish();
         CloseResponse::Close

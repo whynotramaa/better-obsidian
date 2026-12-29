@@ -190,6 +190,7 @@ pub struct Task {
     pub text: Box<str>,
     pub due: Box<str>,
     pub rank: i8,
+    pub remind: Option<jiff::civil::DateTime>,
 }
 
 impl Task {
@@ -256,14 +257,14 @@ pub fn date_in(s: &str) -> Option<&str> {
 fn task(t: &str, b: &md::Block) -> Task {
     let raw = t[b.mark..b.at.end].get(3..).unwrap_or("").trim();
     let mut text = raw;
-    for m in ["📅", "🔁", "⏫", "🔺", "🔼", "🔽", "✅", "⏳", "🛫", "➕", "[due::"] {
+    for m in ["📅", "🔁", "⏫", "🔺", "🔼", "🔽", "✅", "⏳", "🛫", "➕", "[due::", "⏰", "(@"] {
         if let Some(i) = text.find(m) {
             text = &text[..i];
         }
     }
     let due = ["📅", "[due::", "due:", "@"].iter().find_map(|m| raw.find(m).and_then(|i| date_in(&raw[i..]))).unwrap_or("");
     let rank = if raw.contains('⏫') || raw.contains('🔺') { 2 } else if raw.contains('🔼') { 1 } else if raw.contains('🔽') { -1 } else { 0 };
-    Task { at: b.mark + 1, state: b.task.unwrap_or(b' '), text: md::plain(text.trim()).into(), due: due.into(), rank }
+    Task { at: b.mark + 1, state: b.task.unwrap_or(b' '), text: md::plain(text.trim()).into(), due: due.into(), rank, remind: crate::remind::in_line(raw) }
 }
 
 pub fn parse(path: Arc<str>, text: Arc<str>, mtime: i64, ctime: i64) -> Note {

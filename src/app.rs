@@ -49,6 +49,11 @@ pub struct Settings {
     pub new_dir: String,
     pub attach_dir: String,
     pub template: String,
+    pub capture_inbox: bool,
+    pub language: usize,
+    pub theme: String,
+    pub snippets: bool,
+    pub ai: crate::ai::Config,
     pub vaults: HashMap<String, VaultSet>,
     pub win: Option<[f32; 2]>,
 }
@@ -67,6 +72,9 @@ pub struct VaultSet {
     pub colours: HashMap<String, String>,
     pub dir_looks: HashMap<String, String>,
     pub dir_tmpl: HashMap<String, String>,
+    pub told: Vec<String>,
+    pub sync: crate::sync::Config,
+    pub layouts: Vec<crate::layout::Layout>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -102,6 +110,11 @@ impl Default for Settings {
             new_dir: String::new(),
             attach_dir: "Attachments".into(),
             template: String::new(),
+            capture_inbox: false,
+            language: 0,
+            theme: String::new(),
+            snippets: true,
+            ai: Default::default(),
             vaults: HashMap::new(),
             win: None,
         }
@@ -127,6 +140,8 @@ pub enum View {
     Loose,
     Trash,
     Settings,
+    Sync,
+    Ai,
 }
 
 pub struct Tab {
@@ -176,6 +191,7 @@ pub struct Finder {
     pub names: Vec<Found>,
     pub files: Vec<Arc<str>>,
     pub inside: Vec<Found>,
+    pub pdfs: Vec<(Arc<str>, usize, String)>,
     pub acts: Vec<usize>,
     pub sel: usize,
     pub commands: bool,
@@ -215,7 +231,7 @@ pub struct MenuItem {
 }
 
 pub fn mi(icon: impl Into<Cow<'static, str>>, title: &str, act: impl Into<String>) -> MenuItem {
-    MenuItem { icon: icon.into(), title: title.into(), keys: String::new(), act: act.into() }
+    MenuItem { icon: icon.into(), title: crate::lang::t(title).into(), keys: String::new(), act: act.into() }
 }
 
 pub enum Ask {
@@ -228,6 +244,7 @@ pub enum Ask {
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
     Keys { id: String },
+    Missed(Vec<(String, String, String)>),
     Password { path: String, change: bool, one: TextEdit, two: TextEdit, wrong: &'static str },
     Relate { path: Arc<str>, key: String, from: String, edit: TextEdit },
     Rules,
@@ -342,6 +359,16 @@ pub struct App {
     pub save_due: bool,
     pub gate: lock::Gate,
     pub remarks: Option<crate::comment::Side>,
+    pub armed: Option<i64>,
+    pub sync: crate::sync::State,
+    pub ai: crate::ai::State,
+    pub peek: bool,
+    pub popped: Vec<String>,
+    pub skin: crate::skin::State,
+    pub pdf_hits: Vec<(Arc<str>, usize, String)>,
+    pub capture: TextEdit,
+    pub media: crate::media::Media,
+    pub reader: crate::reader::Reader,
     pub prop_edit: Option<(Arc<str>, String, TextEdit)>,
     pub loading: bool,
     pub toast_seq: u64,
@@ -349,6 +376,7 @@ pub struct App {
     pub mouse: [f32; 2],
     pub tmpl_dir: String,
     pub due: usize,
+    pub unfiled: usize,
     pub font_list: Vec<String>,
     pub search: TextEdit,
     pub hits: Vec<Found>,
@@ -393,7 +421,21 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("focus", "Focus mode", "focus", "ctrl+shift+enter"),
     ("typewriter", "Typewriter mode", "typewriter", ""),
     ("split", "Split view with this note", "beside", ""),
+    ("pop-out", "Move tab to its own window", "window", ""),
+    ("layout-menu", "Window layouts", "window", ""),
     ("star", "Star or unstar", "star", ""),
+    ("record", "Record audio into this note", "record", ""),
+    ("sync-page", "Sync settings", "settings", ""),
+    ("sync-now", "Sync now", "export", ""),
+    ("ai-ask", "Ask your notes", "p-bulb", "ctrl+shift+a"),
+    ("ai-links", "Suggest links and tags", "p-bulb", ""),
+    ("ai-summarise", "Summarise selection", "p-bulb", ""),
+    ("ai-rewrite", "Rewrite selection", "p-bulb", ""),
+    ("ai-translate", "Translate selection", "p-bulb", ""),
+    ("ai-prop", "Fill a property from the note", "p-bulb", ""),
+    ("ai-page", "AI settings", "settings", ""),
+    ("capture", "Quick capture", "add", ""),
+    ("remind", "Set a reminder", "reminder", ""),
     ("comments", "Show or hide comments", "comment", "ctrl+shift+m"),
     ("comment", "Comment on this line", "comment", "ctrl+alt+m"),
     ("cover", "Cover picture", "image", ""),
@@ -481,6 +523,8 @@ pub const SLASH: &[(&str, &str, &str, &str)] = &[
     ("toc", "Table of contents", "```toc\n```\n", "text"),
     ("results", "Search results", "```query\n@\n```", "text"),
     ("date", "Today's date", "", "date"),
+    ("reminder", "Reminder", "", "remind"),
+    ("record", "Record audio", "", "record"),
     ("divider", "Divider", "---\n", "text"),
     ("template", "Template", "", "template"),
 ];
@@ -574,6 +618,16 @@ impl App {
             save_due: false,
             gate: Default::default(),
             remarks: None,
+            armed: None,
+            sync: Default::default(),
+            peek: false,
+            popped: Vec::new(),
+            skin: Default::default(),
+            ai: Default::default(),
+            pdf_hits: Vec::new(),
+            capture: Default::default(),
+            media: Default::default(),
+            reader: Default::default(),
             prop_edit: None,
             loading: false,
             toast_seq: 0,
@@ -581,6 +635,7 @@ impl App {
             mouse: [0.0; 2],
             tmpl_dir: String::new(),
             due: 0,
+            unfiled: 0,
             font_list: Vec::new(),
             search: TextEdit::new(""),
             hits: Vec::new(),
@@ -594,25 +649,26 @@ impl App {
     }
 
     pub fn look(&mut self) {
+        crate::lang::set(self.set.language);
         let dark = match self.set.mode {
             1 => false,
             2 => true,
             _ => self.dark_sys,
         };
-        self.th = if dark { theme::dark() } else { theme::light() }.with_accent(self.set.accent);
-        self.fonts = Fonts { head: families(&self.set.head_font), size: self.set.size };
+        self.th = self.paint(if dark { theme::dark() } else { theme::light() }.with_accent(self.set.accent));
+        self.fonts = Fonts { head: families(self.font(1)), size: self.set.size };
         let ps: Vec<_> = self.docs.keys().cloned().collect();
         ps.iter().for_each(|p| self.restyle(p));
     }
 
     pub fn fonts_changed(&mut self, tx: &mut Tx) {
-        tx.set_font_families(format!("{}, Schibsted Grotesk", self.set.ui_font), format!("{}, Geist Mono", self.set.code_font));
+        tx.set_font_families(format!("{}, Schibsted Grotesk", self.font(0)), format!("{}, Geist Mono", self.font(3)));
         self.look();
         self.store();
     }
 
     pub fn note_family(&self) -> Family {
-        self.face.get().family.unwrap_or_else(|| families(&self.set.note_font))
+        self.face.get().family.unwrap_or_else(|| families(self.font(2)))
     }
 
     pub fn width(&self) -> f32 {
@@ -672,7 +728,8 @@ impl App {
     }
 
     pub fn say_with(&mut self, s: impl Into<String>, act: &str, tx: &mut Tx) {
-        self.toast = Some((s.into(), act.into()));
+        let s: String = s.into();
+        self.toast = Some((crate::lang::t(&s).to_string(), act.into()));
         self.toast_seq += 1;
         let n = self.toast_seq;
         self.later(5.0, tx, move |s, _| {
@@ -760,14 +817,23 @@ impl App {
             Event::Index(x) => {
                 let first = self.ix.notes.is_empty();
                 let same = Arc::ptr_eq(&self.ix.ids, &x.ids);
+                let icons = !same || self.ix.notes.iter().zip(&x.notes).any(|(a, b)| !Arc::ptr_eq(a, b) && a.icon() != b.icon());
                 self.ix = x;
                 self.sync_docs();
                 self.tree();
-                self.count_due();
+                self.count();
+                if icons {
+                    self.auto_icon();
+                }
                 crate::pad::refresh(self);
                 if !same {
                     let open: Vec<_> = self.docs.keys().map(|k| k.to_string()).collect();
                     open.iter().for_each(|p| self.restyle(p));
+                }
+                self.pdf_reindexed();
+                self.pdf_index();
+                if !self.loading && self.root.is_some() {
+                    crate::remind::arm(self, false, tx);
                 }
                 if !first && let Some(f) = &self.find {
                     let q = f.edit.text.clone();
@@ -787,8 +853,13 @@ impl App {
                 self.form.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
+                self.reader.text = Default::default();
+                self.pdf_index();
+                self.sync_start();
+                self.ai_close();
+                self.skin_load();
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
-                self.count_due();
+                self.count();
                 self.set.recents.retain(|r| *r != p);
                 self.set.recents.insert(0, p.clone());
                 self.set.recents.truncate(12);
@@ -810,7 +881,11 @@ impl App {
                 if let Some(url) = self.pending_link.take() {
                     self.open_link(&url, tx);
                 }
+                self.armed = None;
+                crate::remind::arm(self, true, tx);
             }
+            Event::Synced(result) => self.synced(result, tx),
+            Event::Resolved(clashes) => self.resolved(clashes),
             Event::Saved { path, text } => {
                 if let Some(d) = self.docs.get_mut(&path) {
                     d.saving = false;
@@ -818,6 +893,11 @@ impl App {
                     d.saved = text;
                 }
                 self.gc();
+            }
+            Event::Lost { line, why } => {
+                self.capture = TextEdit::new(line);
+                self.say(format!("Could not save your note. {why}"), tx);
+                crate::capture::open(self, tx);
             }
             Event::Failed { path, why } => {
                 if let Some(d) = self.docs.get_mut(&path) {
@@ -970,37 +1050,50 @@ impl App {
         }
         go("", 0, &kids, self, &mut rows);
         self.rows = rows;
-        self.auto_icon();
     }
 
     fn auto_icon(&mut self) {
-        let mut by: HashMap<&str, Vec<&Arc<Note>>> = HashMap::new();
+        let word_of = |set: &'static [(&'static str, &'static [&'static str])]| {
+            let mut m: HashMap<&str, usize> = HashMap::new();
+            set.iter().enumerate().flat_map(|(i, x)| x.1.iter().map(move |w| (*w, i))).for_each(|(w, i)| {
+                m.entry(w).or_insert(i);
+            });
+            move |l: &str| l.split(|c: char| !c.is_alphanumeric()).filter_map(|w| m.get(w).copied()).min()
+        };
         let ix = self.ix.clone();
-        ix.notes.iter().for_each(|n| by.entry(dir(&n.path)).or_default().push(n));
-        self.auto_icons.clear();
-        for v in by.values_mut() {
-            v.sort_by(|a, b| a.path.cmp(&b.path));
-            let mut used: HashSet<String> = v.iter().map(|n| n.icon()).filter(|i| !i.is_empty()).collect();
-            for n in v.iter().filter(|n| n.icon().is_empty()) {
-                let l = stem(&n.path).to_lowercase();
-                let word = NOTE_ICONS.iter().position(|i| i.1.iter().any(|w| l.split(|c: char| !c.is_alphanumeric()).any(|x| x == *w)));
-                let at = word.unwrap_or(vault::hash(&l) as usize % NOTE_ICONS.len());
-                let pick = (0..NOTE_ICONS.len()).map(|k| NOTE_ICONS[(at + k) % NOTE_ICONS.len()].0).find(|i| !used.contains(*i)).unwrap_or(NOTE_ICONS[at].0);
-                used.insert(pick.into());
-                self.auto_icons.insert(n.path.clone(), pick);
+        let place: HashMap<&str, usize> = NOTE_ICONS.iter().enumerate().map(|(i, x)| (x.0, i)).collect();
+        let mut used: HashMap<&str, (Vec<bool>, usize)> = HashMap::new();
+        let own: Vec<String> = ix.notes.iter().map(|n| n.icon()).collect();
+        let take = |u: &mut (Vec<bool>, usize), i: usize| u.1 += usize::from(!std::mem::replace(&mut u.0[i], true));
+        let none = || (vec![false; NOTE_ICONS.len()], 0);
+        for (n, icon) in ix.notes.iter().zip(&own) {
+            if let Some(i) = place.get(icon.as_str()) {
+                take(used.entry(dir(&n.path)).or_insert_with(none), *i);
             }
         }
-        let mut last: HashMap<String, &'static str> = HashMap::new();
+        let find = word_of(NOTE_ICONS);
+        self.auto_icons.clear();
+        for (n, _) in ix.notes.iter().zip(&own).filter(|x| x.1.is_empty()) {
+            let u = used.entry(dir(&n.path)).or_insert_with(none);
+            let l = stem(&n.path).to_lowercase();
+            let at = find(&l).unwrap_or(vault::hash(&l) as usize % NOTE_ICONS.len());
+            let free = if u.1 < NOTE_ICONS.len() { (0..NOTE_ICONS.len()).map(|k| (at + k) % NOTE_ICONS.len()).find(|i| !u.0[*i]) } else { None };
+            let pick = free.unwrap_or(at);
+            take(u, pick);
+            self.auto_icons.insert(n.path.clone(), NOTE_ICONS[pick].0);
+        }
+        let any: Vec<_> = DIR_ICONS.iter().filter(|i| i.1.is_empty()).map(|i| i.0).collect();
+        let find = word_of(DIR_ICONS);
+        let mut taken: HashMap<&str, (HashSet<&str>, Option<usize>)> = HashMap::new();
         self.dir_icons.clear();
         for d in ix.dirs.iter() {
             let l = stem(d).to_lowercase();
-            let up = dir(d).to_string();
-            let known = DIR_ICONS.iter().find(|i| i.1.iter().any(|w| l.split(|c: char| !c.is_alphanumeric()).any(|x| x == *w))).map(|i| i.0);
-            let taken = |i: &str, m: &HashMap<Arc<str>, &'static str>| m.iter().any(|(p, x)| dir(p) == up && *x == i);
-            let any = DIR_ICONS.iter().filter(|i| i.1.is_empty()).map(|i| i.0).collect::<Vec<_>>();
-            let from = last.get(&up).and_then(|x| any.iter().position(|y| y == x)).map_or(vault::hash(&l) as usize % any.len(), |i| i + 1);
-            let pick = known.filter(|i| !taken(i, &self.dir_icons)).or_else(|| (0..any.len()).map(|k| any[(from + k) % any.len()]).find(|i| !taken(i, &self.dir_icons))).unwrap_or(any[from % any.len()]);
-            last.insert(up, pick);
+            let (taken, last) = taken.entry(dir(d)).or_default();
+            let from = last.map_or(vault::hash(&l) as usize % any.len(), |i| i + 1);
+            let known = find(&l).map(|i| DIR_ICONS[i].0).filter(|i| !taken.contains(i));
+            let pick = known.or_else(|| (0..any.len()).map(|k| any[(from + k) % any.len()]).find(|i| !taken.contains(i))).unwrap_or(any[from % any.len()]);
+            *last = any.iter().position(|i| *i == pick);
+            taken.insert(pick);
             self.dir_icons.insert(d.clone(), pick);
         }
     }
@@ -1019,7 +1112,7 @@ impl App {
         self.ix.files.iter().filter(|f| dir(f).is_empty() && crate::block::opens(f)).cloned().collect()
     }
 
-    fn ensure(&mut self, p: &str) -> bool {
+    pub fn ensure(&mut self, p: &str) -> bool {
         if self.docs.contains_key(p) {
             return true;
         }
@@ -1064,8 +1157,9 @@ impl App {
         self.tmpl_dir.len() > 1 && p.get(..self.tmpl_dir.len()).is_some_and(|d| d.eq_ignore_ascii_case(&self.tmpl_dir))
     }
 
-    fn count_due(&mut self) {
+    fn count(&mut self) {
         let t = today().to_string();
+        self.unfiled = self.ix.notes.iter().filter(|n| dir(&n.path).is_empty()).count() + self.inbox_files().len();
         self.due = self.ix.notes.iter().filter(|n| !self.is_tmpl(&n.path)).flat_map(|n| &n.tasks).filter(|k| !k.done() && !k.due.is_empty() && *k.due <= *t).count();
     }
 
@@ -1097,6 +1191,8 @@ impl App {
         self.cell = None;
         self.bar = None;
         self.gate = Default::default();
+        self.media.stop_all();
+        self.reader.clear();
         if self.remarks.is_some() {
             self.remarks = Some(Default::default());
         }
@@ -1142,6 +1238,7 @@ impl App {
             .map(|t| &t.view)
             .chain(&self.side)
             .filter_map(|v| if let View::Note(p) = v { Some(p.clone()) } else { None })
+            .chain(self.popped.iter().cloned())
             .collect();
         self.docs.retain(|k, d| d.dirty || d.saving || used.contains(&**k));
     }
@@ -1217,7 +1314,10 @@ impl App {
                     }
                     Some(Hit::File(i)) => {
                         let f = ix.files[i as usize].to_string();
-                        self.open(View::File(f), new, tx);
+                        self.open(View::File(f.clone()), new, tx);
+                        if let Some(page) = crate::reader::page_of(sub) {
+                            self.reader.jump(&f, page);
+                        }
                     }
                     None => {
                         let d = if t.contains('/') { String::new() } else { self.new_dir(from) };
@@ -1335,11 +1435,15 @@ impl App {
         if self.ix.get(&p).is_some() {
             return self.open(View::Note(p), false, tx);
         }
-        let t = self.obsidian("daily-notes.json")["template"].as_str().unwrap_or("").to_string();
-        let body = (!t.is_empty()).then(|| self.ix.find("", &t, false)).flatten().and_then(|h| if let Hit::Note(i) = h { Some(self.ix.notes[i as usize].text.to_string()) } else { None });
-        let text = body.map(|b| self.fill(&b, stem(&p))).unwrap_or_default();
+        let text = self.daily_seed(&p);
         self.settle();
         self.send(Cmd::Create { path: p, text, open: true });
+    }
+
+    pub fn daily_seed(&self, p: &str) -> String {
+        let t = self.obsidian("daily-notes.json")["template"].as_str().unwrap_or("").to_string();
+        let body = (!t.is_empty()).then(|| self.ix.find("", &t, false)).flatten().and_then(|h| if let Hit::Note(i) = h { Some(self.ix.notes[i as usize].text.to_string()) } else { None });
+        body.map(|b| self.fill(&b, stem(p))).unwrap_or_default()
     }
 
     pub fn templates(&self) -> Vec<Arc<Note>> {
@@ -1526,6 +1630,10 @@ impl App {
                     items.push(("date".into(), format!("{n}, {}", d.strftime("%-d %B")), format!("[[{}]]", stem(&self.daily_path(d)))));
                 }
             }
+            let task = md::blocks(&d.edit.text[l.start..a], 0).first().is_some_and(|b| b.task.is_some());
+            if task && let Some(at) = crate::remind::when(q, jiff::ZonedDateTime::now().datetime()) {
+                items.push(("reminder".into(), format!("Remind me {}", crate::remind::label(at)), crate::remind::mark(at)));
+            }
             for f in find::names(&ix, q, 6) {
                 let n = &ix.notes[f.id as usize];
                 let who = n.has_tag("person") || find::has(&n.path, "people/");
@@ -1575,6 +1683,8 @@ impl App {
                 }
             }
             "template" => self.act("template", tx),
+            "remind" => self.act("remind", tx),
+            "record" => self.act("record", tx),
             "image" => self.pick_file(tx),
             _ => {}
         }
@@ -1609,6 +1719,14 @@ impl App {
             d.edit.insert(&out);
             self.changed(&p, tx);
         }
+    }
+
+    pub fn take_recording(&mut self, note: &str, file: PathBuf, tx: &mut Tx) {
+        let name = file.file_name().and_then(|x| x.to_str()).unwrap_or("Recording.wav");
+        let to = self.free_name(&self.attach_to(name));
+        self.send(Cmd::Import { from: file, to: to.clone() });
+        let link = format!("![[{}]]\n", stem(&to));
+        self.change_text(note, |t| format!("{t}{}{link}", if t.is_empty() || t.ends_with('\n') { "" } else { "\n" }), tx);
     }
 
     pub fn free_name(&self, p: &str) -> String {
@@ -1670,7 +1788,7 @@ impl App {
     pub fn finder(&mut self, commands: bool, link: Option<Arc<str>>, tx: &mut Tx) {
         self.menu = None;
         self.sug = None;
-        self.find = Some(Finder { edit: TextEdit::new(""), names: vec![], files: vec![], inside: vec![], acts: vec![], sel: 0, commands, link_for: link, seq: 0 });
+        self.find = Some(Finder { edit: TextEdit::new(""), names: vec![], files: vec![], inside: vec![], pdfs: vec![], acts: vec![], sel: 0, commands, link_for: link, seq: 0 });
         self.finder_query("");
         tx.focus_when_shown("finder", false);
     }
@@ -1684,6 +1802,7 @@ impl App {
         f.names.clear();
         f.files.clear();
         f.inside.clear();
+        f.pdfs.clear();
         f.acts.clear();
         if !f.commands {
             if q.trim().is_empty() {
@@ -1694,14 +1813,16 @@ impl App {
                     let mut v: Vec<_> = ix.files.iter().filter(|p| crate::block::opens(p)).filter_map(|p| find::fuzzy(crate::pad::title(p), q).map(|s| (std::cmp::Reverse(s), p))).collect();
                     v.sort();
                     f.files = v.into_iter().take(4).map(|x| x.1.clone()).collect();
-                    let (seq, q, me) = (f.seq, q.to_string(), self.me.clone());
+                    let (seq, q, me, pdfs) = (f.seq, q.to_string(), self.me.clone(), self.reader.text.clone());
                     if q.len() > 1
                         && let Some(me) = me
                     {
                         std::thread::spawn(move || {
                             let v = find::search(&ix, &q, 30);
+                            let pdfs = crate::reader::hits(&pdfs, &q, 12);
                             me.update(move |s, _| {
                                 if let Some(f) = s.find.as_mut().filter(|f| f.seq == seq) {
+                                    f.pdfs = pdfs;
                                     f.inside = v.into_iter().filter(|x| !f.names.iter().any(|n| n.id == x.id && x.at.is_none())).collect();
                                 }
                             });
@@ -1712,7 +1833,7 @@ impl App {
         }
         let Some(f) = &mut self.find else { return };
         if f.link_for.is_none() && (f.commands || !q.is_empty()) {
-            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(a.1, q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
+            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(crate::lang::t(a.1), q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
             if !q.is_empty() {
                 v.sort_by_key(|x| std::cmp::Reverse(x.0));
             }
@@ -1721,7 +1842,7 @@ impl App {
     }
 
     pub fn finder_len(&self) -> usize {
-        self.find.as_ref().map_or(0, |f| f.names.len() + f.files.len() + f.inside.len() + f.acts.len() + (!f.commands && f.link_for.is_none() && !f.edit.text.trim().is_empty()) as usize)
+        self.find.as_ref().map_or(0, |f| f.names.len() + f.files.len() + f.inside.len() + f.pdfs.len() + f.acts.len() + (!f.commands && f.link_for.is_none() && !f.edit.text.trim().is_empty()) as usize)
     }
 
     pub fn finder_pick(&mut self, i: usize, new: bool, tx: &mut Tx) {
@@ -1733,6 +1854,11 @@ impl App {
         }
         let i = if i < n { i } else { i - f.files.len() };
         let (a, b, c) = (n, f.inside.len(), f.acts.len());
+        if let Some((p, page, _)) = i.checked_sub(a + b).and_then(|i| f.pdfs.get(i)) {
+            self.open(View::File(p.to_string()), new, tx);
+            return self.reader.jump(p, *page);
+        }
+        let i = if i < a + b { i } else { i - f.pdfs.len() };
         let ix = self.ix.clone();
         if i < a + b {
             let x = if i < a { &f.names[i] } else { &f.inside[i - a] };
@@ -1788,6 +1914,8 @@ impl App {
     pub fn run_search(&mut self) {
         let q = self.search.text.clone();
         self.hits.clear();
+        let plain = !q.split_whitespace().any(|w| w.contains(':') || w.starts_with('-'));
+        self.pdf_hits = if plain { crate::reader::hits(&self.reader.text, q.trim_matches('"'), 100) } else { Vec::new() };
         let (ix, me) = (self.ix.clone(), self.me.clone());
         let Some(me) = me else { return };
         std::thread::spawn(move || {
@@ -2089,6 +2217,9 @@ impl App {
                 }
             }
             "comment" => crate::comment::on_line(self, tx),
+            "capture" => crate::capture::open(self, tx),
+            "record" => crate::media::record(self, tx),
+            "remind" if !me.is_empty() => self.input("Set a reminder", "When, such as tomorrow 9am", "", &format!("remind-at:{me}"), tx),
             "find-in" => {
                 if self.doc().is_some() {
                     let sel = self.doc().map(|d| d.edit.selected().to_string()).filter(|s| !s.contains('\n')).unwrap_or_default();
@@ -2176,7 +2307,9 @@ impl App {
                 self.set.typewriter = !self.set.typewriter;
                 self.store();
             }
+            "layout-menu" | "layout-save" | "layout-use" | "layout-drop" | "pop-out" => crate::layout::act(self, id, arg, tx),
             "split" => {
+                self.peek = false;
                 self.side = if self.side.is_some() && arg.is_empty() { None } else { Some(if arg.is_empty() { self.view().clone() } else { View::Note(arg.into()) }) };
                 self.shown(tx);
             }
@@ -2384,6 +2517,10 @@ impl App {
             "loose" => self.open(View::Loose, false, tx),
             "trash" => self.open(View::Trash, false, tx),
             "settings" => self.open(View::Settings, false, tx),
+            "sync-page" => crate::sync::open_page(self, tx),
+            "ai-page" | "ai-ask" | "ai-links" | "ai-summarise" | "ai-rewrite" | "ai-translate" | "ai-prop" | "ai-words" | "ai-meaning" => crate::ai::act(self, id, arg, tx),
+            "sync-now" => self.sync_now(),
+            "theme-menu" | "theme-use" | "theme-save" | "theme-import" | "theme-export" => crate::skin::act(self, id, arg, tx),
             "open" => self.open(View::Note(arg.into()), false, tx),
             "open-tab" => self.open(View::Note(arg.into()), true, tx),
             "open-file" => {
@@ -2565,6 +2702,11 @@ impl App {
                 }
                 match id {
                     "db" => crate::grid::answer(self, arg, &v, tx),
+                    "remind-at" => crate::remind::set(self, arg, &v, tx),
+                    "layout-name" => self.act(&format!("layout-save:{v}"), tx),
+                    "theme-name" => self.act(&format!("theme-save:{v}"), tx),
+                    "ai-lang" => self.act(&format!("ai-translate:{v}"), tx),
+                    "ai-fill" => self.act(&format!("ai-prop:{v}"), tx),
                     "pad" => crate::pad::answer(self, arg, &v, tx),
                     "mkdir" => {
                         let p = join(arg, &clean(&v));
