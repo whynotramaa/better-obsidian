@@ -43,6 +43,7 @@ pub struct Settings {
     pub attach_dir: String,
     pub template: String,
     pub capture_inbox: bool,
+    pub language: usize,
     pub theme: String,
     pub snippets: bool,
     pub ai: crate::ai::Config,
@@ -99,6 +100,7 @@ impl Default for Settings {
             attach_dir: "Attachments".into(),
             template: String::new(),
             capture_inbox: false,
+            language: 0,
             theme: String::new(),
             snippets: true,
             ai: Default::default(),
@@ -216,7 +218,7 @@ pub struct MenuItem {
 }
 
 pub fn mi(icon: impl Into<Cow<'static, str>>, title: &str, act: impl Into<String>) -> MenuItem {
-    MenuItem { icon: icon.into(), title: title.into(), keys: String::new(), act: act.into() }
+    MenuItem { icon: icon.into(), title: crate::lang::t(title).into(), keys: String::new(), act: act.into() }
 }
 
 pub enum Ask {
@@ -593,6 +595,7 @@ impl App {
     }
 
     pub fn look(&mut self) {
+        crate::lang::set(self.set.language);
         let dark = match self.set.mode {
             1 => false,
             2 => true,
@@ -663,7 +666,8 @@ impl App {
     }
 
     pub fn say_with(&mut self, s: impl Into<String>, act: &str, tx: &mut Tx) {
-        self.toast = Some((s.into(), act.into()));
+        let s: String = s.into();
+        self.toast = Some((crate::lang::t(&s).to_string(), act.into()));
         self.toast_seq += 1;
         let n = self.toast_seq;
         self.later(5.0, tx, move |s, _| {
@@ -1723,7 +1727,7 @@ impl App {
         }
         let Some(f) = &mut self.find else { return };
         if f.link_for.is_none() && (f.commands || !q.is_empty()) {
-            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(a.1, q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
+            let mut v: Vec<_> = ACTIONS.iter().enumerate().filter_map(|(i, a)| find::fuzzy(crate::lang::t(a.1), q).map(|s| (s, i))).filter(|x| f.commands || x.0 > 900).collect();
             if !q.is_empty() {
                 v.sort_by_key(|x| std::cmp::Reverse(x.0));
             }

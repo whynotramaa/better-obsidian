@@ -148,7 +148,7 @@ A ticked box works today. An empty box is still to build. Items marked "server" 
 - [ ] 120. Side panels that hide
 - [x] 121. Save and switch window layouts
 - [ ] 122. Focus mode
-- [ ] 123. App in other languages
+- [x] 123. App in other languages
 
 ## Look
 

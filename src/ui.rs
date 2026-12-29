@@ -7,6 +7,7 @@ use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, Row, SugKind, View, ca
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
 use crate::note::{Hit, Note, Task, Val, date_in, dir, join, stem};
+use crate::lang::t;
 use crate::theme::{Wt, ACCENTS, NAV, SMALL, SMALL_M, UI, UI_R, mono, ts};
 use crate::vault;
 
@@ -54,7 +55,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
 }
 
 pub fn button(a: &App, key: &str, label: &str, main: bool) -> El {
-    let th = &a.th;
+    let (th, label) = (&a.th, t(label));
     let b = row().key(key.to_string()).role("button").label(label.to_string()).h(36.0).px(15.0).radius(10.0).center().cursor(Cursor::Pointer);
     if main {
         b.fill(th.acc).hover_fill(th.acc.mix(th.panel, 0.12)).child(text(label.to_string()).font(UI).color(th.onacc))
@@ -87,7 +88,7 @@ fn welcome(a: &App) -> El {
 
 
 fn nav(a: &App, icon: &str, label: &str, v: View, note: String, hot: bool, last: bool) -> El {
-    let th = &a.th;
+    let (th, label) = (&a.th, t(label));
     let on = *a.view() == v;
     let mut r = row().key(format!("nav{label}")).role("button").label(label.to_string()).w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic(icon, 20.0)).child(text(label.to_string()).font(NAV.wt(if on { 600.0 } else { 500.0 })).color(th.text).grow(1.0));
     if !note.is_empty() {
@@ -110,18 +111,18 @@ fn sidebar(a: &App) -> El {
             s.menu = Some(Menu { key: Some("vault".into()), at: [0.0; 4], items, sel: 0 });
         }),
     ).child(icon_btn(a, "newnote", "New note", "new").on_press(|s: &mut App, tx: &mut Tx| s.act("new-root", tx))).child(icon_btn(a, "sidebar", "Hide sidebar", "hide").on_press(|s: &mut App, tx: &mut Tx| s.act("sidebar", tx)));
-    let find = row().key("findbtn").role("button").label("Find or create").w_full().h(38.0).px(12.0).gap(10.0).radius(10.0).center_y().fill(th.panel).border(1.0, th.line).cursor(Cursor::Pointer).child(th.ic("find", 17.0)).child(text("Find or create").font(UI_R).color(th.faint).grow(1.0)).child(text("Ctrl O").font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("find", tx));
+    let find = row().key("findbtn").role("button").label(t("Find or create")).w_full().h(38.0).px(12.0).gap(10.0).radius(10.0).center_y().fill(th.panel).border(1.0, th.line).cursor(Cursor::Pointer).child(th.ic("find", 17.0)).child(text(t("Find or create")).font(UI_R).color(th.faint).grow(1.0)).child(text("Ctrl O").font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("find", tx));
     let places = col()
         .w_full()
         .pt(8.0)
         .child(nav(a, "inbox", "Inbox", View::Inbox, if inbox > 0 { format!("{inbox}") } else { String::new() }, false, false))
         .child(
-            col().w_full().child(row().key("navToday").role("button").label("Today").w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic("today", 20.0)).child(text("Today").font(NAV).color(th.text).grow(1.0)).child(row().key("navCal").role("button").label("Open Calendar").help("Calendar").h(28.0).px(8.0).mr(-8.0).radius(8.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sel).child(text(today().strftime("%-d %b").to_string()).font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("calendar", tx))).on_press(|s: &mut App, tx: &mut Tx| s.act("today", tx))).child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))),
+            col().w_full().child(row().key("navToday").role("button").label(t("Today")).w_full().h(44.0).px(12.0).gap(12.0).center_y().radius(12.0).cursor(Cursor::Pointer).hover_fill(th.hover).child(th.ic("today", 20.0)).child(text(t("Today")).font(NAV).color(th.text).grow(1.0)).child(row().key("navCal").role("button").label("Open Calendar").help("Calendar").h(28.0).px(8.0).mr(-8.0).radius(8.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sel).child(text(today().strftime("%-d %b").to_string()).font(SMALL).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("calendar", tx))).on_press(|s: &mut App, tx: &mut Tx| s.act("today", tx))).child(el().w_full().pl(12.0).child(el().w_full().h(1.0).fill(th.line))),
         )
         .child(nav(a, "tasks", "Tasks", View::Tasks, if due > 0 { format!("{due} due") } else { String::new() }, false, false))
         .child(nav(a, "graph", "Graph", View::Graph, String::new(), false, false))
         .child(nav(a, "star", "Starred", View::Starred, String::new(), false, true));
-    let label = row().w_full().h(36.0).pl(12.0).pr(4.0).center_y().child(text("Folders").font(SMALL).color(th.faint).grow(1.0)).child(icon_btn(a, "sort", "Sort notes", "sort").on_press(|s: &mut App| {
+    let label = row().w_full().h(36.0).pl(12.0).pr(4.0).center_y().child(text(t("Folders")).font(SMALL).color(th.faint).grow(1.0)).child(icon_btn(a, "sort", "Sort notes", "sort").on_press(|s: &mut App| {
         s.menu = Some(Menu { key: Some("sort".into()), at: [0.0; 4], items: vec![mi("sort-name", "By name", "sort:name"), mi("sort-edited", "Last edited first", "sort:edited"), mi("sort-created", "Newest first", "sort:created"), mi("sort-hand", "By hand", "sort:hand")], sel: 0 });
     })).child(icon_btn(a, "newfolder", "New folder", "addf").on_press(|s: &mut App, tx: &mut Tx| s.act("new-folder", tx)));
     let tree = scroller("treebox").grow(1.0).flex_basis(0.0).min_h(0.0).child(col().key("tree").w_full().virtual_rows::<App>(a.rows.len(), 40.0, |s, i| Cow::Owned(s.rows.get(i).map_or(String::new(), |r| r.path.to_string())), |s, i| s.rows.get(i).map_or(el(), |r| tree_row(s, r))));
@@ -130,6 +131,7 @@ fn sidebar(a: &App) -> El {
 }
 
 fn rail_btn(a: &App, icon: &str, label: &str, key: &str, on: bool) -> El {
+    let label = t(label);
     let e = el().key(format!("rail{key}")).role("button").label(label.to_string()).help(label.to_string()).help_side(Side::Right).size(40.0, 40.0).radius(12.0).center().cursor(Cursor::Pointer).child(note_icon(a, icon, 20.0));
     if on { e.fill(a.th.raise).border(1.0, a.th.line) } else { e.hover_fill(a.th.hover) }
 }
@@ -151,6 +153,7 @@ fn rail(a: &App) -> El {
 }
 
 fn foot_btn(a: &App, id: &'static str, label: &str) -> El {
+    let label = t(label);
     row().key(format!("foot{id}")).role("button").label(label.to_string()).h(36.0).px(12.0).gap(9.0).radius(10.0).center_y().hover_fill(a.th.hover).cursor(Cursor::Pointer).child(a.th.ic(id, 18.0)).child(text(label.to_string()).font(UI).color(a.th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.act(id, tx))
 }
 
@@ -230,6 +233,7 @@ fn tree_row(a: &App, r: &Row) -> El {
 
 fn view_name(a: &App, v: &View) -> (String, String) {
     let s = |i: &str, n: &str| (i.to_string(), n.to_string());
+    let s = |i: &str, n: &str| s(i, if matches!(v, View::File(_) | View::Tag(_) | View::Search(_)) { n } else { t(n) });
     match v {
         View::Home => s("note", "New tab"),
         View::Note(p) => a.ix.get(p).map_or(("note".into(), stem(p).to_string()), |n| (a.icon_of(n), a.name_of(n))),
@@ -338,6 +342,7 @@ fn page(key: &str, c: El) -> El {
 }
 
 fn empty(a: &App, icon: &str, t: &str, s: &str) -> El {
+    let (t, s) = (crate::lang::t(t), crate::lang::t(s));
     el().w_full().grow(1.0).center().child(col().center().gap(6.0).child(a.th.ic(icon, 36.0)).child(text(t.to_string()).font(ts(16.0, 24.0, 600.0)).color(a.th.text).pt(8.0)).child(text(s.to_string()).font(UI_R).color(a.th.mut_)))
 }
 
@@ -499,7 +504,7 @@ fn chips(a: &App, n: &Note, lock: bool) -> El {
         r = r.child(prop_field(a, k, e));
     }
     if !lock {
-        r = r.child(row().key("add-prop").role("button").label("Add property").h(28.0).px(9.0).gap(6.0).radius(14.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(th.icm("add", 13.0, th.faint)).child(text("Property").font(SMALL_M).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("add-prop", tx)));
+        r = r.child(row().key("add-prop").role("button").label("Add property").h(28.0).px(9.0).gap(6.0).radius(14.0).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(th.icm("add", 13.0, th.faint)).child(text(t("Property")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App, tx: &mut Tx| s.act("add-prop", tx)));
     }
     r
 }
@@ -765,7 +770,7 @@ fn backlinks(a: &App, n: &Arc<Note>, p: &str) -> El {
     if name.len() > 3 {
         let k = format!("men{p}");
         let open = a.panel == Some("mentions");
-        c = c.child(row().key(k).role("button").label("Unlinked mentions").h(34.0).gap(8.0).pt(8.0).center_y().cursor(Cursor::Pointer).child(th.icm(if open { "down" } else { "right" }, 12.0, th.faint)).child(text("Mentions without a link").font(SMALL_M).color(th.faint)).on_press(|s: &mut App| s.panel = if s.panel == Some("mentions") { None } else { Some("mentions") }));
+        c = c.child(row().key(k).role("button").label("Unlinked mentions").h(34.0).gap(8.0).pt(8.0).center_y().cursor(Cursor::Pointer).child(th.icm(if open { "down" } else { "right" }, 12.0, th.faint)).child(text(t("Mentions without a link")).font(SMALL_M).color(th.faint)).on_press(|s: &mut App| s.panel = if s.panel == Some("mentions") { None } else { Some("mentions") }));
         if open {
             let ix = a.ix.clone();
             let mut any = false;
@@ -877,6 +882,7 @@ fn file_page(a: &App, f: &str) -> El {
 }
 
 pub fn heading(a: &App, t: &str, sub: &str) -> El {
+    let (t, sub) = (crate::lang::t(t), crate::lang::t(sub));
     let mut c = col().w_full().gap(4.0).pb(16.0).child(text(t.to_string()).font(ts(28.0, 36.0, 600.0).tracking(-0.6)).color(a.th.text));
     if !sub.is_empty() {
         c = c.child(text(sub.to_string()).font(UI_R).color(a.th.mut_).wrap());
@@ -991,7 +997,7 @@ fn search(a: &App) -> El {
     if q.trim().is_empty() {
         let v: Vec<_> = a.vs().stars.into_iter().filter_map(|s| s.strip_prefix('?').map(str::to_string)).collect();
         if !v.is_empty() {
-            c = c.child(text("Saved searches").font(SMALL).color(th.faint).pt(14.0));
+            c = c.child(text(t("Saved searches")).font(SMALL).color(th.faint).pt(14.0));
         }
         for s in v {
             c = c.child(saved_search(a, &s));
@@ -1023,7 +1029,7 @@ fn search(a: &App) -> El {
     }
     c = c.child(bar);
     c = c.child(text(match a.hits.len() {
-        0 if a.pdf_hits.is_empty() => "Nothing found".into(),
+        0 if a.pdf_hits.is_empty() => t("Nothing found").into(),
         500 => "First 500 matches".into(),
         n => format!("{} found", n + a.pdf_hits.len()),
     }).font(SMALL).color(th.faint).py(10.0));
@@ -1232,6 +1238,7 @@ fn graph_drag(s: &mut App, d: &mut rune::Drag, tx: &mut Tx) {
 }
 
 pub fn setting(a: &App, t: &str, sub: &str, e: El) -> El {
+    let (t, sub) = (crate::lang::t(t), crate::lang::t(sub));
     row().w_full().min_h(58.0).py(8.0).gap(20.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], a.th.line).child(col().grow(1.0).min_w(0.0).child(text(t.to_string()).font(UI).color(a.th.text)).child(if sub.is_empty() { el() } else { text(sub.to_string()).font(SMALL).color(a.th.mut_).wrap() })).child(e)
 }
 
@@ -1248,7 +1255,7 @@ pub const FONT_FIELDS: [&str; 4] = ["Interface", "Headings", "Notes", "Code"];
 fn settings(a: &App) -> El {
     let th = &a.th;
     let s = &a.set;
-    let sect = |t: &str| text(t.to_string()).font(ts(16.0, 24.0, 600.0)).color(th.text).pt(26.0).pb(4.0);
+    let sect = |name: &str| text(t(name).to_string()).font(ts(16.0, 24.0, 600.0)).color(th.text).pt(26.0).pb(4.0);
     let step = |key: &'static str, v: String, f: fn(&mut App, f32)| {
         let b = |ic: &str, d: f32| icon_btn(a, ic, if d > 0.0 { "More" } else { "Less" }, &format!("{key}{d}")).on_press(move |s: &mut App, tx: &mut Tx| {
             f(s, d);
@@ -1267,7 +1274,7 @@ fn settings(a: &App) -> El {
     }
     let font = |i: usize, v: &str| {
         let v = v.to_string();
-        row().key(format!("font{i}")).role("button").label(FONT_FIELDS[i]).h(36.0).min_w(200.0).px(12.0).gap(8.0).radius(10.0).border(1.0, th.line).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if v.is_empty() { "Same as interface".into() } else { v.replace(" VF", "") }).font(UI).color(th.text).grow(1.0).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| {
+        row().key(format!("font{i}")).role("button").label(FONT_FIELDS[i]).h(36.0).min_w(200.0).px(12.0).gap(8.0).radius(10.0).border(1.0, th.line).center_y().cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if v.is_empty() { t("Same as interface").into() } else { v.replace(" VF", "") }).font(UI).color(th.text).grow(1.0).truncate()).child(th.icm("down", 12.0, th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| {
             s.load_fonts();
             s.ask = Some(Ask::Text { title: format!("{} font", FONT_FIELDS[i]), label: "Search your fonts".into(), edit: TextEdit::new(""), act: format!("font:{i}") });
             tx.focus_when_shown("ask", false);
@@ -1280,6 +1287,10 @@ fn settings(a: &App) -> El {
         .w_full()
         .child(heading(a, "Settings", ""))
         .child(sect("Look"))
+        .child(setting(a, "Language", "", seg(a, &std::array::from_fn::<_, 5, _>(|i| (crate::lang::NAMES[i], s.language == i)), |s, i, tx| {
+            s.set.language = i;
+            s.fonts_changed(tx);
+        }, "language")))
         .child(setting(a, "Theme", "", seg(a, &[("System", s.mode == 0), ("Light", s.mode == 1), ("Dark", s.mode == 2)], |s, i, _| {
             s.set.mode = i as u8;
             s.look();
@@ -1328,7 +1339,7 @@ fn settings(a: &App) -> El {
         let k = a.keys_for(id);
         let i = id.to_string();
         let wait = matches!(&a.ask, Some(Ask::Keys { id: x }) if x == id);
-        c = c.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(name.to_string()).font(UI_R).color(th.text).grow(1.0)).child(row().key(format!("key{id}")).role("button").label(format!("Change shortcut for {name}")).h(28.0).px(10.0).radius(8.0).center().border(1.0, if wait { th.strong } else { th.line }).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if wait { "Press keys".into() } else if k.is_empty() { "Add".into() } else { pretty(&k) }).font(SMALL_M).color(if k.is_empty() { th.faint } else { th.mut_ })).on_press(move |s: &mut App| s.ask = Some(Ask::Keys { id: i.clone() }))));
+        c = c.child(row().w_full().h(42.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(text(t(name).to_string()).font(UI_R).color(th.text).grow(1.0)).child(row().key(format!("key{id}")).role("button").label(format!("Change shortcut for {name}")).h(28.0).px(10.0).radius(8.0).center().border(1.0, if wait { th.strong } else { th.line }).cursor(Cursor::Pointer).hover_fill(th.sunk).child(text(if wait { t("Press keys").into() } else if k.is_empty() { t("Add").into() } else { pretty(&k) }).font(SMALL_M).color(if k.is_empty() { th.faint } else { th.mut_ })).on_press(move |s: &mut App| s.ask = Some(Ask::Keys { id: i.clone() }))));
     }
     c
 }
@@ -1349,7 +1360,7 @@ pub fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl
 fn finder(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
     let f = a.find.as_ref().unwrap();
-    let hint = if f.link_for.is_some() { "Merge into which note?" } else if f.commands { "What do you want to do?" } else { "Find or create" };
+    let hint = if f.link_for.is_some() { t("Merge into which note?") } else if f.commands { t("What do you want to do?") } else { t("Find or create") };
     let head = row().w_full().h(54.0).px(18.0).gap(12.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("find", 20.0)).child(text_input(&f.edit, ts(16.0, 24.0, 400.0)).key("finder").label(hint).single_line().placeholder(hint, th.faint).color(th.text).grow(1.0).on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.edit)).on_input_change(|s: &mut App, _| {
         let q = s.find.as_ref().map(|f| f.edit.text.clone()).unwrap_or_default();
         s.finder_query(&q);
@@ -1358,7 +1369,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
     let word = q.split_whitespace().next().unwrap_or("");
     let mut l = col().w_full().padding(8.0);
     let mut i = 0;
-    let sect = |t: &str| row().h(28.0).px(10.0).center_y().child(text(t.to_string()).font(SMALL).color(th.faint));
+    let sect = |name: &str| row().h(28.0).px(10.0).center_y().child(text(t(name).to_string()).font(SMALL).color(th.faint));
     let line = |i: usize, icon: El, body: El, end: El| {
         let on = i == f.sel;
         row().key(format!("hit:{i}")).role("option").checked(on).w_full().min_h(40.0).px(10.0).py(5.0).gap(12.0).radius(10.0).center_y().cursor(Cursor::Pointer).border(1.0, if on { th.strong } else { th.float }).fill(if on { th.sel } else { th.float }).child(icon).child(body.grow(1.0).min_w(0.0)).child(end).on_press(move |s: &mut App, tx: &mut Tx| s.finder_pick(i, false, tx)).on_hover(move |s: &mut App| {
@@ -1404,7 +1415,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
     for x in &f.acts {
         let (id, name, icon, _) = ACTIONS[*x];
         let k = a.keys_for(id);
-        l = l.child(line(i, th.ic(icon, 20.0), col().child(marked(a, name, word, UI).color(th.text)), text(pretty(&k)).font(SMALL).color(th.faint)));
+        l = l.child(line(i, th.ic(icon, 20.0), col().child(marked(a, t(name), word, UI).color(th.text)), text(pretty(&k)).font(SMALL).color(th.faint)));
         i += 1;
     }
     if !f.commands && f.link_for.is_none() && !q.is_empty() {
@@ -1510,7 +1521,7 @@ fn menu_box(a: &App) -> El {
 }
 
 fn menu_row(a: &App, key: String, icon: El, title: &str, end: &str, on: bool) -> El {
-    let th = &a.th;
+    let (th, title) = (&a.th, t(title));
     let mut r = row().key(key).role("menuitem").label(title.to_string()).w_full().h(34.0).px(9.0).gap(11.0).radius(9.0).center_y().cursor(Cursor::Pointer).border(1.0, if on { th.strong } else { th.float }).fill(if on { th.sel } else { th.float }).child(icon).child(text(title.to_string()).font(UI_R).color(th.text).truncate().grow(1.0));
     if !end.is_empty() {
         r = r.child(text(end.to_string()).font(SMALL).color(th.faint));
@@ -1598,7 +1609,7 @@ fn changes(a: &App, old: &str, new: &str) -> El {
 
 fn ask(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
-    let title = |t: &str| text(t.to_string()).font(ts(17.0, 24.0, 600.0)).color(th.text);
+    let title = |name: &str| text(t(name).to_string()).font(ts(17.0, 24.0, 600.0)).color(th.text);
     let foot = |yes: &str| row().w_full().justify_end().gap(8.0).pt(6.0).child(button(a, "no", "Cancel", false).on_press(|s: &mut App| s.ask = None)).child(button(a, "yes", yes, true).on_press(|s: &mut App, tx: &mut Tx| s.answer(tx)));
     let input = |e: &TextEdit, hint: &str| row().w_full().h(40.0).px(12.0).radius(10.0).fill(th.sunk).border(1.0, th.line).center_y().child(field(a, e, "ask", hint).grow(1.0).on_edit_opt(|s: &mut App| match &mut s.ask {
         Some(Ask::Text { edit, .. } | Ask::Move { edit, .. } | Ask::Icon { edit, .. } | Ask::Relate { edit, .. }) => Some(edit),
