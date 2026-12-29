@@ -167,6 +167,7 @@ pub fn note_menu(p: &str) -> Vec<MenuItem> {
         i("duplicate", "Duplicate", "duplicate"),
         i("merge", "Merge into another note", "merge"),
         i("copy-link", "Copy link", "copy-link"),
+        i("app-link", "Copy link for other apps", "copy-link"),
         i("slides", "Show as slides", "slides"),
         i("export-pdf", "Save as PDF", "file"),
         i("export-docx", "Save as Word", "note"),
@@ -1299,6 +1300,7 @@ fn settings(a: &App) -> El {
             }
             Err(e) => s.say(e, tx),
         })))
+        .child(setting(a, "Links from other apps", "Makes links that start with mike:// open in this app.", button(a, "uselinks", "Set up", false).on_press(|s: &mut App| s.set_up_links())))
         .child(sect("Shortcuts"));
     for (id, name, ..) in ACTIONS {
         let k = a.keys_for(id);

@@ -15,6 +15,7 @@ mod graph;
 mod grid;
 mod html;
 mod icons;
+mod links;
 mod lock;
 mod mcp;
 mod md;
@@ -94,6 +95,12 @@ fn main() {
     if let Some(code) = cli::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         std::process::exit(code);
     }
+    if !rune::is_headless() {
+        rune::url_schemes([links::SCHEME]);
+        if !rune::single_instance("app.mike") {
+            return;
+        }
+    }
     let spec = AppSpec::<App> {
         fonts: FONTS,
         min_size: Some((380.0, 420.0)),
@@ -112,6 +119,7 @@ fn main() {
         App::new(tx, app::load_settings())
     })
     .app_id("mike")
+    .on_open_url(|a, url, tx| a.open_link(url, tx))
     .on_close_request(|a, _| {
         a.finish();
         CloseResponse::Close

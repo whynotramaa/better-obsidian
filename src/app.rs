@@ -323,6 +323,7 @@ pub struct App {
     pub vim: vim::Vim,
     api: Option<(u16, Arc<AtomicBool>)>,
     pub api_error: Option<String>,
+    pub pending_link: Option<String>,
     pub form: HashMap<String, TextEdit>,
     pub form_tried: bool,
     pub save_due: bool,
@@ -390,6 +391,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("copy-rich", "Copy note as rich text", "copy-rich", ""),
     ("copy-plain", "Copy note as plain text", "copy-plain", ""),
     ("copy-link", "Copy link to this note", "copy-link", ""),
+    ("app-link", "Copy link for other apps", "copy-link", ""),
     ("reveal", "Show in file manager", "reveal", ""),
     ("template", "Insert template", "template", ""),
     ("random", "Open a random note", "random", ""),
@@ -530,6 +532,7 @@ impl App {
             vim: vim::Vim::default(),
             api: None,
             api_error: None,
+            pending_link: None,
             form: HashMap::new(),
             form_tried: false,
             save_due: false,
@@ -740,6 +743,9 @@ impl App {
                 self.form.clear();
                 self.root = Some(p.clone());
                 self.loading = false;
+                if let Some(url) = self.pending_link.take() {
+                    self.open_link(&url, tx);
+                }
                 self.tmpl_dir = self.obsidian("templates.json")["folder"].as_str().unwrap_or("Templates").trim_matches('/').to_lowercase() + "/";
                 self.count_due();
                 self.set.recents.retain(|r| *r != p);
@@ -2216,6 +2222,7 @@ impl App {
                     self.say("Copied", tx);
                 }
             }
+            "app-link" => self.copy_app_link(&me, tx),
             "copy-link" => {
                 tx.copy(format!("[[{}]]", self.ix.link_name(&me)));
                 self.say("Link copied", tx);
