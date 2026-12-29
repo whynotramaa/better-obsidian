@@ -645,7 +645,7 @@ fn layer(a: &App, path: &str, doc: &Value, art: bool, pan: [f32; 2], z: f32, siz
             let p = (18.0 * z).max(3.0);
             let base = base.clip_rounded(14.0 * z.clamp(0.4, 1.0));
             let st = block::style(a);
-            let inner = |t: &str, q: &str, at: usize| blocks(a, t, &Src { depth: 2, ..Src::at(q.into(), at) });
+            let inner = |t: &str, q: &str, at: usize| blocks(a, t, &Src { depth: 2, ..Src::at(q.into(), at) }, &[]);
             let small = SMALL_M.wt(500.0);
             cards.push(match s(n, "type") {
                 "text" => match editing(i) {

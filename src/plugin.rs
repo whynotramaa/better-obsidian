@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::api::{self, Write};
-use crate::app::{App, Ask, Menu, mi};
+use crate::app::{App, Ask, Menu, PALETTE, mi};
 use crate::note::Index;
 use crate::vault::{self, data_dir};
 
@@ -125,7 +125,7 @@ impl App {
                 }
                 let mut items: Vec<_> = names.iter().map(|n| mi("commands", n, format!("plugin-run:{n}"))).collect();
                 items.push(mi("reveal", "Open plugins folder", "plugin-folder"));
-                a.menu = Some(Menu { key: None, at: [a.mouse[0], a.mouse[1], 1.0, 1.0], items, sel: 0 });
+                a.menu = Some(Menu { key: Some(PALETTE.into()), at: [0.0; 4], items, sel: 0 });
             });
         });
     }

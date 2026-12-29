@@ -103,16 +103,20 @@ pub fn check(th: &Theme, state: u8) -> El {
     }
 }
 
-pub fn blocks(a: &App, t: &str, src: &Src) -> El {
+pub fn blocks(a: &App, t: &str, src: &Src, folded: &[usize]) -> El {
     let mut c = col().w_full().min_w(0.0);
     let st = style(a);
     let bs = md::blocks(t, if src.depth == 0 { md::front(t) } else { 0 });
     let mut i = 0;
     let gap = a.px() * 0.7;
     let fonts = editor::Fonts { size: a.px(), ..a.fonts.clone() };
+    let mut fold = None;
     while i < bs.len() {
         let b = &bs[i];
         i += 1;
+        if editor::tucked(&mut fold, b, folded) {
+            continue;
+        }
         let e = match b.kind {
             Kind::Blank => {
                 c = c.child(el().h(gap));
@@ -142,7 +146,7 @@ pub fn blocks(a: &App, t: &str, src: &Src) -> El {
             Kind::Item => item(a, t, b, st, src),
             Kind::Quote => {
                 let q = unquote(&t[b.at.clone()]);
-                row().w_full().gap(14.0).child(el().w(3.0).radius(1.5).fill(a.th.strong)).child(blocks(a, &q, &src.quoted(&t[b.at.clone()], b.at.start)).grow(1.0))
+                row().w_full().gap(14.0).child(el().w(3.0).radius(1.5).fill(a.th.strong)).child(blocks(a, &q, &src.quoted(&t[b.at.clone()], b.at.start), &[]).grow(1.0))
             }
             _ => el().w_full().py(6.0).child(widget(a, t, b, src)),
         };
@@ -216,7 +220,7 @@ fn toggle(a: &App, title: &str, body: &str, src: &Src, k: u64, closed: bool) -> 
     let head = head.child(a.th.icm(if open { "down" } else { "right" }, 14.0, a.th.mut_)).child(line(a, title, st.wt(600.0), src));
     let mut c = col().w_full().child(head);
     if open {
-        c = c.child(el().w_full().pl(22.0).pt(4.0).child(blocks(a, body.trim_matches('\n'), &Src { depth: src.depth + 1, ..src.clone() })));
+        c = c.child(el().w_full().pl(22.0).pt(4.0).child(blocks(a, body.trim_matches('\n'), &Src { depth: src.depth + 1, ..src.clone() }, &[])));
     }
     c
 }
@@ -255,7 +259,7 @@ fn callout(a: &App, s: &str, src: &Src, at: usize, k: u64) -> El {
         let mut r = row().w_full().gap(28.0);
         let mut off = 0;
         for part in body.split("\n---\n") {
-            r = r.child(col().flex_basis(0.0).grow(1.0).min_w(0.0).child(blocks(a, part, &bq.shift(off.min(body.len())))));
+            r = r.child(col().flex_basis(0.0).grow(1.0).min_w(0.0).child(blocks(a, part, &bq.shift(off.min(body.len())), &[])));
             off += part.len() + 5;
         }
         return r;
@@ -278,7 +282,7 @@ fn callout(a: &App, s: &str, src: &Src, at: usize, k: u64) -> El {
         c = c.child(l);
     }
     if open && !body.trim().is_empty() {
-        c = c.child(blocks(a, body, &bq));
+        c = c.child(blocks(a, body, &bq, &[]));
     }
     row().w_full().radius(12.0).fill(bg).px(16.0).py(12.0).gap(12.0).child(el().h(a.px() * a.set.leading).center().child(a.th.icm(icon, 20.0, fg))).child(c)
 }
@@ -334,6 +338,12 @@ pub fn diagram_style(th: &Theme, wide: f32) -> rune_mermaid::DiagramStyle {
 
 pub fn svg(a: &App, src: &str) -> Option<String> {
     rune_mermaid::try_render_svg(src, &diagram_style(&a.th, a.set.width)).ok()
+}
+
+pub fn drawing(a: &App, src: &str) -> Option<(El, [f32; 2])> {
+    let mut st = diagram_style(&a.th, a.set.width);
+    st.max_width = 1e5;
+    rune_mermaid::render_drawing(&decide(src, &a.th), &st, rune_mermaid::Hover::Off, a.th.text).map(|d| (d.el, d.size))
 }
 
 pub fn diagram(a: &App, src: &str, k: u64) -> Result<El, String> {
@@ -418,7 +428,7 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
                 head.child(seg(a, &[("Diagram", !as_code), ("Code", as_code)], move |s: &mut App, i, _| {
                     if i == 1 { s.code_view.insert(k); } else { s.code_view.remove(&k); }
                 }, &format!("dv{k}")))
-                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone() })))
+                .child(icon_btn(a, "expand", "Open full size", &format!("zoom{k}")).on_press(move |s: &mut App| s.ask = Some(Ask::Zoom { src: z.clone(), k: 1.0, pan: [0.0; 2], last: [0.0; 2] })))
             }
             Err(_) => head,
         }
@@ -631,7 +641,7 @@ fn embed(a: &App, s: &str, src: &Src) -> El {
                 .pb(16.0)
                 .gap(4.0)
                 .child(row().key(format!("em{}{}", src.key, hash(s))).role("button").label(format!("Open {}", a.name_of(n))).gap(8.0).h(28.0).center_y().cursor(Cursor::Pointer).child(note_icon(a, &a.icon_of(n), 16.0)).child(text(format!("{}{}", a.name_of(n), if sub.is_empty() { String::new() } else { format!(", {}", sub.trim_start_matches('^')) })).font(SMALL_M).color(th.mut_)).on_press(move |s: &mut App, tx: &mut Tx| s.open(View::Note(p.clone()), false, tx)))
-                .child(blocks(a, body, &inner))
+                .child(blocks(a, body, &inner, &[]))
         }
         Some(Hit::Note(_)) => text("This note is already shown above.").font(SMALL).color(th.faint),
         None => {

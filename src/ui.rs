@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rune::{Align, CaretShape, CaretStyle, Cursor, Cx, DragPayload, El, Key, KeyEvent, LineWidgetHeight, ScrollSpec, Side, SurfaceFit, TextEdit, Tx, col, el, row, spacer, text, text_input};
 
-use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, Row, SugKind, View, cap, mi, prop_icon, today};
+use crate::app::{ACTIONS, App, Ask, Menu, MenuItem, Mode, PALETTE, Row, SugKind, View, cap, mi, prop_icon, today};
 use crate::block::{self, Src, check, icon_btn, marked, note_icon, note_row, seg};
 use crate::md::{self, Kind};
 use crate::{server, vim};
@@ -44,6 +44,7 @@ pub fn root(a: &App, cx: &mut Cx<App>) -> El {
     if side && narrow {
         body = body.child(el().absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.6)).on_press(|s: &mut App| s.drawer = false)).child(el().absolute(0.0, 0.0).h_full().fill(th.frame).border(1.0, th.strong).child(sidebar(a)).raise());
     }
+    body = body.child(el().key(PALETTE).absolute(w / 2.0, palette_top(h)).size(1.0, 1.0));
     body = body.child(hover_card(a)).child(suggestions(a, cx)).child(menu(a)).child(toast(a));
     if a.find.is_some() {
         body = body.child(finder(a, w, h));
@@ -568,7 +569,7 @@ fn note_page(a: &App, cx: &mut Cx<App>, p: &str) -> El {
         })
     };
     let head = col().w_full().gap(12.0).pb(18.0).child(tile).child(title).child(chips(a, n, d.lock));
-    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }) } else { editor(a, cx, p) };
+    let body = if read { block::blocks(a, d.text(), &Src { path: key.clone(), map: [(0, 0)].into(), depth: 0, key: 0 }, &d.folded) } else { editor(a, cx, p) };
     let wide = a.set.width + 64.0;
     let mut c = col().w_full().max_w(wide).px(32.0).pt(if a.focus_mode { 80.0 } else { 28.0 }).child(head).child(body);
     c = c.child(el().key(format!("tail:{p}")).w_full().h(if a.set.typewriter { 420.0 } else { 90.0 }).cursor(Cursor::Text).on_press(move |s: &mut App, tx: &mut Tx| {
@@ -1336,6 +1337,16 @@ pub fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl
     )
 }
 
+fn zoom_diagram(s: &mut App, by: f32) {
+    if let Some(Ask::Zoom { k, .. }) = &mut s.ask {
+        *k = (*k * by).clamp(0.25, 8.0);
+    }
+}
+
+fn palette_top(h: f32) -> f32 {
+    (h * 0.1).max(16.0)
+}
+
 fn finder(a: &App, w: f32, h: f32) -> El {
     let th = &a.th;
     let f = a.find.as_ref().unwrap();
@@ -1402,7 +1413,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
         }
         body = body.child(p);
     }
-    overlay(a, w, h, 900.0, (h * 0.1).max(16.0), col().w_full().child(head).child(body), |s| s.find = None)
+    overlay(a, w, h, 900.0, palette_top(h), col().w_full().child(head).child(body), |s| s.find = None)
 }
 
 fn preview(a: &App, n: &Arc<Note>, at: Option<usize>) -> El {
@@ -1417,7 +1428,7 @@ fn preview(a: &App, n: &Arc<Note>, at: Option<usize>) -> El {
     }
     let src = Src { path: n.path.clone(), map: [(0, from)].into(), depth: 2, key: vault::hash(&n.path) };
     let n = n.clone();
-    col().w_full().gap(8.0).child(text(a.name_of(&n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(block::blocks(a, &n.text[from..to], &src))
+    col().w_full().gap(8.0).child(text(a.name_of(&n)).font(ts(20.0, 28.0, 600.0).tracking(-0.2).family(a.fonts.head)).color(a.th.text).wrap()).child(block::blocks(a, &n.text[from..to], &src, &[]))
 }
 
 fn hover_card(a: &App) -> El {
@@ -1503,7 +1514,8 @@ fn menu_row(a: &App, key: String, icon: El, title: &str, end: &str, on: bool) ->
 fn suggestions(a: &App, cx: &mut Cx<App>) -> El {
     let (Some(s), Some(p)) = (&a.sug, a.note_path()) else { return el() };
     let Some(r) = cx.caret(&format!("edit:{p}")) else { return el() };
-    let m = menu_box(a).key("sug").anchored_rect(r, Side::Bottom, Align::Start, 6.0).w(if s.kind == SugKind::Slash { 260.0 } else { 340.0 });
+    let from = [s.spot.map_or(r[0], |x| x[0]), r[1], 1.0, r[3]];
+    let m = menu_box(a).key("sug").anchored_rect(from, Side::Bottom, Align::Start, 4.0).w(if s.kind == SugKind::Slash { 260.0 } else { 340.0 });
     let mut l = col().w_full().max_h(318.0).scroll(ScrollSpec::default());
     for (i, (ic, t, _)) in s.items.iter().enumerate() {
         l = l.child(menu_row(a, format!("sug:{i}"), note_icon(a, ic, 18.0), t, "", i == s.sel).on_press(move |s: &mut App, tx: &mut Tx| s.take_sug(i, tx)));
@@ -1518,6 +1530,7 @@ fn menu(a: &App) -> El {
     let b = menu_box(a).key("menu").role("menu").w((long as f32 * 7.6 + if icons { 70.0 } else { 52.0 }).clamp(120.0, 300.0));
     let b = match &m.key {
         Some(k) if k.starts_with("rail") => b.anchored(k.clone(), Side::Right, Align::Start, 14.0),
+        Some(k) if k == PALETTE => b.anchored(k.clone(), Side::Bottom, Align::Center, 0.0),
         Some(k) => b.anchored(k.clone(), Side::Bottom, Align::Start, 6.0),
         None => b.anchored_rect(m.at, Side::Bottom, Align::Start, 2.0),
     };
@@ -1691,15 +1704,32 @@ fn ask(a: &App, w: f32, h: f32) -> El {
             let src = Src { path: path.clone(), map: [(0, 0)].into(), depth: 1, key: *sel as u64 };
             let body = &t[md::front(t)..];
             let now = a.docs.get(path).map(|d| d.edit.text.clone()).or_else(|| a.ix.get(path).map(|n| n.text.to_string())).unwrap_or_default();
-            let inner = if a.diff { changes(a, t, &now) } else { block::blocks(a, body, &src) };
+            let inner = if a.diff { changes(a, t, &now) } else { block::blocks(a, body, &src, &[]) };
             let r = el().key("vtext").grow(1.0).min_w(0.0).h_full().scroll(ScrollSpec::default()).child(inner.padding(24.0));
             let how = seg(a, &[("Text", !a.diff), ("Changes since", a.diff)], |s: &mut App, i, _| s.diff = i == 1, "vdiff");
             overlay(a, w, h, 900.0, (h * 0.08).max(16.0), col().w_full().child(row().w_full().h(58.0).px(18.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(title(&format!("Older versions of \"{}\"", stem(path))).truncate().grow(1.0)).child(how).child(el().w(8.0)).child(button(a, "restore", "Restore this version", true).on_press(|s: &mut App, tx: &mut Tx| s.act("restore", tx)))).child(row().w_full().h((h * 0.66).min(560.0)).child(l).child(r)), close)
         }
-        Ask::Zoom { src } => {
+        Ask::Zoom { src, k, pan, .. } => {
             let (s, s2) = (src.clone(), src.clone());
-            let d = block::diagram(a, src, vault::hash(src) ^ 99).unwrap_or_else(|e| text(e).font(UI_R));
-            overlay(a, w, h, w - 80.0, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(el().key("zoomed").w_full().h(h - 150.0).scroll(ScrollSpec::default()).child(row().w_full().padding(30.0).center().child(d))), close)
+            let (width, height) = ((w - 80.0).min(w - 24.0), h - 150.0);
+            let shown = block::drawing(a, src).map_or_else(
+                || text("This diagram cannot be shown").font(UI_R),
+                |(d, [dw, dh])| {
+                    let fit = ((width - 60.0) / dw).min((height - 60.0) / dh);
+                    el().absolute((width - dw) / 2.0 + pan[0], (height - dh) / 2.0 + pan[1]).size(dw, dh).child(d).scale(fit * k)
+                },
+            );
+            let view = el().key("zoomed").w_full().h(height).clip_rounded(0.0).cursor(Cursor::Grab).child(shown).on_wheel(|s: &mut App, w, _| {
+                zoom_diagram(s, (w.dy * 0.0025).exp());
+                true
+            }).on_drag(|s: &mut App, d, _| {
+                if let Some(Ask::Zoom { pan, last, .. }) = &mut s.ask {
+                    *pan = [pan[0] + d.dx - last[0], pan[1] + d.dy - last[1]];
+                    *last = if d.phase == rune::Phase::Up { [0.0; 2] } else { [d.dx, d.dy] };
+                }
+            });
+            let step = |icon: &str, label: &str, by: f32| icon_btn(a, icon, label, label).on_press(move |s: &mut App| zoom_diagram(s, by));
+            overlay(a, w, h, width, 32.0, col().w_full().child(row().w_full().h(54.0).px(14.0).gap(8.0).center_y().border_sides([0.0, 0.0, 1.0, 0.0], th.line).child(th.ic("diagram", 18.0)).child(text("Diagram").font(UI).color(th.text).grow(1.0)).child(step("minus", "Zoom out", 0.8)).child(row().w(44.0).justify_center().child(text(format!("{:.0}%", k * 100.0)).font(SMALL).color(th.mut_))).child(step("add", "Zoom in", 1.25)).child(button(a, "savesvg", "Save as SVG", false).h(32.0).on_press(move |s: &mut App, tx: &mut Tx| s.save_svg(&s2, tx))).child(block::copy_btn(a, 99, s)).child(icon_btn(a, "close", "Close", "zx").on_press(|s: &mut App| s.ask = None))).child(view), close)
         }
     }
 }

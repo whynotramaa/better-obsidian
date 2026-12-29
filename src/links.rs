@@ -75,8 +75,9 @@ impl App {
             },
             "search" => self.open(View::Search(link.get("query").into()), false, tx),
             "new" => {
-                let path = crate::api::free(&self.ix, link.get("name"));
-                self.create(&path, Some(link.get("text").to_string()), tx);
+                let name = crate::api::free(&self.ix, link.get("name"));
+                let body = format!("Another app or a web page wants to add \"{name}\" to your notes.");
+                self.ask = Some(Ask::Sure { title: "Make this note?".into(), body, yes: "Make".into(), act: format!("link-new:{url}") });
             }
             "clip" => {
                 let url = link.get("url").to_string();
@@ -84,6 +85,12 @@ impl App {
             }
             a => self.say(format!("Mike does not know the link \"{a}\""), tx),
         }
+    }
+
+    pub fn link_new(&mut self, url: &str, tx: &mut Tx) {
+        let Some(link) = parse(url) else { return };
+        let path = crate::api::free(&self.ix, link.get("name"));
+        self.create(&path, Some(link.get("text").to_string()), tx);
     }
 
     pub fn set_up_links(&self) {

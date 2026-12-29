@@ -191,6 +191,7 @@ pub enum SugKind {
 pub struct Sug {
     pub kind: SugKind,
     pub at: R,
+    pub spot: Option<[f32; 4]>,
     pub items: Vec<(String, String, String)>,
     pub sel: usize,
 }
@@ -218,7 +219,7 @@ pub enum Ask {
     Text { title: String, label: String, edit: TextEdit, act: String },
     Sure { title: String, body: String, yes: String, act: String },
     Versions { path: Arc<str>, list: Vec<Version>, sel: usize, text: String },
-    Zoom { src: String },
+    Zoom { src: String, k: f32, pan: [f32; 2], last: [f32; 2] },
     Icon { path: Arc<str>, edit: TextEdit },
     Move { from: String, edit: TextEdit },
     Keys { id: String },
@@ -347,6 +348,8 @@ pub struct App {
     pub diff: bool,
     pub graph: crate::graph::Graph,
 }
+
+pub const PALETTE: &str = "palette-spot";
 
 pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
     ("find", "Find or create a note", "find", "ctrl+o"),
@@ -1338,7 +1341,7 @@ impl App {
             d.edit.insert(&v);
         }
         self.restyle(p);
-        self.suggest(p);
+        self.suggest(p, tx);
         self.centre(p, tx);
         if !std::mem::replace(&mut self.save_due, true) {
             self.later(0.8, tx, |s, _| {
@@ -1419,7 +1422,7 @@ impl App {
         }
         self.restyle(p);
         if self.sug.is_some() {
-            self.suggest(p);
+            self.suggest(p, tx);
         }
         self.centre(p, tx);
     }
@@ -1445,8 +1448,8 @@ impl App {
         });
     }
 
-    pub fn suggest(&mut self, p: &str) {
-        self.sug = None;
+    pub fn suggest(&mut self, p: &str, tx: &mut Tx) {
+        let was = self.sug.take();
         let Some(d) = self.docs.get(p) else { return };
         let (a, b) = d.edit.range();
         if a != b || d.mode == Mode::Read {
@@ -1511,7 +1514,14 @@ impl App {
             return;
         };
         if !items.is_empty() {
-            self.sug = Some(Sug { kind, at, items, sel: 0 });
+            let spot = was.filter(|s| s.at.start == at.start).and_then(|s| s.spot);
+            let start = at.start;
+            self.sug = Some(Sug { kind, at, spot, items, sel: 0 });
+            tx.text_caret_geometry(format!("edit:{p}"), start, rune::text::Affinity::Downstream, move |s: &mut App, g, _| {
+                if let (Some(g), Some(sug)) = (g, s.sug.as_mut().filter(|x| x.at.start == start)) {
+                    sug.spot = Some(g.rect);
+                }
+            });
         }
     }
 
@@ -2253,6 +2263,7 @@ impl App {
             "app-link" => self.copy_app_link(&me, tx),
             "clip" => self.input("Clip a web page", "Address of the page", "", "clip-now:", tx),
             "clip-now" => self.clip(arg.to_string(), tx),
+            "link-new" => self.link_new(arg, tx),
             "plugins" => self.plugin_menu(),
             "plugin-run" => self.run_plugin(arg),
             "plugin-folder" => self.plugin_folder(tx),
@@ -2282,8 +2293,7 @@ impl App {
                     return self.say("Add notes to a folder called Templates first", tx);
                 }
                 let items = v.iter().map(|n| mi("", &self.name_of(n), format!("use-template:{}", n.path))).collect();
-                let c = [self.mouse[0], self.mouse[1], 1.0, 1.0];
-                self.menu = Some(Menu { key: None, at: c, items, sel: 0 });
+                self.menu = Some(Menu { key: Some(PALETTE.into()), at: [0.0; 4], items, sel: 0 });
             }
             "use-template" => {
                 if let (Some(t), Some(p)) = (self.ix.get(arg).map(|n| n.text.to_string()), self.note_path()) {

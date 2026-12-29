@@ -238,6 +238,28 @@ pub struct Sheet {
     pub blocks: Vec<Block>,
 }
 
+pub fn tucked(fold: &mut Option<(u8, u16)>, b: &Block, folded: &[usize]) -> bool {
+    if let Some((level, indent)) = *fold {
+        let stop = match b.kind {
+            Kind::Head(n) => level > 0 && n <= level,
+            Kind::Blank => false,
+            _ => level == 0 && b.indent <= indent,
+        };
+        if !stop {
+            return true;
+        }
+        *fold = None;
+    }
+    if folded.contains(&b.at.start) {
+        *fold = match b.kind {
+            Kind::Head(n) => Some((n, 0)),
+            Kind::Item => Some((0, b.indent)),
+            _ => None,
+        };
+    }
+    false
+}
+
 pub struct Look<'a> {
     pub th: &'a Theme,
     pub fonts: &'a Fonts,
@@ -272,18 +294,9 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
         }
         let mut fold: Option<(u8, u16)> = None;
         for b in &bs {
-            if let Some((lvl, ind)) = fold {
-                let stop = match b.kind {
-                    Kind::Head(n) => lvl > 0 && n <= lvl,
-                    Kind::Item => lvl == 0 && b.indent <= ind,
-                    Kind::Blank => false,
-                    _ => lvl == 0 && b.indent <= ind,
-                };
-                if !stop {
-                    p.hide.push(b.at.start.saturating_sub(1)..b.at.end);
-                    continue;
-                }
-                fold = None;
+            if tucked(&mut fold, b, k.folded) {
+                p.hide.push(b.at.start.saturating_sub(1)..b.at.end);
+                continue;
             }
             let on = k.focused && lo <= b.at.end && hi >= b.at.start;
             if b.rich() {
@@ -317,20 +330,9 @@ pub fn sheet(t: &str, sel: (usize, usize), k: &Look) -> Sheet {
                 continue;
             }
             anchor = Some(b.at.end);
-            let folded = k.folded.contains(&b.at.start);
             match b.kind {
-                Kind::Head(n) => {
-                    head(t, b, n, on, th, k.fonts, p);
-                    if folded {
-                        fold = Some((n, 0));
-                    }
-                }
-                Kind::Item => {
-                    item(t, b, on, on && lo < b.mark, th, p);
-                    if folded {
-                        fold = Some((0, b.indent));
-                    }
-                }
+                Kind::Head(n) => head(t, b, n, on, th, k.fonts, p),
+                Kind::Item => item(t, b, on, on && lo < b.mark, th, p),
                 Kind::Quote => {
                     p.fills.push(LineFill::new(b.at.start, b.at.end).left_bar(3.0, th.strong).radius(1.5).outset_x(0.0));
                     p.spans.push(Span::new(b.at.start, b.at.end).color(th.mut_));
@@ -660,4 +662,19 @@ pub fn sum_before(t: &str, at: usize) -> Option<String> {
     let v = sum(&s[i..])?;
     let r = (v * 1e6).round() / 1e6;
     Some(format!(" {r}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tucked;
+    use crate::md;
+
+    #[test]
+    fn folded_heads_and_items_hide_only_what_is_under_them() {
+        let t = "# A\nx\n## B\n# C\n- p\n  - q\n- r\n";
+        let at = |s: &str| t.find(s).unwrap();
+        let mut fold = None;
+        let shown: Vec<&str> = md::blocks(t, 0).iter().filter(|b| !tucked(&mut fold, b, &[at("# A"), at("- p")])).map(|b| t[b.at.clone()].trim()).filter(|s| !s.is_empty()).collect();
+        assert_eq!(shown, ["# A", "# C", "- p", "- r"]);
+    }
 }
