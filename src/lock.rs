@@ -135,7 +135,17 @@ pub fn form(a: &App, change: bool, one: &TextEdit, two: &TextEdit, wrong: &str) 
     let entry = |e: &TextEdit, key: &str, hint: &str, pick: fn(&mut Ask) -> Option<&mut TextEdit>| boxed(a, field(a, e, key, hint).on_edit_opt(move |s: &mut App| s.ask.as_mut().and_then(pick)).on_submit(|s: &mut App, tx: &mut Tx| s.answer(tx)));
     let one = entry(one, "ask", tr("Password"), |x| if let Ask::Password { one, .. } = x { Some(one) } else { None });
     let two = entry(two, "ask2", tr("Type it again"), |x| if let Ask::Password { two, .. } = x { Some(two) } else { None });
-    let mut c = col().w_full().gap(10.0).child(text(note).font(UI_R).color(th.mut_).wrap()).child(one).child(two);
+    let mut c = col().w_full().gap(10.0).child(text(note).font(UI_R).color(th.mut_).wrap());
+    if !change {
+        c = c.child(text(tr("Pictures and files in the note are not encrypted, and copies already in the trash stay readable.")).font(UI_R).color(th.mut_).wrap());
+        c = c.child(row().child(button(a, "empty-trash", tr("Empty Trash"), false).h(32.0).on_press(|s: &mut App, tx: &mut Tx| {
+            if let Some(Ask::Password { path, .. }) = &s.ask {
+                let act = format!("empty-trash:{path}");
+                s.act(&act, tx);
+            }
+        })));
+    }
+    c = c.child(one).child(two);
     if !wrong.is_empty() {
         c = c.child(text(wrong.to_string()).font(UI).color(th.vivid(3)));
     }
@@ -162,6 +172,11 @@ pub fn act(a: &mut App, id: &str, path: &str, tx: &mut Tx) {
             a.send(c);
         }
         "encrypt" => a.say(tr("This note already has a password"), tx),
+        "empty-trash" => a.ask = Some(Ask::Sure { title: tr("Empty Trash").into(), body: tr("Everything in your computer's trash that came from this folder of notes is deleted for good.").into(), yes: tr("Empty Trash").into(), act: format!("purge-now:{path}") }),
+        "purge-now" => {
+            a.send(Cmd::EmptyTrash);
+            ask(a, path, false, tx);
+        }
         _ => a.say(tr("Unlock a locked note first"), tx),
     }
 }

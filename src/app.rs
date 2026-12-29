@@ -2497,7 +2497,7 @@ impl App {
                     tx.blur();
                 }
             }
-            "encrypt" | "password" | "lock-now" | "decrypt" | "decrypt-now" => lock::act(self, id, &me, tx),
+            "encrypt" | "password" | "lock-now" | "decrypt" | "decrypt-now" | "empty-trash" | "purge-now" => lock::act(self, id, &me, tx),
             "export-html" | "export-pdf" | "export-docx" if self.is_sealed(&me) => self.say(tr("Remove the password before exporting this note"), tx),
             "export-html" => crate::more::export(self, &me, "html", tx),
             "export-pdf" => crate::more::export(self, &me, "pdf", tx),

@@ -396,6 +396,9 @@ pub fn export(s: &mut App, p: &str, kind: &'static str, tx: &mut Tx) {
 
 impl Desk {
     pub fn export(&self, kind: &str, path: &str, name: &str, font: &str, t: &str) -> Result<Vec<u8>, String> {
+        if crate::lock::sealed(t) {
+            return Err(tr("Remove the password before exporting this note").into());
+        }
         match kind {
             "pdf" => pdf::make(name, font, &bits::read(self, path, t)),
             "docx" => docx::make(name, &bits::read(self, path, t)),
@@ -410,4 +413,23 @@ fn web_page(d: &Desk, p: &str, name: &str, t: &str) -> String {
     let body = crate::html::from_md(&pictures(d, p, &t[md::front(t)..])).replace('\u{1}', "<img alt=\"\" src=\"data:image/").replace('\u{2}', "\">");
     let head = if body.trim_start().starts_with("<h1") { String::new() } else { format!("<h1>{name}</h1>\n") };
     format!("<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n<title>{name}</title>\n<style>{CSS}</style>\n{head}{body}</html>\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::note::{Index, parse};
+
+    #[test]
+    fn a_locked_note_never_leaves_as_an_export() {
+        let secret = "This note is locked in Mike.\n\n```mike-lock\nCIPHERTEXT\n```\n";
+        let ix = Index::build(vec![Arc::new(parse("Secret.md".into(), secret.into(), 0, 0))], Vec::new(), Vec::new(), 1);
+        let desk = Desk { ix: Arc::new(ix), root: ".".into(), web: false, style: bits::paper_style() };
+        for kind in ["pdf", "docx", "html"] {
+            assert!(desk.export(kind, "Secret.md", "Secret", "", secret).is_err());
+        }
+        let around = bits::read(&desk, "Day.md", "![[Secret]]\n");
+        assert_eq!(around.len(), 1);
+        assert!(matches!(&around[0].body, bits::Body::Text(_, r) if matches!(&r[0], bits::Run::Text(t, _) if t == "Secret is locked and was left out")));
+    }
 }

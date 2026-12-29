@@ -29,6 +29,7 @@ pub enum Cmd {
     Merge { from: String, into: String },
     Trash(String),
     TrashList,
+    EmptyTrash,
     Untrash(PathBuf),
     Versions(Arc<str>),
     Unlock { path: Arc<str>, pass: Pass },
@@ -796,6 +797,11 @@ fn run(rx: Receiver<Cmd>, me: Sender<Cmd>, out: Sink) {
                     later.push(Event::Trash(bin(&root)));
                     later.push(Event::Toast(tr("Put back").into()));
                 }
+                Cmd::EmptyTrash => {
+                    let n = purge(&v.root)?;
+                    later.push(Event::Trash(bin(&v.root)));
+                    later.push(Event::Toast(trn(n, "{} item deleted for good", "{} items deleted for good")));
+                }
                 Cmd::Versions(p) => {
                     let l = versions(&v.hist(&p));
                     later.push(Event::Versions(p, l));
@@ -957,6 +963,20 @@ fn unbin(id: &Path) -> io::Result<()> {
     let items = trash::os_limited::list().map_err(io::Error::other)?;
     let hit: Vec<_> = items.into_iter().filter(|i| Path::new(&i.id) == id).collect();
     trash::os_limited::restore_all(hit).map_err(|e| io::Error::other(trf("Could not put it back. {}", &[&e])))
+}
+
+#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+fn purge(root: &Path) -> io::Result<usize> {
+    let items = trash::os_limited::list().map_err(io::Error::other)?;
+    let ours: Vec<_> = items.into_iter().filter(|i| i.original_path().starts_with(root)).collect();
+    let n = ours.len();
+    trash::os_limited::purge_all(ours).map_err(io::Error::other)?;
+    Ok(n)
+}
+
+#[cfg(target_os = "macos")]
+fn purge(_: &Path) -> io::Result<usize> {
+    Err(io::Error::other(tr("Empty the Trash in Finder")))
 }
 
 #[cfg(target_os = "macos")]
