@@ -1333,7 +1333,7 @@ pub fn overlay(a: &App, w: f32, h: f32, width: f32, top: f32, c: El, close: impl
     let f = close.clone();
     let width = width.min(w - 24.0);
     el().absolute(0.0, 0.0).w_full().h_full().raise().child(el().key("scrim").absolute(0.0, 0.0).w_full().h_full().fill(th.frame.alpha(0.55)).on_press(move |s: &mut App| f(s))).child(
-        el().absolute((w - width) / 2.0, top).w(width).max_h(h - top - 16.0).padding(5.0).radius(19.0).fill(th.frame).border(1.0, th.icon).border_dash(3.0, 3.0).modal(false, close).child(col().w_full().max_h(h - top - 26.0).radius(14.0).fill(th.float).border(1.0, th.strong).clip_rounded(14.0).child(c)),
+        col().absolute((w - width) / 2.0, top).w(width).max_h(h - top - 16.0).radius(14.0).fill(th.float).border(1.0, th.strong).clip_rounded(14.0).no_focus_ring().modal(false, close).child(c),
     )
 }
 
@@ -1356,7 +1356,7 @@ fn finder(a: &App, w: f32, h: f32) -> El {
     let sect = |t: &str| row().h(28.0).px(10.0).center_y().child(text(t.to_string()).font(SMALL).color(th.faint));
     let line = |i: usize, icon: El, body: El, end: El| {
         let on = i == f.sel;
-        row().key(format!("hit:{i}")).role("option").checked(on).w_full().min_h(40.0).px(10.0).py(5.0).gap(12.0).radius(10.0).center_y().cursor(Cursor::Pointer).border(1.0, if on { th.strong } else { th.float }).fill(if on { th.sel } else { th.float }).child(icon).child(body.grow(1.0).min_w(0.0)).child(end).on_press(move |s: &mut App, tx: &mut Tx| s.finder_pick(i, false, tx)).on_hover(move |s: &mut App| {
+        row().key(format!("hit:{i}")).role("option").checked(on).w_full().min_h(40.0).px(10.0).py(5.0).gap(12.0).radius(10.0).center_y().cursor(Cursor::Pointer).fill(if on { th.sel } else { th.float }).child(icon).child(body.grow(1.0).min_w(0.0)).child(end).on_press(move |s: &mut App, tx: &mut Tx| s.finder_pick(i, false, tx)).on_hover(move |s: &mut App| {
             if let Some(f) = &mut s.find {
                 f.sel = i;
             }
@@ -1498,7 +1498,7 @@ fn menu_box(a: &App) -> El {
 
 fn menu_row(a: &App, key: String, icon: El, title: &str, end: &str, on: bool) -> El {
     let th = &a.th;
-    let mut r = row().key(key).role("menuitem").label(title.to_string()).w_full().h(34.0).px(9.0).gap(11.0).radius(9.0).center_y().cursor(Cursor::Pointer).border(1.0, if on { th.strong } else { th.float }).fill(if on { th.sel } else { th.float }).child(icon).child(text(title.to_string()).font(UI_R).color(th.text).truncate().grow(1.0));
+    let mut r = row().key(key).role("menuitem").label(title.to_string()).w_full().h(34.0).px(9.0).gap(11.0).radius(9.0).center_y().cursor(Cursor::Pointer).fill(if on { th.sel } else { th.float }).child(icon).child(text(title.to_string()).font(UI_R).color(th.text).truncate().grow(1.0));
     if !end.is_empty() {
         r = r.child(text(end.to_string()).font(SMALL).color(th.faint));
     }
