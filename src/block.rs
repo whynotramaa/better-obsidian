@@ -407,6 +407,7 @@ fn code(a: &App, t: &str, b: &Block, src: &Src, k: u64) -> El {
     let body = b.code_body(t).to_string();
     match lang.as_str() {
         "toc" => return toc(a, src),
+        "button" => return crate::button::block(a, &body, src, k),
         "query" => return query(a, &body, src),
         "card" | "bookmark" => return web_card(a, body.trim()),
         "math" | "latex" => return math(a, &body, k),

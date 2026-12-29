@@ -5,6 +5,7 @@ mod app;
 mod base;
 mod bits;
 mod block;
+mod button;
 mod cli;
 mod clip;
 mod comment;
