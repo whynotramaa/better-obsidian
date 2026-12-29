@@ -769,9 +769,8 @@ fn backlinks(a: &App, n: &Arc<Note>, p: &str) -> El {
         if open {
             let ix = a.ix.clone();
             let mut any = false;
-            for f in crate::find::search(&ix, &format!("\"{name}\""), 60).into_iter().filter(|f| f.id != *id && f.at.is_some() && !by.iter().any(|b| b.0 == f.id)).take(20) {
+            for (f, at) in crate::find::search(&ix, &format!("\"{name}\""), 200).into_iter().filter(|f| f.id != *id).filter_map(|f| crate::find::mention(&ix.notes[f.id as usize], &name).map(|at| (f, at))).take(20) {
                 let s = &ix.notes[f.id as usize];
-                let at = f.at.unwrap() as usize;
                 any = true;
                 let (sp, to, len) = (s.path.clone(), ix.link_name(p), name.len());
                 c = c.child(row().w_full().center_y().child(note_row(a, f.id, &md::plain(s.line_at(at)), "mn").grow(1.0).min_w(0.0)).child(button(a, &format!("lk{}", s.path), "Link", false).h(30.0).on_press(move |s: &mut App, tx: &mut Tx| {
